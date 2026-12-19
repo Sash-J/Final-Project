@@ -8,11 +8,20 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Credentials must come from the environment (backend/.env locally, cPanel
+# "Setup Python App" variables in production). Never hardcode them here.
+_missing = [k for k in ("DB_USER", "DB_PASSWORD", "DB_NAME") if not os.getenv(k)]
+if _missing:
+    raise RuntimeError(
+        f"Missing database environment variable(s): {', '.join(_missing)}. "
+        "Set them in backend/.env (see backend/.env.example) or in the hosting environment."
+    )
+
 db_config = {
-    "host": os.getenv("DB_HOST", "visiondivision.lk"),
-    "user": os.getenv("DB_USER", "visiondi_visiondivision_admin"),
-    "password": os.getenv("DB_PASSWORD", "Vision2026DbPass!"),
-    "database": os.getenv("DB_NAME", "visiondi_production"),
+    "host": os.getenv("DB_HOST", "localhost"),
+    "user": os.getenv("DB_USER"),
+    "password": os.getenv("DB_PASSWORD"),
+    "database": os.getenv("DB_NAME"),
     "port": int(os.getenv("DB_PORT", 3306)),
     "connection_timeout": 20,
     "init_command": "SET SESSION sql_mode = REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', '')",
