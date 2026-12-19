@@ -1,6 +1,8 @@
 # Python
 __pycache__/
 *.py[cod]
+*.db
+*.log
 *$py.class
 *.so
 .Python
@@ -10,10 +12,10 @@ env/
 venv/
 ENV/
 
-# Environment Variables
+# Environment Variables (secrets) - only the .env.example templates are committed
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Office lock files
 ~$*

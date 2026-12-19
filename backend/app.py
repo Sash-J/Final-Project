@@ -9,10 +9,21 @@ from services.sanitizer import sanitize_data
 from services.http_performance import apply_cache_and_compression
 
 app = Flask(__name__)
-app.secret_key = os.getenv("SECRET_KEY", "super_secret_key")
 
 # Intelligent Cookie Detection
 is_production = os.getenv("FLASK_ENV") == "production"
+
+# SECRET_KEY signs the session cookie that holds user roles/permissions.
+# A known or default value would let anyone forge an admin session.
+_secret_key = os.getenv("SECRET_KEY")
+if not _secret_key:
+    if is_production:
+        raise RuntimeError("SECRET_KEY environment variable is required in production.")
+    import secrets
+
+    _secret_key = secrets.token_hex(32)
+    print("WARNING: SECRET_KEY not set; using a temporary random key (sessions reset on restart).")
+app.secret_key = _secret_key
 
 cookie_settings = {
     "SESSION_COOKIE_HTTPONLY": True,
