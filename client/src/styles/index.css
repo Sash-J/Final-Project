@@ -1,0 +1,319 @@
+/* Google Fonts (Funnel Sans, Rethink Sans, Material Symbols Outlined) preloaded in public/index.html */
+@import "./typography.css";
+
+.material-symbols-outlined {
+  font-family: "Material Symbols Outlined" !important;
+  font-variation-settings:
+    "FILL" 0,
+    "wght" 400,
+    "GRAD" 0,
+    "opsz" 24;
+  vertical-align: middle;
+  line-height: 1;
+}
+
+:root {
+  --bg-color: #000000;
+  --surface-color: rgba(255, 255, 255, 0.05);
+  --text-primary: #e0e0e0;
+  --text-secondary: #a0a0a0;
+  --accent-color: #00c6e6;
+  --accent-color-rgb: 0, 198, 230;
+  --font-main: "Funnel Sans";
+}
+
+body,
+input,
+button,
+select,
+textarea {
+  font-family: var(--font-main);
+}
+
+body,
+input,
+button,
+select,
+textarea {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  color-scheme: dark;
+  background: transparent !important;
+  color: var(--text-primary);
+  min-height: 100vh;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+code {
+  font-family:
+    source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
+}
+
+/*Scrollbar styling*/
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-color);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--surface-color);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-color);
+}
+
+/*Master Neo-Button - Premium Glass-Surface Integration*/
+.btn-neo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 24px;
+  min-height: var(--neo-control-height, 44px) !important;
+  box-sizing: border-box !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  backdrop-filter: blur(12px) saturate(180%) brightness(1.1);
+  -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.1);
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 12px !important;
+  color: #ffffff !important;
+  font-size: 0.9rem !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: 0.5px !important;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow:
+    0 4px 18px rgba(0, 0, 0, 0.25),
+    inset 0 1px 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 12px 1px rgba(255, 255, 255, 0.05) !important;
+  overflow: hidden;
+  white-space: nowrap;
+  outline: none;
+  text-decoration: none;
+}
+
+.btn-neo:hover {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.35) !important;
+  box-shadow:
+    0 8px 25px rgba(0, 0, 0, 0.35),
+    inset 0 1px 2px 0 rgba(255, 255, 255, 0.5),
+    inset 0 0 16px 2px rgba(255, 255, 255, 0.08) !important;
+  transform: translateY(-2px);
+}
+
+.btn-neo:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Rule 5: Accessible Keyboard Focus Ring */
+.btn-neo:focus-visible,
+.btn-neo-solid:focus-visible {
+  outline: 2px solid var(--accent-color, #00c6e6) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 14px rgba(0, 198, 230, 0.45) !important;
+}
+
+/* Rule 6: Disabled State */
+.btn-neo:disabled,
+.btn-neo-solid:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+  pointer-events: auto !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* Rule 4: Preserved Width Loading Spinner State */
+.btn-neo.is-loading,
+.btn-neo-solid.is-loading {
+  pointer-events: none !important;
+  cursor: wait !important;
+  position: relative;
+}
+
+.btn-neo.is-loading > *,
+.btn-neo-solid.is-loading > * {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.btn-neo.is-loading::before,
+.btn-neo-solid.is-loading::before {
+  content: "" !important;
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: 18px !important;
+  height: 18px !important;
+  margin-left: -9px !important;
+  margin-top: -9px !important;
+  border: 2px solid rgba(255, 255, 255, 0.25) !important;
+  border-top-color: #ffffff !important;
+  border-radius: 50% !important;
+  animation: btnNeoSpinner 0.7s linear infinite !important;
+  z-index: 10 !important;
+  box-sizing: border-box !important;
+}
+
+@keyframes btnNeoSpinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.btn-neo-solid {
+  background: linear-gradient(135deg, rgba(var(--accent-color-rgb, 0, 198, 230), 0.22) 0%, rgba(0, 102, 204, 0.16) 100%) !important;
+  backdrop-filter: blur(12px) saturate(180%) brightness(1.15);
+  -webkit-backdrop-filter: blur(12px) saturate(180%) brightness(1.15);
+  border: 1px solid rgba(var(--accent-color-rgb, 0, 198, 230), 0.45) !important;
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.3),
+    0 0 20px rgba(var(--accent-color-rgb, 0, 198, 230), 0.2),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    inset 0 0 12px rgba(var(--accent-color-rgb, 0, 198, 230), 0.2) !important;
+  color: #fff !important;
+  font-weight: 600 !important;
+}
+
+.btn-neo-solid:hover {
+  background: linear-gradient(135deg, rgba(var(--accent-color-rgb, 0, 198, 230), 0.32) 0%, rgba(0, 102, 204, 0.25) 100%) !important;
+  border-color: rgba(var(--accent-color-rgb, 0, 198, 230), 0.7) !important;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.35),
+    0 0 25px rgba(var(--accent-color-rgb, 0, 198, 230), 0.35),
+    inset 0 1px 2px rgba(255, 255, 255, 0.65),
+    inset 0 0 16px rgba(var(--accent-color-rgb, 0, 198, 230), 0.3) !important;
+  transform: translateY(-2px);
+}
+
+.btn-neo::after,
+.btn-neo-solid::after {
+  content: "" !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E") !important;
+  opacity: 0.1 !important;
+  mix-blend-mode: overlay !important;
+  pointer-events: none !important;
+  z-index: 1 !important;
+}
+
+.btn-neo > *,
+.btn-neo-solid > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Global Light Theme */
+body.light-theme {
+  color-scheme: light;
+  --bg-color: #ffffff;
+  --surface-color: rgba(0, 0, 0, 0.04);
+  --text-primary: #1f2328;
+  --text-secondary: #656d76;
+  --accent-color: #0969da;
+  --accent-color-rgb: 9, 105, 218;
+}
+
+body.light-theme .btn-neo {
+  background: rgba(255, 255, 255, 0.6) !important;
+  backdrop-filter: blur(12px) saturate(160%) brightness(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(160%) brightness(1.2);
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+  color: #24292f !important;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.06),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9) !important;
+}
+
+body.light-theme .btn-neo:hover {
+  background: rgba(255, 255, 255, 0.85) !important;
+  border-color: rgba(0, 0, 0, 0.22) !important;
+  color: #000 !important;
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.1),
+    inset 0 1px 2px rgba(255, 255, 255, 1) !important;
+}
+
+body.light-theme .btn-neo-solid {
+  background: linear-gradient(135deg, rgba(9, 105, 218, 0.88) 0%, rgba(3, 80, 175, 0.92) 100%) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(9, 105, 218, 0.6) !important;
+  color: #fff !important;
+  box-shadow:
+    0 8px 25px rgba(9, 105, 218, 0.25),
+    inset 0 1px 2px rgba(255, 255, 255, 0.4) !important;
+}
+
+body.light-theme .btn-neo-solid:hover {
+  background: linear-gradient(135deg, rgba(31, 136, 61, 0.9) 0%, rgba(20, 110, 48, 0.95) 100%) !important;
+  border-color: rgba(31, 136, 61, 0.7) !important;
+  box-shadow:
+    0 12px 35px rgba(31, 136, 61, 0.35),
+    inset 0 1px 3px rgba(255, 255, 255, 0.5) !important;
+}
+
+body.light-theme .btn-neo:focus-visible,
+body.light-theme .btn-neo-solid:focus-visible {
+  outline: 2px solid #0969da !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 12px rgba(9, 105, 218, 0.35) !important;
+}
+
+body.light-theme .btn-neo.is-loading::before {
+  border-color: rgba(0, 0, 0, 0.15) !important;
+  border-top-color: #24292f !important;
+}
+
+body.light-theme .btn-neo-solid.is-loading::before {
+  border-color: rgba(255, 255, 255, 0.3) !important;
+  border-top-color: #ffffff !important;
+}
+
+/* ==========================================================================
+   Global Transparent Glass Effect Utility
+   ========================================================================== */
+.global-glass-effect {
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+
+  box-shadow:
+    0 10px 30px -10px rgba(0, 0, 0, 0.5),
+    inset 0 0 5px rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+
+  transition:
+    box-shadow 0.3s ease,
+    border-color 0.3s ease,
+    transform 0.3s ease;
+}
+
+body.light-theme .global-glass-effect {
+  box-shadow:
+    0 8px 30px rgba(0, 0, 0, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+body.light-theme .global-glass-effect:hover {
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9);
+  border-color: rgba(9, 105, 218, 0.2);
+}

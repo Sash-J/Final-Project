@@ -1,0 +1,26 @@
+/* Reusable utility classes for Budget Actions */
+.sidebar-widget-icon-wrapper.theme-pdf {
+  background: rgba(75, 192, 192, 0.1) !important;
+}
+.sidebar-widget-icon-wrapper.theme-pdf .icon-root {
+  color: #4bc0c0 !important;
+}
+
+.sidebar-widget-icon-wrapper.theme-submit {
+  background: rgba(0, 230, 115, 0.1) !important;
+}
+.sidebar-widget-icon-wrapper.theme-submit .icon-root {
+  color: #00e673 !important;
+}
+
+.sidebar-widget-header.disabled-header {
+  cursor: not-allowed !important;
+  opacity: 0.5;
+}
+
+/* Sidebar specific overrides */
+.sidebar-actions-container .bef-actions {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}

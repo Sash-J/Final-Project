@@ -1,0 +1,371 @@
+.project-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 24px;
+  padding: 20px 0;
+  align-items: start;
+}
+
+.project-card-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4.2;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.project-card-container *,
+.project-card-container *::before,
+.project-card-container *::after {
+  box-sizing: border-box;
+}
+
+.project-card-reflective {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.project-card-container.archived .project-card-reflective {
+  opacity: 0.72;
+  filter: grayscale(0.85);
+  transition: opacity 0.3s ease, filter 0.3s ease;
+}
+
+.project-card-container.archived:hover .project-card-reflective {
+  opacity: 0.96;
+  filter: grayscale(0.15);
+}
+
+/* Internal Layout inside ReflectiveCard */
+.project-reflective-layout {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  width: 100%;
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+}
+
+/* Project Image Backdrop inside ReflectiveCard body */
+.prc-image-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: var(--rc-radius, 24px);
+}
+
+.prc-image-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 11, 16, 0.2) 0%,
+    rgba(10, 11, 16, 0.45) 55%,
+    rgba(10, 11, 16, 0.88) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+.prc-backdrop-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+  opacity: 0.75;
+  filter: contrast(1.1) brightness(0.95);
+  transition: transform 0.8s cubic-bezier(0.165, 0.84, 0.44, 1),
+              opacity 0.4s ease;
+}
+
+.project-card-container:hover .prc-backdrop-img {
+  opacity: 0.9;
+  transform: scale(1.04);
+}
+
+.prc-compact-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+.reflective-card__header,
+.reflective-card__identity,
+.reflective-card__footer {
+  position: relative;
+  z-index: 2;
+}
+
+/* Status dot active & completed styling */
+.reflective-card__dot.active {
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+}
+
+.reflective-card__dot.completed {
+  background: #94a3b8;
+  box-shadow: none;
+}
+
+/* Identity & Title centering */
+.reflective-card__identity {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+}
+
+.reflective-card__name {
+  margin: 0;
+  color: var(--rc-ink);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-align: center;
+  width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Subtitle / Role wrap styling: Centered Artist Name */
+.prc-role-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  line-height: 1.4;
+  width: 100%;
+}
+
+.prc-client-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.prc-client-name {
+  color: var(--rc-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.prc-client-badge {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.prc-client-separator {
+  color: var(--rc-muted);
+  opacity: 0.6;
+  font-size: 13px;
+}
+
+.prc-location-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--rc-muted);
+  opacity: 0.85;
+}
+
+.prc-location-chip .icon-root {
+  font-size: 13px;
+}
+
+/* Footer layout */
+.reflective-card__footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  width: 100%;
+}
+
+.reflective-card__id {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.reflective-card__value {
+  overflow: hidden;
+  color: var(--rc-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+/* Stats Row in ID section */
+.prc-stats-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.prc-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--rc-muted);
+  font-weight: 500;
+}
+
+.prc-stat-pill .icon-root {
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+/* Actions in bottom-right */
+.prc-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 10;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.prc-action-btn {
+  width: 38px;
+  height: 38px;
+  border: none;
+  cursor: pointer;
+  color: var(--rc-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275),
+              color 0.2s ease,
+              background 0.2s ease;
+}
+
+.prc-action-btn:hover {
+  transform: translateY(-2px) scale(1.06);
+  color: var(--rc-ink);
+}
+
+.prc-action-btn.danger:hover {
+  color: #ef4444;
+}
+
+.prc-action-btn.archived:hover {
+  color: #f59e0b;
+}
+
+/* Compact Variant (e.g. Completed Projects row) */
+.project-card-container.compact {
+  aspect-ratio: auto;
+  height: 84px;
+}
+
+.project-card-reflective.compact {
+  height: 100%;
+  min-height: 84px;
+}
+
+.project-card-reflective.compact .reflective-card__content {
+  padding: 12px 20px;
+}
+
+.project-reflective-layout.compact {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 100%;
+}
+
+.project-reflective-layout.compact .reflective-card__header {
+  width: auto;
+  margin-bottom: 0;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.project-reflective-layout.compact .reflective-card__identity {
+  margin-top: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.project-reflective-layout.compact .reflective-card__name {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.project-reflective-layout.compact .reflective-card__footer {
+  margin-top: 0;
+  width: auto;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.project-reflective-layout.compact .reflective-card__id {
+  display: none;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 768px) {
+  .project-tiles-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .project-card-container {
+    aspect-ratio: 3 / 3.8;
+  }
+}
+
+/* Light Theme Reflective Overrides */
+body.light-theme .reflective-card__dot.active {
+  background: #16a34a;
+  box-shadow: 0 0 6px rgba(22, 163, 74, 0.4);
+}
+
+body.light-theme .reflective-card__dot.completed {
+  background: #64748b;
+}
+
+body.light-theme .prc-backdrop-img {
+  opacity: 0.32;
+  mix-blend-mode: multiply;
+  filter: contrast(1.2) brightness(1.05);
+}

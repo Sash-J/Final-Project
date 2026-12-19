@@ -1,0 +1,318 @@
+.fd-root {
+  color: #fff;
+  font-family: "Funnel Sans", sans-serif;
+}
+
+.fd-content-wrap {
+  animation: fd-fade-in 0.6s ease-out;
+}
+
+@keyframes fd-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fd-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  margin-bottom: 40px;
+}
+
+.fd-stat-card {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  border-radius: 20px;
+  padding: 30px;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.fd-stat-card:hover {
+  transform: translateY(-5px);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.fd-stat-card::before {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(
+    circle,
+    rgba(var(--accent-rgb), 0.1) 0%,
+    transparent 60%
+  );
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.fd-accent-cyan {
+  --accent-rgb: 0, 198, 230;
+}
+
+.fd-accent-violet {
+  --accent-rgb: 139, 92, 246;
+}
+
+.fd-accent-emerald {
+  --accent-rgb: 52, 211, 153;
+}
+
+.fd-accent-rose {
+  --accent-rgb: 251, 113, 133;
+}
+
+.fd-stat-card h3 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #aaa;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  margin-bottom: 12px;
+}
+
+.fd-stat-value {
+  font-size: 2.2rem;
+  font-weight: 800;
+  color: #fff;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.fd-stat-currency {
+  font-size: 1rem;
+  color: var(--accent-color);
+  font-weight: 600;
+}
+
+.fd-section-header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.fd-table-container {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--glass-shadow);
+}
+
+.fd-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.fd-table th {
+  padding: 20px 24px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #888;
+  letter-spacing: 1px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.fd-table td {
+  padding: 18px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 0.9rem;
+  color: #ddd;
+}
+
+.fd-table tr:hover td {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.fd-project-name {
+  font-weight: 600;
+  color: #fff;
+}
+
+.fd-project-code {
+  font-size: 0.75rem;
+  color: #666;
+  margin-left: 8px;
+  font-family: "JetBrains Mono", monospace;
+}
+
+.fd-amount-pos {
+  color: #fff;
+  font-weight: 600;
+}
+.fd-amount-neg {
+  color: #fb7185;
+}
+.fd-amount-paid {
+  color: #34d399;
+}
+
+.fd-progress-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fd-progress-bar {
+  flex: 1;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+  overflow: hidden;
+  max-width: 100px;
+}
+
+.fd-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-color), #0ea5e9);
+  border-radius: 3px;
+  transition: width 1s ease-out;
+}
+
+.fd-progress-text {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #888;
+  min-width: 35px;
+}
+
+.fd-btn-view {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #fff;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.fd-btn-view:hover {
+  background: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.fd-empty {
+  padding: 60px;
+  text-align: center;
+  color: #666;
+}
+
+@media (max-width: 900px) {
+  .fd-root {
+    padding: 20px;
+  }
+  .fd-table th:nth-child(4),
+  .fd-table td:nth-child(4) {
+    display: none;
+  }
+}
+
+/* ==========================================
+   Light Theme Styling Overrides for Financial Dashboard
+   ========================================== */
+body.light-theme .fd-root {
+  color: #24292f;
+}
+
+body.light-theme .fd-stat-card {
+  background: #ffffff;
+  border-color: #d0d7de;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+}
+
+body.light-theme .fd-stat-card:hover {
+  background: #f6f8fa;
+  border-color: #0969da;
+}
+
+body.light-theme .fd-stat-card h3 {
+  color: #57606a;
+}
+
+body.light-theme .fd-stat-value {
+  color: #24292f;
+}
+
+body.light-theme .fd-table-container {
+  background: #ffffff;
+  border-color: #d0d7de;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
+}
+
+body.light-theme .fd-table th {
+  background: #f6f8fa;
+  color: #57606a;
+  border-bottom-color: #d0d7de;
+}
+
+body.light-theme .fd-table td {
+  color: #24292f;
+  border-bottom-color: #e1e4e8;
+}
+
+body.light-theme .fd-table tr:hover td {
+  background: #f6f8fa;
+}
+
+body.light-theme .fd-project-name {
+  color: #24292f;
+}
+
+body.light-theme .fd-project-code {
+  color: #57606a;
+}
+
+body.light-theme .fd-amount-pos {
+  color: #24292f;
+}
+
+body.light-theme .fd-amount-neg {
+  color: #cf222e;
+}
+
+body.light-theme .fd-amount-paid {
+  color: #1a7f37;
+}
+
+body.light-theme .fd-progress-bar {
+  background: #e1e4e8;
+}
+
+body.light-theme .fd-progress-text {
+  color: #57606a;
+}
+
+body.light-theme .fd-btn-view {
+  background: #f6f8fa;
+  border-color: #d0d7de;
+  color: #24292f;
+}
+
+body.light-theme .fd-btn-view:hover {
+  background: #0969da;
+  border-color: #0969da;
+  color: #ffffff;
+}
+
+body.light-theme .fd-empty {
+  color: #57606a;
+}
+

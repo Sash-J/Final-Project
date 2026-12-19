@@ -1,0 +1,440 @@
+.register-container {
+  width: 100%;
+  min-height: calc(100vh - 80px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: transparent !important;
+}
+
+/* Glass Card - Matches global-modal-glass */
+.register-card {
+  position: relative;
+  z-index: 1;
+  background: rgba(10, 12, 18, 0.05) !important;
+  backdrop-filter: blur(60px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(60px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8) !important;
+  padding: 40px;
+  border-radius: 32px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  color: white;
+  overflow: hidden;
+  transition: all 0.4s ease;
+  isolation: auto !important;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  box-sizing: border-box;
+}
+
+body.light-theme .register-card {
+  background: rgba(255, 255, 255, 0.3) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
+  color: #24292f;
+}
+
+.progress-bar-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+body.light-theme .progress-bar-container {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-color) 0%, #008eb3 100%);
+  box-shadow: 0 0 10px rgba(0, 198, 230, 0.5);
+  transition: width 0.6s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+body.light-theme .progress-bar {
+  background: linear-gradient(90deg, #0969da 0%, #054da1 100%);
+  box-shadow: none;
+}
+
+.register-card h2 {
+  text-align: center;
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  letter-spacing: 2px;
+  font-weight: 700;
+  font-size: 1.8rem;
+  color: #fff;
+}
+
+body.light-theme .register-card h2 {
+  color: #24292f;
+}
+
+.step-indicator {
+  text-align: center;
+  color: var(--accent-color);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-bottom: 2rem;
+  letter-spacing: 1.5px;
+}
+
+body.light-theme .step-indicator {
+  color: #0969da;
+}
+
+.step-content h3 {
+  font-size: 1.1rem;
+  color: #fff;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 10px;
+}
+
+body.light-theme .step-content h3 {
+  color: #24292f;
+  border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+.btn-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 1.5rem;
+}
+
+.animate-in {
+  animation: slideIn 0.4s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+
+
+/* Footer - Matches modal subtexts */
+.register-footer {
+  margin-top: 2rem;
+  text-align: center;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+body.light-theme .register-footer {
+  color: #57606a;
+}
+
+.register-footer a {
+  color: var(--accent-color);
+  text-decoration: none;
+  font-weight: 500;
+  margin-left: 5px;
+  transition: all 0.2s ease;
+}
+
+.register-footer a:hover {
+  font-weight: 700;
+}
+
+body.light-theme .register-footer a {
+  color: #0969da;
+}
+
+/* Password Input and Toggle styling */
+.password-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.password-input-wrapper input {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding-right: 60px !important;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 15px;
+  background: none !important;
+  border: none !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: none !important;
+  transition: all 0.2s ease;
+  z-index: 5;
+  text-transform: none !important;
+  width: 24px;
+  height: 24px;
+}
+
+.password-toggle-btn:hover {
+  color: #fff !important;
+  transform: scale(1.1);
+}
+
+body.light-theme .password-toggle-btn {
+  color: rgba(0, 0, 0, 0.4) !important;
+}
+
+body.light-theme .password-toggle-btn:hover {
+  color: #24292f !important;
+}
+
+/* ── Gender Selection Styles ── */
+.register-gender-selector {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.register-gender-btn {
+  flex: 1;
+  min-width: 90px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.register-gender-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.register-gender-btn.active {
+  background: rgba(0, 198, 230, 0.2);
+  border-color: var(--accent-color);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 10px rgba(0, 198, 230, 0.3);
+}
+
+body.light-theme .register-gender-btn {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.1);
+  color: #57606a;
+}
+
+body.light-theme .register-gender-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: #24292f;
+}
+
+body.light-theme .register-gender-btn.active {
+  background: rgba(9, 105, 218, 0.12);
+  border-color: #0969da;
+  color: #0969da;
+  box-shadow: none;
+}
+
+/* ── 3-Tier Filter Styles ── */
+.filter-tier-group {
+  margin-bottom: 20px;
+}
+
+.filter-tier-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.6);
+  margin-bottom: 8px;
+}
+
+body.light-theme .filter-tier-label {
+  color: #57606a;
+}
+
+.filter-pills-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-pill {
+  flex: 1;
+  min-width: 120px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #eee;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.filter-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.filter-pill.active {
+  background: rgba(0, 198, 230, 0.16);
+  border-color: var(--accent-color);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 16px rgba(0, 198, 230, 0.3);
+}
+
+body.light-theme .filter-pill {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.1);
+  color: #24292f;
+}
+
+body.light-theme .filter-pill:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+body.light-theme .filter-pill.active {
+  background: rgba(9, 105, 218, 0.12);
+  border-color: #0969da;
+  color: #0969da;
+  box-shadow: none;
+}
+
+.filter-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.filter-skill-pill {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+}
+
+.filter-skill-pill:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.filter-skill-pill.active {
+  background: rgba(0, 198, 230, 0.22);
+  border-color: var(--accent-color);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 12px rgba(0, 198, 230, 0.25);
+}
+
+body.light-theme .filter-skill-pill {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: #57606a;
+}
+
+body.light-theme .filter-skill-pill:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: #24292f;
+}
+
+body.light-theme .filter-skill-pill.active {
+  background: rgba(9, 105, 218, 0.12);
+  border-color: #0969da;
+  color: #0969da;
+  box-shadow: none;
+}
+
+/* ── Role Summary Card ── */
+.role-summary-banner {
+  background: rgba(0, 198, 230, 0.08);
+  border: 1px solid rgba(0, 198, 230, 0.2);
+  border-radius: 14px;
+  padding: 14px 18px;
+  margin-top: 18px;
+  font-size: 0.85rem;
+  color: #e0f2fe;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+body.light-theme .role-summary-banner {
+  background: rgba(9, 105, 218, 0.06);
+  border-color: rgba(9, 105, 218, 0.2);
+  color: #1f2328;
+}
+
+.role-summary-highlight {
+  font-weight: 700;
+  color: var(--accent-color);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+body.light-theme .role-summary-highlight {
+  color: #0969da;
+}
+
+/* ── Button Utilities (strict CSS separation) ── */
+.register-btn-full {
+  width: 100%;
+  padding: 16px;
+}
+
+.register-btn-flex {
+  flex: 1;
+  padding: 16px;
+}
+
+.register-btn-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.register-status-wrapper {
+  margin-top: 10px;
+  min-height: 40px;
+}

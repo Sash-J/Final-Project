@@ -21,7 +21,7 @@ def init_auth(bcrypt_instance):
     _bcrypt = bcrypt_instance
 
 
-def validate_register_data(username, password, role, full_name, telephone, address):
+def validate_register_data(username, password, role, full_name, telephone, address, gender=None):
     """Deep validation of registration data before database insertion."""
 
     # Username Validation
@@ -44,10 +44,15 @@ def validate_register_data(username, password, role, full_name, telephone, addre
     if special_count != 1:
         return "Password must contain exactly one special character."
 
-    # Role Guard
-    allowed_roles = ["client", "production_crew"]
-    if role not in allowed_roles:
+    # Role Guard: dynamically validate against DB assignable roles
+    assignable_roles = [r["name"].lower() for r in auth.get_assignable_roles()]
+    r_check = role.strip().lower().replace("_", " ")
+    if r_check not in assignable_roles and role.strip().lower() not in assignable_roles:
         return "Forbidden role selection."
+
+    # Gender validation (if provided)
+    if gender and str(gender).strip().lower() not in ["male", "female", "other", "prefer_not_to_say", "prefer not to say"]:
+        return "Invalid gender selection."
 
     # Metadata Validation
     if len(full_name) > 100:
@@ -67,6 +72,33 @@ def validate_register_data(username, password, role, full_name, telephone, addre
     return None
 
 
+@auth_bp.route("/api/auth/registration-roles", methods=["GET"])
+def get_registration_roles():
+    """Returns roles allowed for self-registration."""
+    roles = auth.get_assignable_roles()
+    return jsonify(roles), 200
+
+
+@auth_bp.route("/api/auth/me", methods=["GET"])
+@login_required
+def get_current_user():
+    from flask import session
+
+    user_id = session.get("user_id")
+    user_data = get_current_user_data() or {}
+    roles, permissions = auth.get_user_roles_and_permissions(user_id)
+
+    return (
+        jsonify(
+            {
+                "user": user_data,
+                "roles": roles,
+                "permissions": permissions,
+            }
+        ),
+        200,
+    )
+
 # Auth Routes
 @auth_bp.route("/api/login", methods=["POST"])
 def login():
@@ -75,24 +107,46 @@ def login():
     password = data.get("password")
 
     user = auth.get_user_by_username(username)
-    if user and user["username"] == username and _bcrypt.check_password_hash(user["password_hash"], password):
+    if (
+        user
+        and user["username"] == username
+        and _bcrypt.check_password_hash(user["password_hash"], password)
+    ):
+        if user["username"].lower() == "admin" and user.get("role") is None:
+            auth.update_user_role(user["id"], "admin")
+            user["role"] = "admin"
+            
+        if user["username"].lower() == "manager" and user.get("role") is None:
+            auth.update_user_role(user["id"], "manager")
+            user["role"] = "manager"
+            
         if not user.get("is_approved"):
             return (
                 jsonify({"error": "Your account is pending admin approval"}),
                 403,
             )
 
+        roles, permissions = auth.get_user_roles_and_permissions(user["id"])
+        user["roles"] = roles
+        user["permissions"] = permissions
         set_user_session(user)
+
         profile = auth.get_user_profile(user["id"])
+        primary_role = roles[0] if roles else (user.get("role") or "")
         return (
             jsonify(
                 {
                     "message": "Logged in successfully",
                     "user": {
+                        "id": user["id"],
                         "username": user["username"],
-                        "role": user["role"],
+                        "role": primary_role,
+                        "roles": roles,
+                        "permissions": permissions,
                         "theme_mode": user.get("theme_mode", "dark"),
-                        "profile_image": profile.get("profile_image", "") if profile else "",
+                        "profile_image": (
+                            profile.get("profile_image", "") if profile else ""
+                        ),
                     },
                 }
             ),
@@ -111,57 +165,32 @@ def logout():
 @auth_bp.route("/api/me", methods=["GET"])
 def get_me():
     from flask import session
+
     user_data = get_current_user_data()
     if user_data:
-        profile = auth.get_user_profile(session.get("user_id"))
+        user_id = session.get("user_id")
+        profile = auth.get_user_profile(user_id)
         if profile:
             user_data["profile_image"] = profile.get("profile_image", "")
+        roles, permissions = auth.get_user_roles_and_permissions(user_id)
+        user_data["roles"] = roles
+        user_data["permissions"] = permissions
+        session["user_roles"] = roles
+        session["user_permissions"] = permissions
+        if roles:
+            session["user_role"] = roles[0]
         return (
             jsonify(
                 {
                     "logged_in": True,
                     "user": user_data,
+                    "roles": roles,
+                    "permissions": permissions,
                 }
             ),
             200,
         )
     return jsonify({"logged_in": False}), 200
-
-
-@auth_bp.route("/api/init-admin", methods=["GET"])
-def init_admin():
-    try:
-        # Check user already exists
-        existing = auth.get_user_by_username("admin")
-        if existing:
-            return jsonify({"message": "Admin already exists"}), 200
-
-        # Safety check for bcrypt
-        if not _bcrypt:
-            return jsonify({"error": "Bcrypt not initialized. Check app.py."}), 500
-
-        # Create admin with empty strings for metadata
-        hashed = _bcrypt.generate_password_hash("admin123").decode("utf-8")
-        auth.create_user(
-            username="admin",
-            password_hash=hashed,
-            role="admin",
-            is_approved=1,
-            full_name="Default Admin",
-            address="",
-            telephone="",
-        )
-        return jsonify({"message": "Admin user created: admin / admin123"}), 201
-    except Exception as e:
-        return (
-            jsonify(
-                {
-                    "error": str(e),
-                    "context": "Error during admin user initialization. Your database might be refusing specific values or the 'users' table is missing columns.",
-                }
-            ),
-            500,
-        )
 
 
 @auth_bp.route("/api/check-connection", methods=["GET"])
@@ -183,20 +212,22 @@ def check_connection():
 
 @auth_bp.route("/api/register", methods=["POST"])
 def register():
-    data = request.get_json()
+    data = request.get_json() or {}
     username = data.get("username", "").strip()
     password = data.get("password")
-    role = data.get("role", "client")
+    role = data.get("role", "Client").strip()
     full_name = data.get("full_name", "").strip()
     address = data.get("address", "").strip()
     telephone = data.get("telephone", "").strip()
+    gender = data.get("gender", "").strip().lower()
+    skill = data.get("skill", "").strip()
 
     if not username or not password:
         return jsonify({"error": "Username and password are required"}), 400
 
     # security check, help from ChatGPT
     validation_error = validate_register_data(
-        username, password, role, full_name, telephone, address
+        username, password, role, full_name, telephone, address, gender=gender
     )
     if validation_error:
         return jsonify({"error": validation_error}), 400
@@ -205,17 +236,23 @@ def register():
     if existing_user:
         return jsonify({"error": "Username already exists"}), 400
 
+    # Determine initial verification level per role matrix
+    v_level = auth.get_tier_for_role(role)
+
     hashed = _bcrypt.generate_password_hash(password).decode("utf-8")
     new_user_id = auth.create_user(
-        username,
-        hashed,
-        role,
+        username=username,
+        password_hash=hashed,
+        role=role,
         is_approved=0,
         full_name=full_name,
         address=address,
         telephone=telephone,
+        gender=gender,
+        skill=skill,
+        verified_level=v_level,
     )
-    notify_all_admins(f"New user registered: {username}. Awaiting approval.", "info")
+    notify_all_admins(f"New user registered: {username} ({role}). Awaiting approval.", "info")
     return (
         jsonify(
             {
@@ -231,6 +268,7 @@ def register():
 @login_required
 def get_profile():
     from core.session_handler import get_current_user_id
+
     user_id = get_current_user_id()
     profile = auth.get_user_profile(user_id)
     if not profile:
@@ -243,6 +281,7 @@ def get_profile():
 def update_profile():
     from flask import session
     from core.session_handler import get_current_user_id
+
     user_id = get_current_user_id()
     data = request.get_json() or {}
 
@@ -256,7 +295,15 @@ def update_profile():
 
     # Validate Username format
     if not re.match(r"^[a-zA-Z0-9_]+$", username):
-        return jsonify({"error": "Username can only contain letters, numbers and underscores."}), 400
+        return (
+            jsonify(
+                {"error": "Username can only contain letters, numbers and underscores."}
+            ),
+            400,
+        )
+
+    if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        return jsonify({"error": "Please enter a valid email address format"}), 400
 
     # Check if username is taken by someone else
     existing = auth.get_user_by_username(username)
@@ -268,12 +315,22 @@ def update_profile():
         if " " in new_password:
             return jsonify({"error": "Password cannot contain spaces"}), 400
         if len(new_password) < 8 or len(new_password) > 20:
-            return jsonify({"error": "Password must be between 8 and 20 characters"}), 400
+            return (
+                jsonify({"error": "Password must be between 8 and 20 characters"}),
+                400,
+            )
+        if not any(c.isupper() for c in new_password) or not any(c.islower() for c in new_password):
+            return (
+                jsonify({"error": "Password must contain both uppercase and lowercase letters"}),
+                400,
+            )
         hashed_pass = _bcrypt.generate_password_hash(new_password).decode("utf-8")
 
     try:
         current_profile = auth.get_user_profile(user_id)
-        existing_theme = current_profile.get("theme_mode", "dark") if current_profile else "dark"
+        existing_theme = (
+            current_profile.get("theme_mode", "dark") if current_profile else "dark"
+        )
 
         db_data = {
             "username": username,
@@ -297,6 +354,7 @@ def update_profile():
 def update_theme():
     from flask import session
     from core.session_handler import get_current_user_id
+
     user_id = get_current_user_id()
     data = request.get_json() or {}
     theme_mode = data.get("theme_mode", "dark")
@@ -308,4 +366,3 @@ def update_theme():
         return jsonify({"message": "Theme updated successfully"}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
-

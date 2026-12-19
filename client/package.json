@@ -5,27 +5,55 @@
   "proxy": "http://127.0.0.1:5000",
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
+    "@hugeicons/core-free-icons": "^4.3.5",
+    "@hugeicons/react": "^1.1.10",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^13.5.0",
+    "ajv": "^8.20.0",
     "axios": "^1.13.5",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.42.2",
     "html2pdf.js": "^0.14.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.8",
+    "leaflet": "^1.9.4",
+    "leaflet-polylineoffset": "^1.1.1",
+    "lucide-react": "^1.24.0",
+    "motion": "^14.3.0",
+    "ogl": "^1.0.11",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
+    "react-hot-toast": "^2.6.0",
+    "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.13.1",
-    "react-scripts": "5.0.1",
-    "web-vitals": "^2.1.4"
+    "react-scripts": "^5.0.1",
+    "tailwind-merge": "^3.6.0",
+    "web-vitals": "^2.1.4",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
     "webpack-dev-server": "4.15.2",
     "spdy": "4.0.2",
-    "spdy-transport": "3.0.0"
+    "spdy-transport": "3.0.0",
+    "nth-check": "^2.1.1",
+    "postcss-selector-parser": "^7.1.6",
+    "resolve-url-loader": "^5.0.0",
+    "serialize-javascript": "^7.1.2",
+    "@tootallnate/once": "^2.0.1",
+    "@svgr/webpack": "^8.1.0",
+    "uuid": "^11.1.1"
   },
   "scripts": {
     "start": "react-scripts start",
+    "dev": "react-scripts start",
     "build": "react-scripts build",
+    "build:ci": "react-scripts build",
     "test": "react-scripts test",
+    "test:ci": "react-scripts test --watchAll=false --passWithNoTests",
+    "audit:ci": "npm audit --audit-level=critical",
+    "ci": "npm run test:ci && npm run build:ci",
     "eject": "react-scripts eject"
   },
   "eslintConfig": {
@@ -45,5 +73,9 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "allowScripts": {
+    "core-js@3.48.0": true,
+    "core-js-pure@3.50.0": true
   }
 }

@@ -1,28 +1,62 @@
+import re
 from flask import Blueprint, jsonify, request
-from routes.notifications_management import notify_all_admins
 from flask_cors import cross_origin
+from routes.notifications_management import notify_all_admins
 import services.db_operations as db
 import services.auth_operations as auth
-from core.session_handler import login_required, roles_required
+try:
+    from services.query_auditor import get_performance_audit_summary
+except ImportError:
+    from backend.services.query_auditor import get_performance_audit_summary
+from core.session_handler import (
+    permissions_required,
+    login_required,
+    get_current_user_id,
+    has_permission,
+    has_role,
+)
 
 project_bp = Blueprint("project_management", __name__)
 
 
 @project_bp.route("/getTable", methods=["GET"])
-@login_required
+@permissions_required("project.view")
 def getTable():
     return jsonify({"tables": db.get_tables()}), 200
 
 
+@project_bp.route("/api/audit/database-performance", methods=["GET"])
+@permissions_required("project.view")
+def database_performance_audit_get():
+    """Returns database query performance metrics and slow query audit history."""
+    return jsonify(get_performance_audit_summary()), 200
+
+
 @project_bp.route("/api/projects", methods=["GET"])
-@login_required
+@permissions_required("project.view")
 def projects_get():
+    user_id = get_current_user_id()
+    if not has_role("admin", "manager", "director"):
+        if has_role("client"):
+            return jsonify(auth.get_client_projects(user_id)), 200
+        elif has_role("crew"):
+            return jsonify(auth.get_crew_projects(user_id)), 200
     return jsonify(db.get_projects()), 200
 
 
 @project_bp.route("/api/projects/<int:project_id>", methods=["GET"])
-@login_required
+@permissions_required("project.view")
 def project_detail_get(project_id):
+    user_id = get_current_user_id()
+    if not has_role("admin", "manager", "director"):
+        if has_role("client"):
+            client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+            if project_id not in client_project_ids:
+                return jsonify({"error": "Unauthorized"}), 403
+        elif has_role("crew"):
+            crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+            if project_id not in crew_project_ids:
+                return jsonify({"error": "Unauthorized"}), 403
     project = db.get_project_by_id(project_id)
     if not project:
         return jsonify({"error": "Project not found"}), 404
@@ -30,7 +64,7 @@ def project_detail_get(project_id):
 
 
 @project_bp.route("/api/projects", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("project.create")
 def projects_post():
     data = request.get_json()
     project_name = data.get("project_name", "").strip()
@@ -41,8 +75,20 @@ def projects_post():
     color = data.get("color", "#00c6e6")
     project_image_base64 = data.get("project_image")
 
-    if not project_name:
-        return jsonify({"error": "project_name is required"}), 400
+    if not project_name or len(project_name) < 2 or len(project_name) > 100:
+        return jsonify({"error": "Project name must be between 2 and 100 characters"}), 400
+
+    if code_name and len(code_name) > 30:
+        return jsonify({"error": "Code name cannot exceed 30 characters"}), 400
+
+    if start_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(start_date).strip()):
+        return jsonify({"error": "Start date must be in YYYY-MM-DD format"}), 400
+
+    if end_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(end_date).strip()):
+        return jsonify({"error": "Target delivery date must be in YYYY-MM-DD format"}), 400
+
+    if start_date and end_date and str(end_date).strip() < str(start_date).strip():
+        return jsonify({"error": "Target delivery date cannot precede project start date"}), 400
 
     existing_project = db.check_color_exists(color)
     if existing_project:
@@ -53,7 +99,16 @@ def projects_post():
             400,
         )
 
-    project_image_url = project_image_base64 if project_image_base64 else None
+    project_image_input = data.get("project_image") or data.get("project_image_url")
+    project_image_url = None
+    if project_image_input:
+        img_str = str(project_image_input).strip()
+        if img_str.startswith("image/"):
+            img_str = f"data:{img_str}"
+        if img_str:
+            project_image_url = img_str
+    
+    route_locations = data.get("route_locations", [])
 
     new_id = db.insert_project(
         project_name,
@@ -63,23 +118,28 @@ def projects_post():
         location,
         color,
         project_image_url,
+        route_locations,
     )
 
-    client_ids = data.get("client_ids", [])
-    if isinstance(client_ids, list):
-        for c_id in client_ids:
+    raw_clients = data.get("client_ids", [])
+    if isinstance(raw_clients, (int, str)):
+        raw_clients = [raw_clients]
+    if isinstance(raw_clients, list):
+        for c_id in raw_clients:
             try:
-                auth.assign_client_to_project(c_id, new_id)
-            except:
-                pass
+                auth.assign_client_to_project(int(c_id), new_id)
+            except Exception as e:
+                print(f"Error assigning client {c_id} to project {new_id}:", e)
 
-    crew_ids = data.get("crew_ids", [])
-    if isinstance(crew_ids, list):
-        for cr_id in crew_ids:
+    raw_crew = data.get("crew_ids", [])
+    if isinstance(raw_crew, (int, str)):
+        raw_crew = [raw_crew]
+    if isinstance(raw_crew, list):
+        for cr_id in raw_crew:
             try:
-                auth.assign_crew_to_project(cr_id, new_id)
-            except:
-                pass
+                auth.assign_crew_to_project(int(cr_id), new_id)
+            except Exception as e:
+                print(f"Error assigning crew {cr_id} to project {new_id}:", e)
 
     notify_all_admins(f"New project created: {project_name}.", "info")
     return jsonify({"message": "Project added successfully", "id": new_id}), 201
@@ -88,10 +148,17 @@ def projects_post():
 @project_bp.route("/api/projects/<int:project_id>/status", methods=["PUT"])
 @login_required
 def update_project_status_endpoint(project_id):
+    user_id = get_current_user_id()
     data = request.get_json()
     status = data.get("status")
     if status not in ["in_progress", "completed"]:
         return jsonify({"error": "Invalid status"}), 400
+
+    has_perm = has_permission("project.status", "project.edit")
+    is_assigned_client = has_role("client") and user_id in auth.get_project_clients(project_id)
+    if not (has_perm or is_assigned_client):
+        return jsonify({"error": "Forbidden: missing permission to update status"}), 403
+
     try:
         db.update_project_status(project_id, status)
         return jsonify({"message": f"Project marked as {status}"}), 200
@@ -100,7 +167,7 @@ def update_project_status_endpoint(project_id):
 
 
 @project_bp.route("/api/projects/<int:project_id>", methods=["PUT"])
-@roles_required("admin", "manager")
+@permissions_required("project.edit")
 @cross_origin(supports_credentials=True)
 def projects_put(project_id):
     try:
@@ -114,8 +181,20 @@ def projects_put(project_id):
         color = data.get("color", "#00c6e6")
         project_image_base64 = data.get("project_image")
 
-        if not project_name:
-            return jsonify({"error": "project_name is required"}), 400
+        if not project_name or len(project_name) < 2 or len(project_name) > 100:
+            return jsonify({"error": "Project name must be between 2 and 100 characters"}), 400
+
+        if code_name and len(code_name) > 30:
+            return jsonify({"error": "Code name cannot exceed 30 characters"}), 400
+
+        if start_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(start_date).strip()):
+            return jsonify({"error": "Start date must be in YYYY-MM-DD format"}), 400
+
+        if end_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(end_date).strip()):
+            return jsonify({"error": "Target delivery date must be in YYYY-MM-DD format"}), 400
+
+        if start_date and end_date and str(end_date).strip() < str(start_date).strip():
+            return jsonify({"error": "Target delivery date cannot precede project start date"}), 400
 
         existing_project = db.check_color_exists(color, exclude_project_id=project_id)
         if existing_project:
@@ -125,38 +204,57 @@ def projects_put(project_id):
                 ),
                 400,
             )
-        project_image_url = data.get("project_image_url")
-        if project_image_base64 and project_image_base64.startswith("data:image"):
-            project_image_url = project_image_base64
+        # Handle cover image persistence on project update
+        project_image_url = None
+        if "project_image" in data or "project_image_url" in data:
+            incoming_img = data.get("project_image") if "project_image" in data else data.get("project_image_url")
+            if incoming_img:
+                img_str = str(incoming_img).strip()
+                if img_str.startswith("image/"):
+                    img_str = f"data:{img_str}"
+                project_image_url = img_str
+            else:
+                project_image_url = None
+        else:
+            # Not in payload, preserve existing image from database
+            existing_proj = db.get_project_by_id(project_id) or {}
+            project_image_url = existing_proj.get("project_image")
+            
+        route_locations = data.get("route_locations")
+        
         db.update_project(
             project_id,
             project_name,
             code_name,
             start_date,
             end_date,
-            location,
             color,
             project_image_url,
+            route_locations,
         )
 
-        client_ids = data.get("client_ids", [])
-        if isinstance(client_ids, list):
+        raw_clients = data.get("client_ids", [])
+        if isinstance(raw_clients, (int, str)):
+            raw_clients = [raw_clients]
+        if isinstance(raw_clients, list):
             auth.clear_project_clients(project_id)
-            for c_id in client_ids:
+            for c_id in raw_clients:
                 try:
-                    auth.assign_client_to_project(c_id, project_id)
-                except:
-                    pass
+                    auth.assign_client_to_project(int(c_id), project_id)
+                except Exception as e:
+                    print(f"Error assigning client {c_id} to project {project_id}:", e)
 
         # assign crew
-        crew_ids = data.get("crew_ids", [])
-        if isinstance(crew_ids, list):
+        raw_crew = data.get("crew_ids", [])
+        if isinstance(raw_crew, (int, str)):
+            raw_crew = [raw_crew]
+        if isinstance(raw_crew, list):
             auth.clear_project_crew(project_id)
-            for cr_id in crew_ids:
+            for cr_id in raw_crew:
                 try:
-                    auth.assign_crew_to_project(cr_id, project_id)
-                except:
-                    pass
+                    auth.assign_crew_to_project(int(cr_id), project_id)
+                except Exception as e:
+                    print(f"Error assigning crew {cr_id} to project {project_id}:", e)
 
         return jsonify({"message": "Project updated successfully"}), 200
     except Exception as e:
@@ -167,7 +265,7 @@ def projects_put(project_id):
 
 
 @project_bp.route("/api/projects/<int:project_id>", methods=["DELETE"])
-@roles_required("admin", "manager")
+@permissions_required("project.delete")
 def projects_delete(project_id):
     try:
         db.delete_project(project_id)
@@ -176,9 +274,50 @@ def projects_delete(project_id):
         return jsonify({"error": str(e)}), 500
 
 
+@project_bp.route("/api/projects/<int:project_id>/hierarchy", methods=["PUT"])
+@permissions_required(
+    "production.edit",
+    "hierarchy.node.edit",
+    "hierarchy.node.add",
+    "hierarchy.node.delete",
+    "hierarchy.node.drag",
+    "hierarchy.delete",
+)
+@cross_origin(supports_credentials=True)
+def update_project_hierarchy_endpoint(project_id):
+    import json
+    data = request.get_json()
+    hierarchy_data = data.get("hierarchyData")
+    try:
+        hierarchy_str = json.dumps(hierarchy_data) if hierarchy_data else None
+        db.update_project_crew_hierarchy(project_id, hierarchy_str)
+        return jsonify({"message": "Hierarchy updated successfully"}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@project_bp.route("/api/projects/<int:project_id>/equipment", methods=["PUT"])
+@permissions_required("production.edit")
+@cross_origin(supports_credentials=True)
+def update_project_equipment_endpoint(project_id):
+    import json
+    data = request.get_json()
+    equipment_data = data.get("equipmentData")
+    try:
+        equipment_str = json.dumps(equipment_data) if equipment_data else None
+        db.update_project_equipment(project_id, equipment_str)
+        return jsonify({"message": "Equipment updated successfully"}), 200
+    except Exception as e:
+        with open('api_error.log', 'a') as f:
+            f.write(f"ERROR: {str(e)}\\n")
+            import traceback
+            f.write(traceback.format_exc())
+        return jsonify({"error": str(e)}), 500
+
+
 # Payments
 @project_bp.route("/api/projects/<int:project_id>/payments", methods=["GET"])
-@login_required
+@permissions_required("finance.view")
 def get_project_payments(project_id):
     try:
         payments = db.get_payments_for_project(project_id)
@@ -187,26 +326,133 @@ def get_project_payments(project_id):
         return jsonify({"error": str(e)}), 500
 
 
+@project_bp.route("/api/finance/signatories", methods=["GET"])
+@permissions_required("finance.view")
+def get_finance_signatories():
+    try:
+        signatories = db.get_eligible_signatories()
+        return jsonify(signatories), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @project_bp.route("/api/projects/<int:project_id>/payments", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("finance.edit")
 def post_project_payment(project_id):
     try:
         data = request.get_json()
         amount = data.get("amount")
         payment_date = data.get("payment_date")
         notes = data.get("notes", "")
+        bank_ref = data.get("bank_ref")
+        payment_method = data.get("payment_method", "Bank Transfer")
+        description = data.get("description")
+        signatory_id = data.get("signatory_id")
+        signatory_name = data.get("signatory_name")
+        signatory_role = data.get("signatory_role")
 
-        if not amount or not payment_date:
+        if amount is None or not payment_date:
             return jsonify({"error": "Amount and Payment Date are required"}), 400
 
-        new_id = db.insert_payment(project_id, amount, payment_date, notes)
+        try:
+            amount_val = float(amount)
+        except (ValueError, TypeError):
+            return jsonify({"error": "Payment amount must be a valid number"}), 400
+
+        if amount_val <= 0:
+            return jsonify({"error": "Payment amount must be greater than 0"}), 400
+
+        if amount_val > 1000000000:
+            return jsonify({"error": "Payment amount exceeds maximum allowable limit (1,000,000,000)"}), 400
+
+        payment_date_str = str(payment_date).strip()
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", payment_date_str):
+            return jsonify({"error": "Payment date must be in YYYY-MM-DD format"}), 400
+
+        if description and len(str(description).strip()) > 150:
+            return jsonify({"error": "Description cannot exceed 150 characters"}), 400
+
+        if bank_ref and len(str(bank_ref).strip()) > 50:
+            return jsonify({"error": "Bank reference cannot exceed 50 characters"}), 400
+
+        new_id = db.insert_payment(
+            project_id, amount_val, payment_date_str, notes, bank_ref, payment_method, description,
+            signatory_id=signatory_id, signatory_name=signatory_name, signatory_role=signatory_role
+        )
         return jsonify({"message": "Payment recorded successfully", "id": new_id}), 201
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
+@project_bp.route("/api/projects/<int:project_id>/payments/<int:payment_id>", methods=["PUT"])
+@permissions_required("finance.edit")
+def put_project_payment(project_id, payment_id):
+    try:
+        data = request.get_json()
+        amount = data.get("amount")
+        payment_date = data.get("payment_date")
+        notes = data.get("notes")
+        bank_ref = data.get("bank_ref")
+        payment_method = data.get("payment_method")
+        description = data.get("description")
+        signatory_id = data.get("signatory_id")
+        signatory_name = data.get("signatory_name")
+        signatory_role = data.get("signatory_role")
+
+        published_to_client = data.get("published_to_client")
+        transmittal_note = data.get("transmittal_note")
+
+        if amount is not None:
+            try:
+                amount_val = float(amount)
+                if amount_val <= 0:
+                    return jsonify({"error": "Payment amount must be greater than 0"}), 400
+                if amount_val > 1000000000:
+                    return jsonify({"error": "Payment amount exceeds maximum allowable limit (1,000,000,000)"}), 400
+                amount = amount_val
+            except (ValueError, TypeError):
+                return jsonify({"error": "Payment amount must be a valid number"}), 400
+
+        if payment_date is not None:
+            payment_date_str = str(payment_date).strip()
+            if not re.match(r"^\d{4}-\d{2}-\d{2}$", payment_date_str):
+                return jsonify({"error": "Payment date must be in YYYY-MM-DD format"}), 400
+            payment_date = payment_date_str
+
+        if description is not None and len(str(description).strip()) > 150:
+            return jsonify({"error": "Description cannot exceed 150 characters"}), 400
+
+        if bank_ref is not None and len(str(bank_ref).strip()) > 50:
+            return jsonify({"error": "Bank reference cannot exceed 50 characters"}), 400
+
+        db.update_payment(
+            payment_id, project_id, amount, payment_date, notes, bank_ref, payment_method, description,
+            signatory_id=signatory_id, signatory_name=signatory_name, signatory_role=signatory_role,
+            published_to_client=published_to_client
+        )
+
+        if published_to_client is True:
+            try:
+                from routes.notifications_management import create_notification
+                client_ids = auth.get_project_clients(project_id)
+                proj = db.get_project_by_id(project_id) or {}
+                p_name = proj.get("project_name", "Project")
+                note_suffix = f" Note: {transmittal_note}" if transmittal_note else ""
+                for c_id in client_ids:
+                    create_notification(
+                        c_id,
+                        f"Official payment confirmation receipt has been published for {p_name}.{note_suffix}",
+                        "success"
+                    )
+            except Exception as notify_err:
+                print(f"Notice: Failed to dispatch payment publication notifications: {notify_err}")
+        return jsonify({"message": "Payment updated successfully"}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
 @project_bp.route("/api/projects/<int:project_id>/crew", methods=["GET"])
-@login_required
+@permissions_required("project.view")
 def get_project_crew_members(project_id):
     try:
         crew_ids = auth.get_project_crew(project_id)
@@ -224,3 +470,104 @@ def get_project_crew_members(project_id):
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+# --- EQUIPMENT RELATIONAL DB ENDPOINTS ---
+
+@project_bp.route("/api/projects/<int:project_id>/equipment_full", methods=["GET"])
+@permissions_required("production.view", "equipment.view")
+def get_project_equipment_full(project_id):
+    try:
+        data = db.get_project_equipment_full(project_id)
+        return jsonify(data), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@project_bp.route("/api/projects/<int:project_id>/departments", methods=["POST"])
+@permissions_required("equipment.edit", "production.edit")
+def create_equipment_department(project_id):
+    data = request.get_json()
+    name = data.get('name', 'New Department')
+    try:
+        dept = db.create_equipment_department(project_id, name)
+        return jsonify(dept), 201
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@project_bp.route("/api/departments/<int:department_id>", methods=["PUT"])
+@permissions_required("equipment.edit", "production.edit")
+def update_equipment_department(department_id):
+    data = request.get_json()
+    name = data.get('name')
+    if not name:
+        return jsonify({"error": "Name required"}), 400
+    try:
+        db.update_equipment_department(department_id, name)
+        return jsonify({"success": True}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@project_bp.route("/api/departments/<int:department_id>", methods=["DELETE"])
+@permissions_required("equipment.edit", "production.edit")
+def delete_equipment_department(department_id):
+    try:
+        db.delete_equipment_department(department_id)
+        return jsonify({"success": True}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@project_bp.route("/api/departments/<int:department_id>/items", methods=["POST"])
+@permissions_required("equipment.edit", "production.edit")
+def create_equipment_item(department_id):
+    data = request.get_json()
+    name = data.get('name', 'New Equipment')
+    qty = data.get('qty', 1)
+    try:
+        item = db.create_equipment_item(department_id, name, qty)
+        return jsonify(item), 201
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@project_bp.route("/api/equipment/<int:item_id>", methods=["PUT"])
+@permissions_required("equipment.edit", "production.edit")
+def update_equipment_item(item_id):
+    data = request.get_json()
+    name = data.get('name')
+    qty = data.get('qty')
+    try:
+        db.update_equipment_item(item_id, name, qty)
+        return jsonify({"success": True}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@project_bp.route("/api/equipment/<int:item_id>", methods=["DELETE"])
+@permissions_required("equipment.edit", "production.edit")
+def delete_equipment_item(item_id):
+    try:
+        db.delete_equipment_item(item_id)
+        return jsonify({"success": True}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@project_bp.route("/api/projects/<int:project_id>/routes/<string:route_id>", methods=["PUT"])
+@permissions_required("map.route.edit", "map.route.create", "project.edit")
+@cross_origin(supports_credentials=True)
+def update_route(project_id, route_id):
+    route_data = request.json
+    try:
+        from services.db_operations import update_project_route
+        update_project_route(project_id, route_id, route_data)
+        return jsonify({"status": "success", "message": "Route updated successfully"})
+    except Exception as e:
+        print(f"Error updating route: {e}")
+        return jsonify({"status": "error", "message": str(e)}), 500
+
+@project_bp.route("/api/projects/<int:project_id>/routes/<string:route_id>", methods=["DELETE"])
+@permissions_required("map.route.delete", "project.edit")
+@cross_origin(supports_credentials=True)
+def delete_route(project_id, route_id):
+    try:
+        from services.db_operations import delete_project_route
+        delete_project_route(project_id, route_id)
+        return jsonify({"status": "success", "message": "Route deleted successfully"})
+    except Exception as e:
+        print(f"Error deleting route: {e}")
+        return jsonify({"status": "error", "message": str(e)}), 500

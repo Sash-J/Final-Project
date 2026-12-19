@@ -1,0 +1,244 @@
+.password-input-wrapper {
+
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.password-input-wrapper input {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding-right: 60px !important;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 15px;
+  background: none !important;
+  border: none !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: none !important;
+  transition: all 0.2s ease;
+  z-index: 5;
+  text-transform: none !important;
+  width: 24px;
+  height: 24px;
+}
+
+.password-toggle-btn:hover {
+  color: #fff !important;
+  transform: scale(1.1);
+}
+
+body.light-theme .password-toggle-btn {
+  color: rgba(0, 0, 0, 0.4) !important;
+}
+
+body.light-theme .password-toggle-btn:hover {
+  color: #24292f !important;
+}
+
+.login-container {
+  width: 100%;
+  min-height: calc(100vh - 80px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: transparent !important;
+}
+
+/* Glass Card - Matches global-modal-glass */
+.login-card {
+  position: relative;
+  z-index: 1;
+  background: rgba(10, 12, 18, 0.05) !important;
+  backdrop-filter: blur(60px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(60px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8) !important;
+  padding: 40px;
+  border-radius: 32px;
+  width: 380px;
+  box-sizing: border-box;
+  overflow: hidden;
+  isolation: auto !important;
+  backface-visibility: hidden;
+}
+
+body.light-theme .login-card {
+  background: rgba(255, 255, 255, 0.3) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05) !important;
+}
+
+.login-card h2 {
+  font-size: 1.8rem;
+  color: #fff;
+  margin-top: 0;
+  margin-bottom: var(--neo-form-gap, 28px);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-align: center;
+}
+
+body.light-theme .login-card h2 {
+  color: #24292f;
+}
+
+.error-msg {
+  color: #f87171;
+  font-size: 0.85rem;
+  margin-bottom: 15px;
+}
+
+body.light-theme .error-msg {
+  color: #cf222e;
+}
+
+.login-hint {
+  margin-top: 25px;
+  font-size: 0.8rem;
+  color: #555;
+}
+
+.login-hint code {
+  color: var(--accent-color);
+}
+
+/* Footer - Matches modal subtexts */
+.login-footer {
+  margin-top: 40px;
+  text-align: center;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+body.light-theme .login-footer {
+  color: #57606a;
+}
+
+.login-footer a {
+  color: var(--accent-color);
+  text-decoration: none;
+  font-weight: 500;
+  margin-left: 5px;
+  transition: all 0.2s ease;
+}
+
+.login-footer a:hover {
+  font-weight: 700;
+}
+
+body.light-theme .login-footer a {
+  color: #0969da;
+}
+
+/* Already Logged In View */
+.already-logged-in-card {
+  text-align: center;
+  padding: 50px 40px !important;
+}
+
+.user-icon-hero {
+  color: var(--accent-color);
+  margin-bottom: 20px;
+  filter: drop-shadow(0 0 10px rgba(0, 198, 230, 0.3));
+}
+
+body.light-theme .user-icon-hero {
+  color: #0969da;
+  filter: none;
+}
+
+.logged-in-as {
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 1rem;
+  margin-bottom: 35px;
+}
+
+body.light-theme .logged-in-as {
+  color: #57606a;
+}
+
+.logged-in-as strong {
+  color: #fff;
+}
+
+body.light-theme .logged-in-as strong {
+  color: #24292f;
+}
+
+.auth-action-group {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.proceed-btn {
+  font-size: 1rem !important;
+  padding: 16px !important;
+}
+
+/* Loader */
+.login-loading-glass {
+  background: rgba(10, 12, 18, 0.05);
+  backdrop-filter: blur(60px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 40px 60px;
+  border-radius: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+body.light-theme .login-loading-glass {
+  background: rgba(255, 255, 255, 0.3);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: #57606a;
+}
+
+.glass-loader {
+  width: 40px;
+  height: 40px;
+  border: 3px solid rgba(0, 198, 230, 0.1);
+  border-top-color: var(--accent-color);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+body.light-theme .glass-loader {
+  border: 3px solid rgba(9, 105, 218, 0.1);
+  border-top-color: #0969da;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.fade-in {
+  animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.login-status-msg-container {
+  min-height: 24px;
+  margin: 0;
+}
+
+.login-submit-btn {
+  width: 100%;
+}

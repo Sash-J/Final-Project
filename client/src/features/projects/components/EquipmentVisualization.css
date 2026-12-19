@@ -1,0 +1,862 @@
+@import "../../../styles/typography.css";
+
+/* =========================================
+   1. CONTAINER & LAYOUT
+   ========================================= */
+.equipment-viz-container {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  padding-right: 5px;
+  font-family: var(--font-main);
+}
+
+.equipment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+.dept-bento-wrapper {
+  min-height: 280px;
+  height: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.dept-bento-wrapper .composite-bento-card {
+  height: 100%;
+  min-height: 280px;
+}
+
+.dept-bento-content-scroll {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  max-height: 190px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+
+.dept-bento-content-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.dept-bento-content-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dept-bento-content-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 4px;
+}
+
+body.light-theme .dept-bento-content-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.summary-bento-top-right {
+  position: relative;
+  z-index: 1;
+}
+
+/* =========================================
+   2. HERO CARD (PRIMARY & SECONDARY)
+   ========================================= */
+.equipment-hero-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px;
+  padding: 30px;
+  min-height: 150px;
+  background: linear-gradient(
+    135deg,
+    rgba(0, 198, 230, 0.1) 0%,
+    rgba(255, 255, 255, 0.02) 100%
+  );
+  border: 1px solid rgba(0, 198, 230, 0.3);
+  box-shadow: none !important;
+}
+
+.equipment-hero-card:hover {
+  transform: none !important;
+}
+
+.hero-divider {
+  width: 1px;
+  align-self: stretch;
+  background-color: rgba(255, 255, 255, 0.2);
+  margin: 0 24px;
+}
+
+.hero-camera-section {
+  display: flex;
+  flex: 1;
+  gap: 24px;
+  align-items: center;
+  min-width: 400px;
+}
+
+.hero-camera-image {
+  flex-shrink: 0;
+  width: 140px;
+  height: 140px;
+  border-radius: 16px;
+  background:
+    radial-gradient(
+      circle at 85% 40%,
+      rgba(0, 198, 230, 0.6) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      circle at 15% 85%,
+      rgba(0, 150, 200, 0.5) 0%,
+      transparent 70%
+    ),
+    linear-gradient(135deg, #001622 0%, #00040a 100%) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-color);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-camera-image::after {
+  content: "";
+  position: absolute;
+  bottom: -20px;
+  left: 20%;
+  right: 20%;
+  height: 60px;
+  background: var(--accent-color);
+  filter: blur(25px);
+  opacity: 0.35;
+  z-index: 0;
+  border-radius: 50%;
+  transition: opacity 0.3s ease;
+}
+
+.hero-camera-image:hover::after {
+  opacity: 0.55;
+}
+
+.hero-camera-image img,
+.hero-camera-image .icon {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-camera-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 10px;
+  filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.5));
+}
+
+.hero-camera-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-label {
+  font-family: var(--font-main);
+  font-size: var(--fs-overline);
+  text-transform: uppercase;
+  letter-spacing: var(--ls-overline);
+  line-height: var(--lh-overline);
+  color: var(--accent-color);
+  font-weight: var(--fw-bold);
+}
+
+body.light-theme .hero-label {
+  color: #0969da;
+}
+
+.hero-camera-details h2 {
+  margin: 0;
+  font-family: var(--font-main);
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-h1);
+  letter-spacing: var(--ls-h1);
+  color: #fff;
+}
+
+.hero-camera-details p {
+  margin: 0;
+  font-family: var(--font-main);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-body);
+  letter-spacing: var(--ls-body);
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.hero-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+  color: #10b981;
+}
+
+/* Secondary Camera Scaled Down */
+.hero-camera-section.secondary {
+  min-width: 300px;
+  gap: 16px;
+}
+
+.hero-camera-section.secondary .hero-camera-image {
+  width: 100px;
+  height: 100px;
+  border-radius: 12px;
+}
+
+.hero-camera-section.secondary .hero-camera-image::after {
+  bottom: -15px;
+  height: 40px;
+  filter: blur(15px);
+}
+
+.hero-camera-section.secondary h2 {
+  font-family: var(--font-main);
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-h3);
+  letter-spacing: var(--ls-h3);
+}
+
+.hero-camera-section.secondary .hero-inline-input.h2-input {
+  font-family: var(--font-main);
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-h3);
+  letter-spacing: var(--ls-h3);
+}
+
+/* =========================================
+   3. HERO EDITING & FORMATS
+   ========================================= */
+.hero-label-row {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+}
+
+.hero-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.hero-inline-input {
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+  font-family: var(--font-main);
+  outline: none;
+  border-radius: 4px;
+  padding: 2px 4px;
+  width: 100%;
+  transition: all 0.2s ease;
+}
+
+.hero-inline-input:focus {
+  border-color: var(--accent-color);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.hero-inline-input.hero-label {
+  width: auto;
+  font-size: var(--fs-overline);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-overline);
+  letter-spacing: var(--ls-overline);
+}
+
+.hero-inline-input.h2-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-main);
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-h1);
+  letter-spacing: var(--ls-h1);
+  color: #fff;
+  margin: 0;
+}
+
+.hero-inline-input.p-input {
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+  color: rgba(255, 255, 255, 0.6);
+  margin: 0;
+}
+
+/* Hero Camera Edit Form (Compact Scoped) */
+.hero-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  margin-top: 20px;
+}
+
+.hero-edit-form .floating-field {
+  --neo-input-height: 34px;
+  --neo-input-radius: 8px;
+  --neo-input-font-size: var(--fs-caption);
+  --neo-label-size: var(--fs-overline);
+  margin: 0;
+}
+
+.hero-edit-form .floating-input {
+  min-height: 34px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+}
+
+.hero-edit-form .floating-label {
+  left: 12px;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+}
+
+.hero-edit-form .floating-field.is-floating .floating-label {
+  top: -4px;
+  left: 2px;
+  font-size: var(--fs-overline);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-overline);
+  letter-spacing: var(--ls-overline);
+}
+
+.hero-name-edit-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.hero-name-edit-wrap .floating-field {
+  flex: 1;
+}
+
+.hero-format-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 5px;
+}
+
+.hero-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hero-edit-form .project-hero-btn {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  margin: 0;
+}
+
+.hero-action-btn-save {
+  color: #10b981 !important;
+}
+
+.project-hero-btn.add-secondary {
+  margin-left: -10px;
+}
+
+/* Hero Format & Resolution Display/Edit */
+.hero-format-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+
+.hero-format-label {
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+  color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+}
+
+.hero-format-label.spacing {
+  margin-left: 0;
+}
+
+.hero-inline-input.format-input {
+  width: 100px;
+  padding: 2px 6px;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+}
+
+.hero-format-display-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+  margin-bottom: 8px;
+}
+
+.hero-format-text {
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: var(--fw-regular);
+}
+
+.hero-format-value {
+  color: #fff;
+  font-weight: var(--fw-semibold);
+}
+
+.hero-format-divider {
+  color: rgba(255, 255, 255, 0.2);
+  font-weight: var(--fw-regular);
+}
+
+/* =========================================
+   4. EQUIPMENT LIST & DEPARTMENTS
+   ========================================= */
+
+.equipment-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.equipment-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-main);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-body);
+  letter-spacing: var(--ls-body);
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.equipment-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.eq-item-content {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  align-items: center;
+}
+
+.eq-qty {
+  background: rgba(255, 255, 255, 0.1);
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+  color: #fff;
+}
+
+.eq-qty-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+}
+
+/* =========================================
+   5. EQUIPMENT EDITING (INPUTS & BUTTONS)
+   ========================================= */
+
+.eq-item-name-input {
+  flex: 1;
+  background: transparent;
+  border: 1px dashed transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font-family: var(--font-main);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-body);
+  letter-spacing: var(--ls-body);
+  outline: none;
+  border-radius: 4px;
+  padding: 4px 6px;
+  transition: all 0.2s ease;
+}
+
+.eq-item-name-input:hover,
+.eq-item-name-input:focus {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.eq-qty-input {
+  background: transparent;
+  border: none;
+  color: #fff;
+  width: 30px;
+  text-align: center;
+  outline: none;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+}
+
+.eq-qty-input::-webkit-outer-spin-button,
+.eq-qty-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* =========================================
+   6. UTILITIES & EMPTY STATES
+   ========================================= */
+.skeleton-pulse {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 25%,
+    rgba(255, 255, 255, 0.1) 50%,
+    rgba(255, 255, 255, 0.05) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-loading 1.5s infinite linear;
+}
+
+@keyframes skeleton-loading {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+/* =========================================
+   7. LIGHT THEME OVERRIDES
+   ========================================= */
+body.light-theme .equipment-hero-card {
+  background: linear-gradient(
+    135deg,
+    rgba(9, 105, 218, 0.05) 0%,
+    rgba(255, 255, 255, 0.8) 100%
+  );
+  border-color: rgba(9, 105, 218, 0.2);
+}
+
+body.light-theme .hero-camera-image {
+  background:
+    radial-gradient(
+      circle at 85% 40%,
+      rgba(0, 198, 255, 0.15) 0%,
+      transparent 60%
+    ),
+    radial-gradient(
+      circle at 15% 85%,
+      rgba(9, 105, 218, 0.15) 0%,
+      transparent 70%
+    ),
+    linear-gradient(135deg, #ffffff 0%, #f0f8ff 100%) !important;
+  color: #0969da;
+}
+
+body.light-theme .hero-camera-image img {
+  color: #0969da;
+}
+
+body.light-theme .hero-camera-details h2 {
+  color: #24292f;
+}
+
+body.light-theme .hero-camera-details p {
+  color: #57606a;
+}
+
+body.light-theme .hero-format-label {
+  color: #57606a;
+}
+
+body.light-theme .hero-format-text {
+  color: #57606a;
+}
+
+body.light-theme .hero-format-value {
+  color: #24292f;
+}
+
+body.light-theme .hero-format-divider {
+  color: rgba(0, 0, 0, 0.2);
+}
+
+body.light-theme .hero-status {
+  color: #1a7f37;
+}
+
+body.light-theme body.light-theme .equipment-list li {
+  color: #57606a;
+}
+
+body.light-theme .eq-qty {
+  background: rgba(0, 0, 0, 0.05);
+  color: #24292f;
+}
+
+body.light-theme .hero-inline-input {
+  border-color: rgba(0, 0, 0, 0.2);
+}
+
+body.light-theme .hero-inline-input:focus {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: var(--accent-color);
+}
+
+body.light-theme .hero-inline-input.h2-input {
+  color: #24292f;
+}
+
+body.light-theme .hero-inline-input.p-input {
+  color: #57606a;
+}
+
+body.light-theme body.light-theme .dept-name-input:hover,
+body.light-theme .dept-name-input:focus {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+body.light-theme .eq-item-name-input {
+  color: #57606a;
+}
+
+body.light-theme .eq-item-name-input:hover,
+body.light-theme .eq-item-name-input:focus {
+  border-color: rgba(0, 0, 0, 0.1);
+  background: rgba(0, 0, 0, 0.03);
+}
+
+body.light-theme .eq-qty-wrap {
+  background: rgba(0, 0, 0, 0.05);
+  color: #24292f;
+}
+
+body.light-theme .eq-qty-input {
+  color: #24292f;
+}
+
+body.light-theme .skeleton-pulse {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.05) 25%,
+    rgba(0, 0, 0, 0.15) 50%,
+    rgba(0, 0, 0, 0.05) 75%
+  );
+  background-size: 200% 100%;
+}
+
+/* Ensure the background group is visible */
+.dept-bento-wrapper .grainient-group {
+  display: grid !important;
+  opacity: 1 !important;
+}
+
+/* Force Safari/Chrome to respect the asymmetric border-radius clips on the DarkVeil canvas layer */
+.dept-bento-wrapper .grainient-mask {
+  transform: translateZ(0) !important;
+  isolation: isolate !important;
+}
+
+/* Reset the inner canvas to inherit the exact border-radius of the mask, instead of uniformly rounding */
+.dept-bento-wrapper .grainient-mask .spotlight-overlay {
+  border-radius: inherit !important;
+}
+
+/* Department card typography is unified in CompositeBentoCard.css */
+
+/* Disable the accent border highlight on hover for bentos in the equipment modal */
+.dept-bento-wrapper .composite-bento-card:hover .composite-shape-1,
+.dept-bento-wrapper .composite-bento-card:hover .composite-shape-2,
+.dept-bento-wrapper .composite-bento-card:hover .composite-shape-3 {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.dept-bento-wrapper .composite-bento-card:hover .composite-bridge-stroke {
+  stroke: rgba(255, 255, 255, 0.05);
+}
+
+body.light-theme
+  .dept-bento-wrapper
+  .composite-bento-card:hover
+  .composite-shape-1,
+body.light-theme
+  .dept-bento-wrapper
+  .composite-bento-card:hover
+  .composite-shape-2,
+body.light-theme
+  .dept-bento-wrapper
+  .composite-bento-card:hover
+  .composite-shape-3 {
+  border-color: rgba(0, 0, 0, 0.1);
+}
+
+body.light-theme
+  .dept-bento-wrapper
+  .composite-bento-card:hover
+  .composite-bridge-stroke {
+  stroke: rgba(0, 0, 0, 0.1);
+}
+
+.eq-item-name-text {
+  flex: 1;
+  color: rgba(255, 255, 255, 0.8);
+  font-family: var(--font-main);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-body);
+  letter-spacing: var(--ls-body);
+  padding: 4px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.light-theme .eq-item-name-text {
+  color: #57606a;
+}
+
+.eq-qty-text {
+  color: #fff;
+  width: 30px;
+  text-align: center;
+  font-family: var(--font-main);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-caption);
+  letter-spacing: var(--ls-caption);
+}
+body.light-theme .eq-qty-text {
+  color: #24292f;
+}
+
+.equipment-item {
+  border-radius: 30px;
+  padding: 2px 6px 2px 6px;
+  transition: background 0.2s ease;
+}
+
+.clickable-item {
+  cursor: pointer;
+}
+
+.equipment-item:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+body.light-theme .equipment-item:hover {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+/* =========================================
+   RESPONSIVE DESIGN (MOBILE)
+   ========================================= */
+@media (max-width: 768px) {
+  .equipment-hero-card {
+    flex-direction: column;
+    padding: 20px;
+    gap: 20px;
+    flex-shrink: 0;
+  }
+  
+  .hero-camera-section,
+  .hero-camera-section.secondary {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    text-align: center;
+    gap: 16px;
+  }
+  
+  .hero-divider {
+    width: 100%;
+    height: 1px;
+    margin: 10px 0;
+  }
+
+  .hero-name-row {
+    justify-content: center;
+  }
+  
+  .hero-status {
+    justify-content: center;
+  }
+}

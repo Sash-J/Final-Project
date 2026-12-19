@@ -1,3 +1,5 @@
+# pyrefly: ignore [missing-import]
+import re
 from flask import Blueprint, jsonify, request
 from routes.notifications_management import (
     notify_all_admins,
@@ -7,11 +9,11 @@ import services.db_operations as db
 import services.auth_operations as auth
 from core.session_handler import (
     login_required,
-    roles_required,
+    permissions_required,
     get_current_user_id,
     get_current_user_role,
+    has_role,
 )
-import os
 
 budget_bp = Blueprint("budget_management", __name__)
 
@@ -24,7 +26,7 @@ def departments_get():
 
 
 @budget_bp.route("/api/departments", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def departments_post():
     data = request.get_json()
     department_name = data.get("department_name", "").strip()
@@ -36,7 +38,7 @@ def departments_post():
 
 
 @budget_bp.route("/api/departments/reorder", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def departments_reorder():
     data = request.get_json()
     ordered_ids = data.get("ordered_ids", [])
@@ -63,7 +65,7 @@ def categories_get():
 
 
 @budget_bp.route("/api/categories", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def categories_post():
     data = request.get_json()
     category_name = data.get("category_name", "").strip()
@@ -75,7 +77,7 @@ def categories_post():
 
 
 @budget_bp.route("/api/categories/reorder", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def categories_reorder():
     data = request.get_json()
     ordered_ids = data.get("ordered_ids", [])
@@ -96,7 +98,7 @@ def budget_items_get():
 
 
 @budget_bp.route("/api/budget-items", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def budget_items_post():
     data = request.get_json()
     item_name = data.get("item_name", "").strip()
@@ -108,7 +110,7 @@ def budget_items_post():
 
 
 @budget_bp.route("/api/budget-items/reorder", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def budget_items_reorder():
     data = request.get_json()
     ordered_ids = data.get("ordered_ids", [])
@@ -129,7 +131,7 @@ def budget_values_get():
 
 
 @budget_bp.route("/api/budget-values", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def budget_values_post():
     data = request.get_json()
     project_id = data.get("project_id")
@@ -144,8 +146,9 @@ def budget_values_post():
 
 
 @budget_bp.route("/api/budget-values/project/<int:project_id>", methods=["GET"])
-@login_required
+@permissions_required("budget.view", "production.view")
 def budget_values_for_project(project_id):
+    user_id = get_current_user_id()
     version_id = request.args.get("version_id")
     if version_id:
         try:
@@ -153,27 +156,39 @@ def budget_values_for_project(project_id):
         except ValueError:
             version_id = None
 
-    role = get_current_user_role()
-    if role in ["production_crew", "client"]:
-        versions = db.get_budget_versions(project_id)
-        if role == "production_crew":
-            allowed_ids = [v["id"] for v in versions if v.get("published_to_crew") == 1]
-        else:
+    if not has_role("admin", "manager", "director"):
+        if has_role("client"):
+            client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+            if project_id not in client_project_ids:
+                return jsonify({"error": "Unauthorized"}), 403
+            versions = db.get_budget_versions(project_id)
             allowed_ids = [v["id"] for v in versions if v.get("published_to_client") == 1]
-
-        if version_id:
-            if version_id not in allowed_ids:
-                return jsonify({}), 200
-        else:
-            if not allowed_ids:
-                return jsonify({}), 200
-            version_id = allowed_ids[-1]
+            if version_id:
+                if version_id not in allowed_ids:
+                    return jsonify({}), 200
+            else:
+                if not allowed_ids:
+                    return jsonify({}), 200
+                version_id = allowed_ids[-1]
+        elif has_role("crew"):
+            crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+            if project_id not in crew_project_ids:
+                return jsonify({"error": "Unauthorized"}), 403
+            versions = db.get_budget_versions(project_id)
+            allowed_ids = [v["id"] for v in versions if v.get("published_to_crew") == 1]
+            if version_id:
+                if version_id not in allowed_ids:
+                    return jsonify({}), 200
+            else:
+                if not allowed_ids:
+                    return jsonify({}), 200
+                version_id = allowed_ids[-1]
 
     return jsonify(db.get_budget_values_for_project(project_id, version_id)), 200
 
 
 @budget_bp.route("/api/budget-values/batch", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def budget_values_batch():
     data = request.get_json()
     project_id = data.get("project_id")
@@ -205,7 +220,7 @@ def budget_values_batch():
 
 
 @budget_bp.route("/api/budget-values/breakdown", methods=["GET"])
-@login_required
+@permissions_required("budget.view")
 def budget_item_breakdown_get():
     project_id = request.args.get("project_id")
     version_id = request.args.get("version_id")
@@ -218,16 +233,37 @@ def budget_item_breakdown_get():
         )
 
     try:
-        breakdowns = db.get_budget_item_breakdowns(
-            int(project_id), int(version_id), int(item_id)
-        )
+        p_id = int(project_id)
+        v_id = int(version_id)
+        i_id = int(item_id)
+
+        user_id = get_current_user_id()
+        if not has_role("admin", "manager", "director"):
+            if has_role("client"):
+                client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+                if p_id not in client_project_ids:
+                    return jsonify({"error": "Unauthorized"}), 403
+                versions = db.get_budget_versions(p_id)
+                published_ids = [v["id"] for v in versions if v.get("published_to_client") == 1]
+                if v_id not in published_ids:
+                    return jsonify({"error": "Unauthorized"}), 403
+            elif has_role("crew"):
+                crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+                if p_id not in crew_project_ids:
+                    return jsonify({"error": "Unauthorized"}), 403
+                versions = db.get_budget_versions(p_id)
+                published_ids = [v["id"] for v in versions if v.get("published_to_crew") == 1]
+                if v_id not in published_ids:
+                    return jsonify({"error": "Unauthorized"}), 403
+
+        breakdowns = db.get_budget_item_breakdowns(p_id, v_id, i_id)
         return jsonify(breakdowns), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
 
 @budget_bp.route("/api/budget-values/breakdown", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def budget_item_breakdown_post():
     data = request.get_json()
     project_id = data.get("project_id")
@@ -252,7 +288,7 @@ def budget_item_breakdown_post():
 
 # Budget Versions
 @budget_bp.route("/api/projects/<int:project_id>/budget-versions", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.create", "budget.edit")
 def budget_versions_post(project_id):
     data = request.get_json()
     source_version_id = data.get("source_version_id")
@@ -270,15 +306,26 @@ def budget_versions_post(project_id):
 
 
 @budget_bp.route("/api/projects/<int:project_id>/budget-versions", methods=["GET"])
-@login_required
+@permissions_required("budget.view", "production.view")
 def budget_versions_get(project_id):
     try:
+        user_id = get_current_user_id()
+        if not has_role("admin", "manager", "director"):
+            if has_role("client"):
+                client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+                if project_id not in client_project_ids:
+                    return jsonify({"error": "Unauthorized"}), 403
+                versions = db.get_budget_versions(project_id)
+                versions = [v for v in versions if v.get("published_to_client") == 1]
+                return jsonify(versions), 200
+            elif has_role("crew"):
+                crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+                if project_id not in crew_project_ids:
+                    return jsonify({"error": "Unauthorized"}), 403
+                versions = db.get_budget_versions(project_id)
+                versions = [v for v in versions if v.get("published_to_crew") == 1]
+                return jsonify(versions), 200
         versions = db.get_budget_versions(project_id)
-        role = get_current_user_role()
-        if role == "production_crew":
-            versions = [v for v in versions if v.get("published_to_crew") == 1]
-        elif role == "client":
-            versions = [v for v in versions if v.get("published_to_client") == 1]
         return jsonify(versions), 200
     except Exception as e:
         import traceback
@@ -288,7 +335,7 @@ def budget_versions_get(project_id):
 
 
 @budget_bp.route("/api/budget-versions/<int:version_id>", methods=["DELETE"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit")
 def budget_version_delete(version_id):
     try:
         db.delete_budget_version(version_id)
@@ -298,13 +345,49 @@ def budget_version_delete(version_id):
 
 
 @budget_bp.route("/api/budget-versions/<int:version_id>/publish", methods=["PUT"])
-@roles_required("admin", "manager")
+@permissions_required("budget.publish")
 def budget_version_publish(version_id):
     try:
         data = request.get_json() or {}
         published_to_crew = data.get("published_to_crew", False)
         published_to_client = data.get("published_to_client", False)
+        transmittal_note = data.get("transmittal_note")
         db.publish_budget_version(version_id, published_to_crew, published_to_client)
+
+        try:
+            from routes.notifications_management import create_notification
+            from services.database import get_connection
+            conn = get_connection()
+            cur = conn.cursor(dictionary=True)
+            cur.execute("SELECT project_id, version_number FROM budget_versions WHERE id = %s", (version_id,))
+            ver_row = cur.fetchone()
+            cur.close()
+            conn.close()
+
+            if ver_row:
+                p_id = ver_row["project_id"]
+                v_num = ver_row["version_number"]
+                proj = db.get_project_by_id(p_id) or {}
+                p_name = proj.get("project_name", "Project")
+                note_suffix = f" Note: {transmittal_note}" if transmittal_note else ""
+
+                if published_to_client:
+                    for c_id in auth.get_project_clients(p_id):
+                        create_notification(
+                            c_id,
+                            f"Budget Version {v_num} has been published to your client portal for {p_name}.{note_suffix}",
+                            "info"
+                        )
+                if published_to_crew:
+                    for cr_id in auth.get_project_crew(p_id):
+                        create_notification(
+                            cr_id,
+                            f"Budget Version {v_num} has been released to production crew for {p_name}.{note_suffix}",
+                            "info"
+                        )
+        except Exception as b_notify_err:
+            print(f"Notice: Failed to dispatch budget publication notifications: {b_notify_err}")
+
         return jsonify({"message": "Budget version publish status updated successfully"}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -318,28 +401,24 @@ def hierarchy_get():
 
 # Client Dashboard
 @budget_bp.route("/api/client/dashboard", methods=["GET"])
-@roles_required("client", "manager", "admin", "production_crew")
+@budget_bp.route("/api/dashboard/client", methods=["GET"])
+@login_required
 def client_dashboard_get():
     user_id = get_current_user_id()
-    role = get_current_user_role()
     if not user_id:
         return jsonify({"error": "Unauthorized"}), 401
 
-    if role == "production_crew":
+    if has_role("crew"):
         projects = auth.get_crew_projects(user_id)
     else:
         projects = auth.get_client_projects(user_id)
-
-    # Enhance each project with its payment history
-    for proj in projects:
-        proj["payments"] = db.get_payments_for_project(proj["id"])
 
     return jsonify(projects), 200
 
 
 # Payments
 @budget_bp.route("/api/admin/payments", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("finance.edit")
 def payments_post():
     data = request.get_json()
     project_id = data.get("project_id")
@@ -354,7 +433,22 @@ def payments_post():
         )
 
     try:
-        new_id = db.insert_payment(project_id, amount, payment_date, notes)
+        amount_val = float(amount)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Payment amount must be a valid number"}), 400
+
+    if amount_val <= 0:
+        return jsonify({"error": "Payment amount must be greater than 0"}), 400
+
+    if amount_val > 1000000000:
+        return jsonify({"error": "Payment amount exceeds allowable limit"}), 400
+
+    payment_date_str = str(payment_date).strip()
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", payment_date_str):
+        return jsonify({"error": "Payment date must be in YYYY-MM-DD format"}), 400
+
+    try:
+        new_id = db.insert_payment(project_id, amount_val, payment_date_str, notes)
 
         proj_name = db.get_project_name(project_id)
         sender_id = get_current_user_id()
@@ -371,7 +465,7 @@ def payments_post():
 
 
 @budget_bp.route("/api/admin/finance/summary", methods=["GET"])
-@roles_required("admin", "manager")
+@permissions_required("finance.view")
 def finance_summary_get():
     try:
         summary = db.get_admin_financial_summary()
@@ -381,7 +475,7 @@ def finance_summary_get():
 
 
 @budget_bp.route("/api/admin/finance/projects", methods=["GET"])
-@roles_required("admin", "manager")
+@permissions_required("finance.view")
 def finance_projects_get():
     try:
         projects = db.get_all_projects_financials()
@@ -391,7 +485,7 @@ def finance_projects_get():
 
 
 @budget_bp.route("/api/projects/<int:project_id>/department-crew", methods=["GET"])
-@login_required
+@permissions_required("budget.view", "production.view")
 def get_project_department_crew_endpoint(project_id):
     try:
         return jsonify(db.get_project_department_crew(project_id)), 200
@@ -400,7 +494,7 @@ def get_project_department_crew_endpoint(project_id):
 
 
 @budget_bp.route("/api/projects/<int:project_id>/departments/<int:dept_id>/assign-crew", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit", "production.edit")
 def assign_project_department_crew_endpoint(project_id, dept_id):
     try:
         data = request.get_json() or {}
@@ -412,7 +506,7 @@ def assign_project_department_crew_endpoint(project_id, dept_id):
 
 
 @budget_bp.route("/api/projects/<int:project_id>/category-crew", methods=["GET"])
-@login_required
+@permissions_required("budget.view", "production.view")
 def get_project_category_crew_endpoint(project_id):
     try:
         return jsonify(db.get_project_category_crew(project_id)), 200
@@ -421,7 +515,7 @@ def get_project_category_crew_endpoint(project_id):
 
 
 @budget_bp.route("/api/projects/<int:project_id>/categories/<int:cat_id>/assign-crew", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit", "production.edit")
 def assign_project_category_crew_endpoint(project_id, cat_id):
     try:
         data = request.get_json() or {}
@@ -433,7 +527,7 @@ def assign_project_category_crew_endpoint(project_id, cat_id):
 
 
 @budget_bp.route("/api/projects/<int:project_id>/budget-item-crew", methods=["GET"])
-@login_required
+@permissions_required("budget.view", "production.view")
 def get_project_budget_item_crew_endpoint(project_id):
     try:
         return jsonify(db.get_project_budget_item_crew(project_id)), 200
@@ -442,13 +536,101 @@ def get_project_budget_item_crew_endpoint(project_id):
 
 
 @budget_bp.route("/api/projects/<int:project_id>/budget-items/<int:item_id>/assign-crew", methods=["POST"])
-@roles_required("admin", "manager")
+@permissions_required("budget.edit", "production.edit")
 def assign_project_budget_item_crew_endpoint(project_id, item_id):
     try:
         data = request.get_json() or {}
         user_ids = data.get("user_ids", [])
         db.update_project_budget_item_crew(project_id, item_id, user_ids)
         return jsonify({"message": "Crew assigned to budget item successfully"}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+import decimal
+import datetime
+
+def convert_decimals(obj):
+    if isinstance(obj, decimal.Decimal):
+        return float(obj)
+    if isinstance(obj, (datetime.datetime, datetime.date)):
+        return obj.isoformat()
+    if isinstance(obj, dict):
+        return {k: convert_decimals(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [convert_decimals(v) for v in obj]
+    return obj
+
+@budget_bp.route("/api/projects/<int:project_id>/budget-init", methods=["GET"])
+@permissions_required("budget.view")
+def get_budget_init_endpoint(project_id):
+    user_id = get_current_user_id()
+    if has_role("client"):
+        client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+        if project_id not in client_project_ids:
+            return jsonify({"error": "Unauthorized"}), 403
+    elif has_role("crew"):
+        crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+        if project_id not in crew_project_ids:
+            return jsonify({"error": "Unauthorized"}), 403
+
+    try:
+        data = db.get_budget_crew_init(project_id)
+        return jsonify(convert_decimals(data)), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+@budget_bp.route("/api/projects/<int:project_id>/budget-full", methods=["GET"])
+@permissions_required("budget.view", "production.view")
+def get_budget_full(project_id):
+    version_id = request.args.get("version_id")
+    if version_id in ["null", "undefined", ""]:
+        version_id = None
+    elif version_id is not None:
+        try:
+            version_id = int(version_id)
+        except ValueError:
+            version_id = None
+            
+    user_id = get_current_user_id()
+    role = get_current_user_role()
+
+    if not has_role("admin", "manager", "director"):
+        if has_role("client"):
+            client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+            if project_id not in client_project_ids:
+                return jsonify({"error": "Unauthorized: Not assigned to project"}), 403
+            versions = db.get_budget_versions(project_id)
+            allowed_ids = [int(v["id"]) for v in versions if bool(v.get("published_to_client"))]
+            if not allowed_ids:
+                return jsonify({"hierarchy": [], "values": {}, "breakdowns": []}), 200
+            if version_id is not None:
+                if version_id not in allowed_ids:
+                    return jsonify({"error": "Unauthorized: Version not published to client"}), 403
+            else:
+                version_id = allowed_ids[-1]
+        elif has_role("crew"):
+            crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+            if project_id not in crew_project_ids:
+                return jsonify({"error": "Unauthorized: Not assigned to project"}), 403
+            versions = db.get_budget_versions(project_id)
+            allowed_ids = [int(v["id"]) for v in versions if bool(v.get("published_to_crew"))]
+            if not allowed_ids:
+                return jsonify({"hierarchy": [], "values": {}, "breakdowns": []}), 200
+            if version_id is not None:
+                if version_id not in allowed_ids:
+                    return jsonify({"error": "Unauthorized: Version not published to crew"}), 403
+            else:
+                version_id = allowed_ids[-1]
+            
+    try:
+        payload = db.get_budget_full_data(project_id, version_id, user_id=user_id, role=role)
+        
+        # Ensure values gracefully handles errors just in case
+        if "error" in payload.get("values", {}):
+            payload["values"] = {}
+        
+        return jsonify(convert_decimals(payload)), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
