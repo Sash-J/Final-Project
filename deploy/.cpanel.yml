@@ -1,0 +1,17 @@
+# Runs on the cPanel server when you click "Deploy HEAD Commit" in Git Version Control.
+# This file is copied to the root of the `deploy` branch by .github/workflows/deploy.yml.
+#
+#   public_html/  -> /home/visiondi/public_html           (React build, visiondivision.lk)
+#   backend/      -> /home/visiondi/visiondivision_api     (Flask app, api.visiondivision.lk)
+#
+# The Flask app's .env is NOT deployed; it lives only in /home/visiondi/visiondivision_api/.env
+---
+deployment:
+  tasks:
+    - export WEBROOT=/home/visiondi/public_html
+    - export APPDIR=/home/visiondi/visiondivision_api
+    - /bin/mkdir -p $WEBROOT $APPDIR/tmp
+    - /bin/cp -R public_html/. $WEBROOT/
+    - /bin/cp -R backend/. $APPDIR/
+    - for PIP in /home/visiondi/virtualenv/visiondivision_api/*/bin/pip; do if [ -x "$PIP" ]; then "$PIP" install -q -r $APPDIR/requirements.txt; fi; done
+    - /bin/touch $APPDIR/tmp/restart.txt

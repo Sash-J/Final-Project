@@ -1,0 +1,79 @@
+# Builds the site on every push to main and publishes the result to the `deploy` branch.
+# cPanel (Git Version Control) tracks `deploy`; "Update from Remote" + "Deploy HEAD Commit"
+# then runs .cpanel.yml on the server to copy the files into place.
+name: Build deploy branch
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-branch
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Build React client
+        working-directory: client
+        env:
+          # CRA fails the build on lint warnings when CI=true.
+          CI: "false"
+          GENERATE_SOURCEMAP: "false"
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare deploy branch worktree
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin deploy >/dev/null; then
+            git fetch --no-tags origin +refs/heads/deploy:refs/remotes/origin/deploy
+            git worktree add -B deploy ../dist origin/deploy
+          else
+            git worktree add --orphan -b deploy ../dist
+          fi
+          # Start from an empty tree so deleted files disappear from the branch too.
+          find ../dist -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+
+      - name: Assemble release
+        run: |
+          mkdir -p ../dist/public_html ../dist/backend
+          cp -R client/build/. ../dist/public_html/
+          # Never ship local env files or bytecode; production config lives on the server.
+          rsync -a \
+            --exclude '__pycache__/' --exclude '*.pyc' \
+            --exclude '.env' --exclude '.env.*' \
+            --exclude '.venv/' --exclude 'venv/' \
+            backend/ ../dist/backend/
+          cp deploy/.cpanel.yml ../dist/.cpanel.yml
+          echo "${GITHUB_SHA}" > ../dist/SOURCE_COMMIT
+
+      - name: Commit and push deploy branch
+        working-directory: ../dist
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to deploy."
+            exit 0
+          fi
+          git commit -m "Deploy ${GITHUB_SHA::7} from main"
+          git push origin deploy
