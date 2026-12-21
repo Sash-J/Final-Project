@@ -3,6 +3,9 @@ import os
 from flask import Flask, jsonify, request, g
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
+from dotenv import load_dotenv
+
+load_dotenv()
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from services.sanitizer import sanitize_data
