@@ -69,6 +69,15 @@
 .vdb-hall-steps button.is-on { color: var(--vdb-ink); }
 .vdb-hall-steps button.is-on b { color: var(--vdb-warm); }
 .vdb-hall-steps button.is-on::before { background: var(--vdb-warm); box-shadow: 0 0 10px var(--vdb-warm); }
+.vdb-toast { position: absolute; top: 104px; left: 50%; width: max-content; max-width: min(380px, calc(100% - 40px)); transform: translate(-50%, -8px); opacity: 0; visibility: hidden; pointer-events: none;
+  padding: 14px 18px; border: 1px solid rgba(255, 217, 160, 0.28); border-radius: 14px; background: rgba(12, 12, 14, 0.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  transition: opacity 0.35s, transform 0.4s, visibility 0.35s; }
+.vdb-toast.is-on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.vdb-toast b { display: block; font-size: 11px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: #FFD9A0; }
+.vdb-toast p { margin: 6px 0 0; font-family: "Instrument Serif", serif; font-size: 20px; line-height: 1.25; color: #ece8df; }
+.vdb-skip { position: absolute; right: 34px; bottom: 104px; pointer-events: auto; opacity: 0; visibility: hidden; transform: translateY(10px); transition: opacity 0.4s, transform 0.5s, visibility 0.4s; }
+.vdb-skip.is-on { opacity: 1; visibility: visible; transform: none; transition-delay: 0.5s; }
+.vdb-hall-note { margin: 0; max-width: 340px; color: var(--vdb-mut); font-size: 14px; line-height: 1.5; }
 .vdb-hall-steps button:focus-visible { outline: 2px solid var(--vdb-warm); outline-offset: 3px; }
 .vdb-pill:disabled { opacity: 0.35; cursor: default; }
 .vdb-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -116,6 +125,7 @@
   .vdb-sec { left: 20px; right: 20px; bottom: 96px; }
   .vdb-hall { left: 20px; right: 20px; bottom: 96px; }
   .vdb-hall-steps { display: none; }
+  .vdb-skip { right: 20px; bottom: auto; top: 104px; }
   .vdb-foot { left: 20px; right: 20px; }
   .vdb-foot > span:last-child { display: none; }
   .vdb-track { width: 46vw; }
