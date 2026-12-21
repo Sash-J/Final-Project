@@ -62,6 +62,7 @@ export default function BuildingLanding() {
   const [pace, setPace] = useState("walk"); // tour pace chosen with the Walk/Run toggle
   const [hall, setHall] = useState(null); // About hall: null | { i, n, role, focus, text }
   const [hintGone, setHintGone] = useState(false); // centred controls hint, shown again on every load
+  const [toast, setToast] = useState(null); // lounge notes: a quote from the book, a message on the phone, the time…
 
   // mount / unmount the 3D scene
   useEffect(() => {
@@ -94,6 +95,7 @@ export default function BuildingLanding() {
         tour: (mode) => setTouring(mode),
         hall: (h) => setHall(h),
         lightbox: (url, caption = "") => setLightbox({ url, caption }),
+        toast: (title, text = "") => setToast({ title, text, id: Date.now() }),
         enterSet: () => window.location.assign(SET_URL),
       },
     });
@@ -138,6 +140,13 @@ export default function BuildingLanding() {
     }, 320);
     return () => clearTimeout(id);
   }, [active, entered]);
+
+  // a lounge note shows for a few seconds (a newer one restarts the clock)
+  useEffect(() => {
+    if (!toast) return undefined;
+    const id = setTimeout(() => setToast(null), 5200);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   // lightbox blocks walking input and closes on Escape
   useEffect(() => {
@@ -262,28 +271,74 @@ export default function BuildingLanding() {
           </section>
         )}
 
-        {/* About hall: which crew hologram he is reading, and how to move along the hall */}
+        {/* About: the crew lounge. Before the display is on: how to switch it on; then which crew file it shows */}
         <section className={`vdb-hall${hall ? " is-on" : ""}`} aria-label="The crew" aria-hidden={!hall}>
-          <div className="vdb-k vdb-mono">05 · About us — the crew</div>
-          <ol className="vdb-hall-steps">
-            {(apiRef.current?.crew || []).map((c, i) => (
-              <li key={i}>
-                <button type="button" className={`vdb-mono${hall?.i === i ? " is-on" : ""}`} tabIndex={hall ? 0 : -1}
-                  aria-current={hall?.i === i ? "step" : undefined} onClick={() => apiRef.current?.hallGo(i)}>
-                  <b>{pad(i + 1)}</b> {c.role}
-                </button>
-              </li>
-            ))}
-          </ol>
-          <p className="vdb-sr" aria-live="polite">{hall ? `${hall.role}, ${hall.focus}. ${hall.text}` : ""}</p>
+          <div className="vdb-k vdb-mono">05 · About us — the crew lounge</div>
+          {hall?.open ? (
+            <>
+              <ol className="vdb-hall-steps">
+                {(apiRef.current?.crew || []).map((c, i) => (
+                  <li key={i}>
+                    <button type="button" className={`vdb-mono${hall.i === i ? " is-on" : ""}`}
+                      aria-current={hall.i === i ? "step" : undefined} onClick={() => apiRef.current?.hallGo(i)}>
+                      <b>{pad(i + 1)}</b> {c.role}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <p className="vdb-sr" aria-live="polite">{`${hall.role}, ${hall.focus}. ${hall.text}`}</p>
+            </>
+          ) : (
+            <p className="vdb-hall-note">
+              {hall?.seated ? hall.cup ? "Coffee break. Click the mug for another sip; after three he puts it back on the table."
+                : "Make yourself at home. Click the sofa again (or press Esc) to stand up."
+                : hall?.arrived ? "Hold anywhere on the floor to lead him round, or click things: most of them do something. The crew files button is on the back wall."
+                : "Heading down the corridor to the lounge…"}
+            </p>
+          )}
           <div className="vdb-row">
-            <button type="button" className="vdb-pill vdb-mono" tabIndex={hall ? 0 : -1} disabled={!hall || hall.i === 0}
-              onClick={() => apiRef.current?.hallGo(hall.i - 1)}>← Prev</button>
-            <button type="button" className="vdb-pill is-solid vdb-mono" tabIndex={hall ? 0 : -1} disabled={!hall || hall.i === hall.n - 1}
-              onClick={() => apiRef.current?.hallGo(hall.i + 1)}>Next →</button>
-            <button type="button" className="vdb-pill vdb-mono" tabIndex={hall ? 0 : -1} onClick={() => apiRef.current?.leaveHall()}>Leave the hall</button>
+            {hall?.open ? (
+              <>
+                <button type="button" className="vdb-pill vdb-mono" disabled={hall.i === 0}
+                  onClick={() => apiRef.current?.hallGo(hall.i - 1)}>← Prev</button>
+                <button type="button" className="vdb-pill is-solid vdb-mono" disabled={hall.i === hall.n - 1}
+                  onClick={() => apiRef.current?.hallGo(hall.i + 1)}>Next →</button>
+                <button type="button" className="vdb-pill vdb-mono" onClick={() => apiRef.current?.crewFiles()}>Close files</button>
+              </>
+            ) : (
+              <button type="button" className="vdb-pill is-solid vdb-mono" tabIndex={hall ? 0 : -1}
+                onClick={() => apiRef.current?.crewFiles()}>Open crew files</button>
+            )}
+            {hall?.arrived && !hall.open && (
+              <>
+                <button type="button" className="vdb-pill vdb-mono" aria-pressed={hall.seated}
+                  onClick={() => apiRef.current?.sofa()}>{hall.seated ? "Stand up" : "Sit on the sofa"}</button>
+                <button type="button" className="vdb-pill vdb-mono"
+                  onClick={() => apiRef.current?.coffee()}>{hall.cup ? "Take a sip" : "Have a coffee"}</button>
+                <button type="button" className="vdb-pill vdb-mono" aria-pressed={hall.rec}
+                  onClick={() => apiRef.current?.record()}>{hall.rec ? "Stop the record" : "Play a record"}</button>
+                <button type="button" className="vdb-pill vdb-mono" aria-pressed={hall.lamp}
+                  onClick={() => apiRef.current?.lamp()}>{hall.lamp ? "Lamp off" : "Lamp on"}</button>
+              </>
+            )}
+            <button type="button" className="vdb-pill vdb-mono" tabIndex={hall ? 0 : -1} onClick={() => apiRef.current?.leaveHall()}>Leave the lounge</button>
           </div>
         </section>
+
+        <div className={`vdb-toast${toast ? " is-on" : ""}`} role="status" aria-live="polite">
+          {toast && (
+            <div key={toast.id}>
+              <b className="vdb-mono">{toast.title}</b>
+              {toast.text && <p>{toast.text}</p>}
+            </div>
+          )}
+        </div>
+
+        {/* skip the walk down the corridor straight into the lounge */}
+        <button type="button" className={`vdb-pill vdb-mono vdb-skip${hall?.walkingIn ? " is-on" : ""}`}
+          tabIndex={hall?.walkingIn ? 0 : -1} aria-hidden={!hall?.walkingIn} onClick={() => apiRef.current?.skipHall()}>
+          Skip <span aria-hidden="true">⏭</span>
+        </button>
 
         <div className="vdb-foot vdb-mono">
           <span><b>{pad(active + 1)}</b> / {pad(zones.length || 7)} · {zones[active]?.name}</span>
