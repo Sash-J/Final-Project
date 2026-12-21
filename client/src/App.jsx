@@ -41,7 +41,8 @@ function RootLayout() {
 
   return (
     <div className="App">
-      <Starfield />
+      {/* the landing page renders its own 3D scene; skip the background canvas there */}
+      {location.pathname !== "/" && <Starfield />}
       <div className={`transition-overlay ${isTransiting ? "active" : ""}`} />
       {location.pathname !== "/" && <Navbar />}
       <div className={`main-content ${isTransiting ? "fading-out" : ""}`}>
