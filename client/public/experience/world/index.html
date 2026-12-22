@@ -181,7 +181,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 
 const app = createApp({ fov:50, bloom:[.5,.55,.9], grain:.05, vignette:.7 });
-const OFF=LOW?6:2;     // frames between off-screen renders (chrome cube map, A-cam feed)
+const OFF=LOW?6:2;     // frames between off-screen renders (A-cam feed)
 const FLR=LOW?.4:.6;   // floor mirror resolution as a fraction of the screen
 const { renderer, scene, camera:cam } = app;
 const PR = renderer.getPixelRatio();
@@ -401,40 +401,125 @@ fixDef.forEach(([x,z,hex],i)=>{
   FIX.push({ g,yoke,head,lens,spot,beam,U,col, aim:new V3(x*.4,0,z*.2), want:new V3(), int:0, hp:new V3() });
 });
 
-/* ---------------- liquid chrome "artist" ---------------- */
-const cubeRT=new THREE.WebGLCubeRenderTarget(LOW?128:256,{ type:THREE.HalfFloatType, generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter });
-const cubeCam=new THREE.CubeCamera(.1,120,cubeRT);
-const BU={ uTime:{value:0}, uHit:{value:new V3(0,1,0)}, uAmt:{value:0}, uHover:{value:0}, uBeat:{value:0} };
-const blobMat=new THREE.MeshPhysicalMaterial({ color:0xffffff, metalness:1, roughness:.07, envMap:cubeRT.texture, envMapIntensity:1, clearcoat:1, clearcoatRoughness:.05, iridescence:.55, iridescenceIOR:1.35 });
-blobMat.onBeforeCompile=sh=>{
-  Object.assign(sh.uniforms,BU);
-  sh.vertexShader=`uniform float uTime,uAmt,uHover,uBeat; uniform vec3 uHit;
-${SNOISE}
-vec3 disp(vec3 p){ vec3 n=normalize(p);
-  float k=snoise(n*1.2+vec3(uTime*.22))*.12+snoise(n*2.6-vec3(uTime*.31))*.025;
-  float bt=snoise(n*3.5+vec3(uTime*.8))*.09*uBeat;
-  float dd=distance(n,normalize(uHit+1e-4));
-  float dent=exp(-dd*dd*8.)*uAmt;
-  float wave=sin(dd*16.-uTime*9.)*exp(-dd*2.2)*.06*abs(uAmt);
-  return p+n*(k*(1.+uHover*.9)+bt-dent*.5+wave); }
-`+sh.vertexShader
-    .replace('#include <beginnormal_vertex>',`vec3 dp=disp(position);
-      vec3 tt=normalize(abs(normal.y)<.99?cross(normal,vec3(0.,1.,0.)):cross(normal,vec3(1.,0.,0.))); vec3 bb=cross(normal,tt);
-      vec3 objectNormal=normalize(cross(disp(position+tt*.012)-dp,disp(position+bb*.012)-dp));
-      #ifdef USE_TANGENT
-        vec3 objectTangent=vec3(tangent.xyz);
-      #endif`)
-    .replace('#include <begin_vertex>','vec3 transformed=dp;');
-};
-/* softboxes only the chrome sees (layer 1) */
-const softMat=new THREE.MeshBasicMaterial({ color:new THREE.Color(.95,.92,.86), side:THREE.DoubleSide });
-[[0,7,0,Math.PI/2,0,6,1.1],[-6,3.2,2,0,Math.PI/2,.8,4],[6,2.6,-1.5,0,-Math.PI/2,.6,3.2],[1.5,4.5,-6,0,0,3.5,.5]].forEach(([x,y,z,rx,ry,w,h])=>{
-  const sb=new THREE.Mesh(new THREE.PlaneGeometry(w,h),softMat); sb.position.set(x,y,z); sb.rotation.set(rx,ry,0); sb.layers.set(1); scene.add(sb); });
-cubeCam.children.forEach(c=>c.layers.enable(1));
-const blob=new THREE.Mesh(new THREE.IcosahedronGeometry(1.2,48),blobMat);
-blob.position.set(0,2.2,0); scene.add(blob);
-const blobHit=new THREE.Mesh(new THREE.SphereGeometry(1.32,24,16),new THREE.MeshBasicMaterial({ visible:false })); blobHit.userData.kind='blob'; blob.add(blobHit);
-/* riser under the artist */
+/* ---------------- the Vision Division mark: the studio logo rebuilt as a live point-cloud sculpture ----------------
+   The shield is read from the logo's alpha at load (the wordmark under it is left out) and given a real volume: a
+   rounded bevel that swells to full thickness inside each stroke, the whole face bowed back at the sides like a shield.
+   That volume is sampled into tens of thousands of lit beads (front, back and the edge wall). It gathers out of dust as
+   you fly in, breathes, sways, parts and ripples where you touch it, swells on the beat and sheds a few loose motes. */
+const MARK_H=2.6, MARK_N=LOW?24000:56000;
+const logoImg=await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src='../../logo.png'; });
+function buildMark(img,N){
+  const W=img.naturalWidth, H=img.naturalHeight, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const c2=cv.getContext('2d',{ willReadFrequently:true }); c2.drawImage(img,0,0);
+  const A=c2.getImageData(0,0,W,H).data, inked=(x,y)=>A[(y*W+x)*4+3]>127;
+  // the shield = the first unbroken run of inked rows from the top (the wordmark sits below a clear gap)
+  let y0=-1, y1=H-1, x0=W, x1=0;
+  for(let y=0;y<H;y++){ let any=false;
+    for(let x=0;x<W;x++) if(inked(x,y)){ any=true; if(x<x0) x0=x; if(x>x1) x1=x; }
+    if(any && y0<0) y0=y; else if(!any && y0>=0){ y1=y-1; break; } }
+  // rasterise it onto a grid (2 empty cells of padding all round)
+  const GW=LOW?150:210, cs=(x1-x0+1)/GW, GH=Math.ceil((y1-y0+1)/cs), P=2, NX=GW+P*2, NY=GH+P*2;
+  const m=new Uint8Array(NX*NY);
+  for(let j=0;j<GH;j++) for(let i=0;i<GW;i++){ const px=Math.min(x1,Math.round(x0+(i+.5)*cs)), py=Math.min(y1,Math.round(y0+(j+.5)*cs)); m[(j+P)*NX+i+P]=inked(px,py)?1:0; }
+  // distance inside the shape to its outline (two-pass chamfer), in cells
+  const D=new Float32Array(NX*NY); for(let i=0;i<D.length;i++) D[i]=m[i]?1e6:0;
+  const S2=Math.SQRT2, relax=(i,j,di,dj,w)=>{ const k=(j+dj)*NX+i+di, v=D[k]+w; if(v<D[j*NX+i]) D[j*NX+i]=v; };
+  for(let j=1;j<NY-1;j++) for(let i=1;i<NX-1;i++) if(m[j*NX+i]){ relax(i,j,-1,0,1); relax(i,j,0,-1,1); relax(i,j,-1,-1,S2); relax(i,j,1,-1,S2); }
+  for(let j=NY-2;j>0;j--) for(let i=NX-2;i>0;i--) if(m[j*NX+i]){ relax(i,j,1,0,1); relax(i,j,0,1,1); relax(i,j,1,1,S2); relax(i,j,-1,1,S2); }
+  for(let i=0;i<D.length;i++) if(m[i]) D[i]-=.5;
+  const dAt=(gx,gy)=>{ gx=clamp(gx,0,NX-1.001); gy=clamp(gy,0,NY-1.001); const i=gx|0, j=gy|0, fx=gx-i, fy=gy-j, k=j*NX+i;
+    return (D[k]*(1-fx)+D[k+1]*fx)*(1-fy)+(D[k+NX]*(1-fx)+D[k+NX+1]*fx)*fy; };
+  // the volume: half-thickness over the distance to the outline, and the shield's bow
+  const k=MARK_H/GH, hw=GW*k/2, hh=GH*k/2, B=.13, T=.15, H0=.035;
+  const wx=gx=>(gx-P-GW/2+.5)*k, wy=gy=>(GH/2-(gy-P)-.5)*k;
+  const half=d=>{ const t=Math.min(Math.max(d,0)*k/B,1); return H0+(T-H0)*(1-(1-t)*(1-t)); };
+  const bow=(x,y)=>-.26*(x/hw)*(x/hw)-.06*(y/hh)*(y/hh);
+  const surf=(gx,gy,s)=>bow(wx(gx),wy(gy))+s*half(dAt(gx,gy));
+  const ins=[], edge=[];
+  for(let j=1;j<NY-1;j++) for(let i=1;i<NX-1;i++){ const q=j*NX+i; if(!m[q]) continue; ins.push(q); if(!m[q-1]||!m[q+1]||!m[q-NX]||!m[q+NX]) edge.push(q); }
+  const pos=new Float32Array(N*3), nor=new Float32Array(N*3), rnd=new Float32Array(N*4), occ=new Float32Array(N), n3=new V3();
+  for(let n=0;n<N;n++){
+    let gx, gy, z, ao;
+    if(Math.random()<.13){ // the edge wall: pushed out onto the outline, facing out
+      const q=edge[Math.random()*edge.length|0]; gx=q%NX+Math.random()-.5; gy=(q/NX|0)+Math.random()-.5;
+      const ddx=dAt(gx+1,gy)-dAt(gx-1,gy), ddy=dAt(gx,gy+1)-dAt(gx,gy-1), l=Math.hypot(ddx,ddy)||1, d=dAt(gx,gy);
+      gx-=ddx/l*d; gy-=ddy/l*d; z=bow(wx(gx),wy(gy))+(Math.random()*2-1)*H0; n3.set(-ddx/l,ddy/l,0); ao=.55;
+    } else { // front or back face, normal from the surface slope
+      const q=ins[Math.random()*ins.length|0]; gx=q%NX+Math.random()-.5; gy=(q/NX|0)+Math.random()-.5;
+      const s=Math.random()<.6?1:-1; z=surf(gx,gy,s);
+      const fx=(surf(gx+1,gy,s)-surf(gx-1,gy,s))/(2*k), fy=(surf(gx,gy-1,s)-surf(gx,gy+1,s))/(2*k);
+      n3.set(-fx*s,-fy*s,s).normalize(); ao=.6+.4*Math.min(dAt(gx,gy)*k/(B*1.4),1);
+    }
+    pos[n*3]=wx(gx); pos[n*3+1]=wy(gy); pos[n*3+2]=z; nor[n*3]=n3.x; nor[n*3+1]=n3.y; nor[n*3+2]=n3.z; occ[n]=ao;
+    for(let c=0;c<4;c++) rnd[n*4+c]=Math.random();
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3)); geo.setAttribute('aN',new THREE.BufferAttribute(nor,3));
+  geo.setAttribute('aR',new THREE.BufferAttribute(rnd,4)); geo.setAttribute('aO',new THREE.BufferAttribute(occ,1));
+  // world point → the surface under it (front or back), for the touch point
+  const surfAt=(x,y,front)=>{ const gx=x/k+P+GW/2-.5, gy=(GH/2-y/k)-.5+P; return dAt(gx,gy)>0?surf(gx,gy,front?1:-1):bow(x,y); };
+  return { geo, w:hw*2, h:hh*2, surfAt };
+}
+const MARK=buildMark(logoImg,MARK_N);
+const BU={ uTime:{value:0}, uHit:{value:new V3(0,0,9)}, uAmt:{value:0}, uHover:{value:0}, uBeat:{value:0}, uForm:{value:0}, uScale:{value:500}, uSize:{value:LOW?.036:.027} };
+const markMat=new THREE.ShaderMaterial({ uniforms:BU,
+  vertexShader:`uniform float uTime,uAmt,uHover,uBeat,uForm,uScale,uSize; uniform vec3 uHit;
+    attribute vec3 aN; attribute vec4 aR; attribute float aO;
+    varying vec3 vN; varying float vO,vGlow;
+    ${SNOISE}
+    void main(){
+      vec3 p=position, n=aN;
+      // breathing: a slow noise swell along the surface (livelier under the cursor), and a push on the beat
+      float nz=snoise(p*1.6+vec3(0.,uTime*.22,uTime*.1));
+      p+=n*(nz*(.012+uHover*.02)+uBeat*(.03+.05*aR.y));
+      // touch: the beads part round the finger and a ring wave runs out from it
+      vec3 d=p-uHit; float dl=length(d);
+      float dent=exp(-dl*dl*7.)*uAmt;
+      float wave=sin(dl*15.-uTime*9.)*exp(-dl*2.2)*.035*abs(uAmt);
+      p+=normalize(d+vec3(1e-4))*dent*.22-n*dent*.1+n*wave;
+      vGlow=exp(-dl*dl*5.)*uHover;
+      // a few loose motes slip off and drift down like dust, then settle back in
+      float loose=step(.972,aR.y), lt=fract(uTime*(.05+aR.w*.05)+aR.z);
+      p+=loose*vec3(sin(uTime*.7+aR.w*6.28)*.25,-1.1,(aR.x-.5)*.8)*lt*lt;
+      // assembly: out of a drifting cloud of dust into the mark
+      vec3 dir=normalize(vec3(aR.y,aR.z,aR.w)-.5+1e-3);
+      vec3 cloud=dir*(2.2+aR.x*4.)+vec3(snoise(dir*2.+uTime*.1),snoise(dir*2.-uTime*.1),snoise(dir*3.))*.6;
+      float f=smoothstep(aR.x*.55,aR.x*.55+.45,uForm);
+      p=mix(cloud,p,f);
+      vec4 mv=modelViewMatrix*vec4(p,1.);
+      gl_Position=projectionMatrix*mv;
+      float sz=uSize*(.75+aR.w*.5)*(1.-loose*smoothstep(.5,1.,lt))*(1.+uBeat*.25)*mix(.6,1.,f);
+      gl_PointSize=max(sz*projectionMatrix[1][1]*uScale/-mv.z,1.);
+      vN=normalize(normalMatrix*n); vO=aO;
+    }`,
+  fragmentShader:`uniform float uBeat; varying vec3 vN; varying float vO,vGlow;
+    void main(){
+      vec2 c=gl_PointCoord*2.-1.; float r2=dot(c,c); if(r2>1.) discard;
+      vec3 b=vec3(c.x,-c.y,sqrt(1.-r2));                   // each bead is a tiny sphere
+      vec3 sn=normalize(vN), N=normalize(mix(sn,b,.45)), V=vec3(0.,0.,1.);
+      vec3 K=normalize((viewMatrix*vec4(.15,1.,.35,0.)).xyz);  // the ring light overhead
+      vec3 F=normalize((viewMatrix*vec4(-.7,.25,.8,0.)).xyz);  // cool fill from the front
+      vec3 R=normalize((viewMatrix*vec4(.4,.5,-1.,0.)).xyz);   // back rim
+      float kd=max(dot(N,K),0.), fd=max(dot(N,F),0.), rm=pow(max(dot(N,R),0.),2.);
+      float sp=pow(max(dot(reflect(-K,N),V),0.),28.), fres=pow(1.-max(dot(sn,V),0.),3.);
+      vec3 alb=vec3(.58,.6,.64);
+      vec3 col=alb*(vec3(1.,.9,.76)*kd*.95+vec3(.42,.5,.66)*fd*.45+vec3(.06,.065,.08))*vO
+        +vec3(.6,.75,1.)*rm*.3+vec3(1.,.93,.82)*sp*.55+vec3(.55,.62,.75)*fres*.22;
+      col*=1.+uBeat*.9;
+      col+=vec3(1.,.72,.42)*vGlow*.45;
+      col*=.8+.2*b.z;
+      gl_FragColor=vec4(col,1.);
+    }` });
+const mark=new THREE.Group(); mark.position.set(0,2.2,0); scene.add(mark);
+const markPts=new THREE.Points(MARK.geo,markMat); markPts.frustumCulled=false; mark.add(markPts);
+// bead size is in world units: scale by whichever target is being drawn (screen, floor mirror, A-cam feed)
+markPts.onBeforeRender=r=>{ const rt=r.getRenderTarget(); BU.uScale.value=(rt?rt.height:r.domElement.height)*.5; };
+const blobHit=new THREE.Mesh(new THREE.BoxGeometry(MARK.w,MARK.h,.6),new THREE.MeshBasicMaterial({ visible:false })); blobHit.userData.kind='blob'; mark.add(blobHit);
+// a faint wire cage round it
+const cageMat=new THREE.LineBasicMaterial({ color:new THREE.Color(.012,.013,.016), transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
+const cage=new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(2.1,2)),cageMat); cage.position.copy(mark.position); scene.add(cage);
+let markYaw=0, markPitch=0;
+/* riser under the mark */
 const riser=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.2,.22,96),new THREE.MeshStandardMaterial({ color:0x18181a, metalness:.6, roughness:.25 })); riser.position.y=.11; scene.add(riser);
 const riserRing=new THREE.Mesh(new THREE.TorusGeometry(2.16,.012,8,160),new THREE.MeshBasicMaterial({ color:new THREE.Color(1.2,1,.8) })); riserRing.rotation.x=Math.PI/2; riserRing.position.y=.225; scene.add(riserRing);
 
@@ -742,7 +827,7 @@ app.onFrame(({t,dt})=>{
     ray.setFromCamera(ndc,cam);
     const h=ray.intersectObjects(hitList,false)[0];
     if(h){ hoverKind=h.object.userData.kind; attract.copy(h.point);
-      if(hoverKind==='blob') BU.uHit.value.copy(blob.worldToLocal(h.point.clone()));
+      if(hoverKind==='blob'){ const lp=mark.worldToLocal(h.point.clone()); BU.uHit.value.set(lp.x,lp.y,MARK.surfAt(lp.x,lp.y,lp.z>=0)); }
       if(hoverKind==='panel'){ hover=h.object.userData.i; panels[hover].U.uHUV.value.copy(h.uv); } }
     else if(ray.ray.intersectPlane(floorPlane,fp) && fp.length()<16){ hoverKind='floor'; attract.copy(fp).setY(.8);
       if(moved && fp.distanceTo(lastFloor)>.12){ addDrop(fp.x,fp.z,.016,.05); lastFloor.copy(fp); } }
@@ -754,14 +839,20 @@ app.onFrame(({t,dt})=>{
 
   // ---- cursor
   rx=damp(rx,cx,16,dt); ry=damp(ry,cy,16,dt); cur.style.transform=`translate(${rx}px,${ry}px)`; cur.querySelector('i').style.transform=`translate(${cx-rx}px,${cy-ry}px)`;
-  const label=povOn?'Step off':({ blob:dragBlob?'Spin':'Poke the artist', ring:'Pulse', panel:'Open', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'Look through', rig:'Look through', floor:down?(holdT>.6?'Release':'Gathering'):'Touch' }[hoverKind] || (live&&focus<0?'Drag':''));
+  const label=povOn?'Step off':({ blob:dragBlob?'Spin':'Touch the mark', ring:'Pulse', panel:'Open', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'Look through', rig:'Look through', floor:down?(holdT>.6?'Release':'Gathering'):'Touch' }[hoverKind] || (live&&focus<0?'Drag':''));
   curL.textContent=label; cur.classList.toggle('big',!!hoverKind && hoverKind!=='floor');
 
-  // ---- the artist
+  // ---- the mark: gathers out of dust on the fly-in, sways facing the room, spins when dragged and swings home
   amtV+=((hoverKind==='blob'?.35:0)-amt)*30*dt; amtV*=Math.exp(-5*dt); amt+=amtV*dt; BU.uAmt.value=amt; BU.uTime.value=t; BU.uBeat.value=beatPulse*energy;
   BU.uHover.value=damp(BU.uHover.value,hoverKind==='blob'?1:0,4,dt);
-  blobSpin.multiplyScalar(Math.exp(-2.2*dt)); blob.rotation.x+=blobSpin.x*dt*3; blob.rotation.y+=blobSpin.y*dt*3+dt*(.12+energy*.4);
-  blob.position.y=2.2+Math.sin(t*.8)*.1+beatPulse*.06;
+  BU.uForm.value=introT<0?0:Math.min(1,introT*1.2);
+  blobSpin.multiplyScalar(Math.exp(-2.2*dt)); markYaw+=blobSpin.y*dt*3; markPitch+=blobSpin.x*dt*3;
+  if(!dragBlob){ const sway=Math.sin(t*.3)*.42+Math.sin(t*.71)*.08, home=sway+Math.round((markYaw-sway)/(Math.PI*2))*Math.PI*2;
+    markYaw=damp(markYaw,home,1.4*clamp(1-Math.abs(blobSpin.y)*1.5),dt); markPitch=damp(markPitch,Math.sin(t*.4)*.05,2,dt); }
+  markPitch=clamp(markPitch,-.6,.6);
+  mark.rotation.set(markPitch,markYaw,0);
+  mark.position.y=2.2+Math.sin(t*.8)*.08+beatPulse*.05;
+  cage.rotation.y-=dt*.05; cage.rotation.x=Math.sin(t*.2)*.1; cage.position.y=mark.position.y; cageMat.color.setRGB(.012,.013,.016).multiplyScalar(1+beatPulse*2+BU.uHover.value);
 
   // ---- ring + shaft
   ringPulse*=Math.exp(-2.5*dt); const rh=hoverKind==='ring'?1:0;
@@ -828,11 +919,8 @@ app.onFrame(({t,dt})=>{
   curLight.intensity=damp(curLight.intensity,!live||!hoverKind?8:hoverKind==='blob'?6:hoverKind==='floor'?12:10,4,dt);
   FU.uLight.value.copy(curLight.position); FU.uLightAmt.value=damp(FU.uLightAmt.value,hoverKind==='floor'?1:.3,4,dt);
 
-  // ---- off-screen renders, interleaved: chrome reflections, then the A-cam feed (every 2nd frame each; every 6th on the light path)
-  if(frame%OFF===0){ blob.visible=false; floor.visible=false; shaft.visible=false; FIX.forEach(f=>f.beam.visible=false);
-    cubeCam.position.copy(blob.position); cubeCam.update(renderer,scene);
-    blob.visible=floor.visible=shaft.visible=true; FIX.forEach(f=>f.beam.visible=true); }
-  else if(frame%OFF===OFF/2){ monScreen.visible=sideMon.visible=false; cineCam.updateMatrixWorld();
+  // ---- off-screen render: the A-cam feed (every 2nd frame; every 6th on the light path)
+  if(frame%OFF===OFF/2){ monScreen.visible=sideMon.visible=false; cineCam.updateMatrixWorld();
     renderer.setRenderTarget(feedRT); renderer.clear(); renderer.render(scene,cineCam); renderer.setRenderTarget(null);
     monScreen.visible=sideMon.visible=true; }
 

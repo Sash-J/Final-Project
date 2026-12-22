@@ -17,6 +17,7 @@ import Navbar from "./components/Layout/Navbar";
 import GlobalToaster from "./components/toast/GlobalToaster";
 import Starfield from "./components/Starfield/Starfield";
 import DashboardSkeleton from "./components/Skeleton/DashboardSkeleton";
+import RouteError from "./components/RouteError/RouteError";
 import { useAuth } from "./features/auth/context/AuthContext";
 
 // Trick #5: Route-level code splitting so landing/auth do not download heavy admin/PDF/chart chunks
@@ -79,6 +80,7 @@ const router = createBrowserRouter([
   {
     path: "/",
     element: <AppProviders />,
+    errorElement: <RouteError />,
     children: [
       { path: "", element: <Home /> },
       { path: "login", element: <LoginPage /> },
