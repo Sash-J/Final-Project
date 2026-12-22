@@ -1,5 +1,4 @@
 
-import html2pdf from "html2pdf.js/dist/html2pdf.bundle.min.js";
 import React, { useEffect, useState } from "react";
 import { useAuth } from "../../auth/context/AuthContext";
 import GlassDropdown from "../../../components/common/GlassDropdown";
@@ -243,7 +242,10 @@ const CrewDashboard = () => {
       },
       jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
     };
-    html2pdf().set(opt).from(element).save();
+    // html2pdf (+ html2canvas + jsPDF, ~900 KB) loads only when exporting.
+    import("html2pdf.js/dist/html2pdf.bundle.min.js")
+      .then(({ default: html2pdf }) => html2pdf().set(opt).from(element).save())
+      .catch((err) => console.error("PDF export failed:", err));
   };
 
   if (loading) {

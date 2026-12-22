@@ -4,7 +4,6 @@ import PageHeader from "../../../components/common/PageHeader";
 import "./Schedule.css";
 import ModalPortal from "../../../components/common/ModalPortal";
 import Icon from "../../../components/common/Icon";
-import html2pdf from "html2pdf.js/dist/html2pdf.bundle.min.js";
 import { scheduleService } from "../../../services/scheduleService";
 import { projectService } from "../../../services/projectService";
 import { useAuth } from "../../auth/context/AuthContext";
@@ -336,9 +335,18 @@ const Schedule = () => {
     setCurrentDate(new Date());
   };
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     const element = document.querySelector(".calendar-window");
     if (!element) return;
+
+    // html2pdf (+ html2canvas + jsPDF, ~900 KB) loads only when exporting.
+    let html2pdf;
+    try {
+      ({ default: html2pdf } = await import("html2pdf.js/dist/html2pdf.bundle.min.js"));
+    } catch (err) {
+      console.error("Failed to load PDF exporter:", err);
+      return;
+    }
 
     // Create a clone to modify for PDF without affecting UI
     const clone = element.cloneNode(true);

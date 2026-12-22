@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { createBuildingScene } from "./buildingScene";
+import { createSoulScene } from "./soulScene";
 import "./BuildingLanding.css";
 
 // Static assets live in /public: the astronaut's animated skeleton, and the soundstage ("the set") pages.
@@ -61,44 +62,104 @@ export default function BuildingLanding() {
   const [touring, setTouring] = useState(null); // null | "walk" | "run"
   const [pace, setPace] = useState("walk"); // tour pace chosen with the Walk/Run toggle
   const [hall, setHall] = useState(null); // About hall: null | { i, n, role, focus, text }
-  const [hintGone, setHintGone] = useState(false); // centred controls hint, shown again on every load
+  const [hintGone, setHintGone] = useState(false); // bottom controls hint, shown again on every load
+  const [noGL, setNoGL] = useState(false); // the browser couldn't create a WebGL context: static fallback
   const [toast, setToast] = useState(null); // lounge notes: a quote from the book, a message on the phone, the time…
+  // past Contact: the particle "soul" scene, in its own layer over the (paused) building
+  const soulBoxRef = useRef(null);
+  const soulTimers = useRef([]);
+  const [soul, setSoul] = useState(false); // soul canvas mounted
+  const [soulOn, setSoulOn] = useState(false); // soul canvas visible (fades in / out)
+  const [soulPhase, setSoulPhase] = useState("arrive"); // arrive | meet | end | gone (closing line faded)
+  const soulLater = useCallback((fn, ms) => { soulTimers.current.push(setTimeout(fn, ms)); }, []);
+  useEffect(() => () => soulTimers.current.forEach(clearTimeout), []);
+
+  // picked a room in the nav mid-transition: cut through black back into the building
+  const leaveSoul = useCallback((room = null) => {
+    setFade(true);
+    soulLater(() => {
+      setSoulOn(false);
+      setSoul(false);
+      apiRef.current?.resumeFromSoul(room);
+      setFade(false);
+    }, 520);
+  }, [soulLater]);
+  // scrolled on: the building rebuilds him at Home while the dust scene fades away above it
+  const rebirth = useCallback(() => {
+    apiRef.current?.rebirth();
+    setSoulOn(false);
+    // the closing line lingers over the rebirth a moment longer so it can be read, then fades
+    soulLater(() => setSoulPhase("gone"), 1000);
+    soulLater(() => setSoul(false), 2000);
+  }, [soulLater]);
+
+  useEffect(() => {
+    if (!soul) return undefined;
+    setSoulPhase("arrive");
+    let s;
+    try {
+      s = createSoulScene(soulBoxRef.current, {
+        assetBase: ASSET_BASE,
+        debug: new URLSearchParams(window.location.search).has("debug"),
+        on: { phase: setSoulPhase, done: rebirth },
+      });
+    } catch (err) {
+      // no WebGL context for the second canvas: skip the transition and go back into the building
+      console.error("Soul scene unavailable:", err);
+      leaveSoul();
+      return undefined;
+    }
+    const raf = requestAnimationFrame(() => { setSoulOn(true); setFade(false); });
+    return () => {
+      cancelAnimationFrame(raf);
+      s.dispose();
+    };
+  }, [soul, rebirth, leaveSoul]);
 
   // mount / unmount the 3D scene
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const api = createBuildingScene(canvasRef.current, {
-      assetBase: ASSET_BASE,
-      imgBase: IMG_BASE,
-      fontsReady: ensureFonts(),
-      startRoom: window.location.hash.replace("#", ""),
-      debug: params.has("debug"),
-      on: {
-        ready: () => setReady(true),
-        active: (i) => {
-          setActive(i);
-          const z = apiRef.current?.zones[i];
-          // keep react-router's history state intact
-          if (z) window.history.replaceState(window.history.state, "", `#${z.id}`);
+    let api;
+    try {
+      api = createBuildingScene(canvasRef.current, {
+        assetBase: ASSET_BASE,
+        imgBase: IMG_BASE,
+        fontsReady: ensureFonts(),
+        startRoom: window.location.hash.replace("#", ""),
+        debug: params.has("debug"),
+        on: {
+          ready: () => setReady(true),
+          active: (i) => {
+            setActive(i);
+            const z = apiRef.current?.zones[i];
+            // keep react-router's history state intact
+            if (z) window.history.replaceState(window.history.state, "", `#${z.id}`);
+          },
+          progress: (p) => {
+            if (meRef.current) meRef.current.style.left = `${(p * 100).toFixed(2)}%`;
+          },
+          label: (text, x, y) => {
+            const el = labRef.current;
+            if (!el) return;
+            el.textContent = text;
+            el.classList.toggle("is-on", !!text);
+            if (text) { el.style.left = `${x}px`; el.style.top = `${y}px`; }
+          },
+          fade: (v) => setFade(v),
+          tour: (mode) => setTouring(mode),
+          hall: (h) => setHall(h),
+          lightbox: (url, caption = "") => setLightbox({ url, caption }),
+          toast: (title, text = "") => setToast({ title, text, id: Date.now() }),
+          enterSet: () => window.location.assign(SET_URL),
+          soul: () => setSoul(true),
         },
-        progress: (p) => {
-          if (meRef.current) meRef.current.style.left = `${(p * 100).toFixed(2)}%`;
-        },
-        label: (text, x, y) => {
-          const el = labRef.current;
-          if (!el) return;
-          el.textContent = text;
-          el.classList.toggle("is-on", !!text);
-          if (text) { el.style.left = `${x}px`; el.style.top = `${y}px`; }
-        },
-        fade: (v) => setFade(v),
-        tour: (mode) => setTouring(mode),
-        hall: (h) => setHall(h),
-        lightbox: (url, caption = "") => setLightbox({ url, caption }),
-        toast: (title, text = "") => setToast({ title, text, id: Date.now() }),
-        enterSet: () => window.location.assign(SET_URL),
-      },
-    });
+      });
+    } catch (err) {
+      // WebGL unavailable (acceleration off, blocklisted GPU, remote desktop…): show the static page instead
+      console.error("3D landing unavailable:", err);
+      setNoGL(true);
+      return undefined;
+    }
     apiRef.current = api;
     setZones(api.zones);
     if (api.startZone > 0) {
@@ -157,26 +218,13 @@ export default function BuildingLanding() {
     return () => window.removeEventListener("keydown", onKey);
   }, [lightbox]);
 
-  // the controls hint fades out after 3 s of continuous scrolling (or press-and-drag on touch screens);
-  // gaps under 0.6 s still count as continuous, so separate wheel notches add up
+  // the controls hint fades out 5 s after the overlay appears (the overlay itself fades in after a 3.2 s delay,
+  // unless we came back from the set and it is shown instantly)
   useEffect(() => {
     if (!entered || hintGone) return undefined;
-    let last = 0;
-    let run = 0;
-    const tick = () => {
-      const t = performance.now();
-      run = t - last < 600 ? run + (t - last) : 0;
-      last = t;
-      if (run >= 3000) setHintGone(true);
-    };
-    const onMove = (e) => { if (e.buttons) tick(); };
-    window.addEventListener("wheel", tick, { passive: true });
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
-      window.removeEventListener("wheel", tick);
-      window.removeEventListener("pointermove", onMove);
-    };
-  }, [entered, hintGone]);
+    const id = setTimeout(() => setHintGone(true), instant ? 5000 : 5000 + 3200);
+    return () => clearTimeout(id);
+  }, [entered, hintGone, instant]);
 
   const enter = useCallback(() => {
     if (!ready || !counted || entered) return;
@@ -184,7 +232,7 @@ export default function BuildingLanding() {
     setEntered(true);
   }, [ready, counted, entered]);
 
-  const go = (i) => apiRef.current?.goTo(i);
+  const go = (i) => (soul ? leaveSoul(i) : apiRef.current?.goTo(i));
   const zone = zones[shown];
 
   // one button switches the tour pace; its label is the current mode
@@ -201,9 +249,42 @@ export default function BuildingLanding() {
     </button>
   );
 
+  if (noGL) {
+    return (
+      <div className="vdb vdb-nogl">
+        <header className="vdb-head">
+          <span className="vdb-logo vdb-display">
+            Vision Division<small className="vdb-mono">Studios · Music video production</small>
+          </span>
+          <div className="vdb-right">
+            <Link to="/login" className="vdb-pill vdb-mono">Log in</Link>
+          </div>
+        </header>
+        <main className="vdb-nogl-body">
+          <div className="vdb-k vdb-mono">Vision Division Studios</div>
+          <h1 className="vdb-display">A building for <em>sound</em> you can see.</h1>
+          <p>Music videos, live visuals and films, from the first idea to the final grade.</p>
+          <div className="vdb-row">
+            <a className="vdb-pill is-solid vdb-mono" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+            <Link to="/login" className="vdb-pill vdb-mono">Log in</Link>
+          </div>
+          <p className="vdb-nogl-note">
+            The 3D walk-through needs WebGL, which this browser couldn&apos;t start. Turning on hardware
+            acceleration in your browser settings, updating your graphics driver or restarting the browser
+            usually brings it back.
+          </p>
+        </main>
+      </div>
+    );
+  }
+
   return (
-    <div className="vdb">
+    <div className={`vdb${soul ? " is-soul" : ""}`}>
       <canvas ref={canvasRef} className="vdb-canvas" tabIndex={0} aria-label="Vision Division Studios, a 3D building you can walk through" />
+      {soul && (
+        <div ref={soulBoxRef} className={`vdb-soul${soulOn ? " is-on" : ""}`} role="img"
+          aria-label="Finding your own soul: the astronaut, made of light, meets his own soul on a night of dunes" />
+      )}
 
       <button
         type="button"
@@ -263,12 +344,24 @@ export default function BuildingLanding() {
               </div>
             )}
             {zone.contact && (
-              <div className="vdb-row">
-                <a className="vdb-pill is-solid vdb-mono" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-                <button type="button" className="vdb-pill vdb-mono" onClick={() => go(0)}>Back to the start</button>
-              </div>
+              <>
+                <div className="vdb-row">
+                  <a className="vdb-pill is-solid vdb-mono" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+                  <button type="button" className="vdb-pill vdb-mono" onClick={() => go(0)}>Back to the start</button>
+                </div>
+                <button type="button" className="vdb-beyond vdb-mono" onClick={() => apiRef.current?.beyond()}>
+                  Keep scrolling to find your own soul <span aria-hidden="true">↓</span>
+                </button>
+              </>
             )}
           </section>
+        )}
+
+        {/* past Contact: the soul transition (no copy, no controls: it plays through to Home) */}
+        {soul && (
+          <div className={`vdb-soul-end${!fade && soulPhase === "end" ? " is-on" : ""}`} aria-hidden="true">
+            <em>End is just a new beginning.</em>
+          </div>
         )}
 
         {/* About: the crew lounge. Before the display is on: how to switch it on; then which crew file it shows */}
@@ -290,9 +383,9 @@ export default function BuildingLanding() {
             </>
           ) : (
             <p className="vdb-hall-note">
-              {hall?.seated ? hall.cup ? "Coffee break. Click the mug for another sip; after three he puts it back on the table."
-                : "Make yourself at home. Click the sofa again (or press Esc) to stand up."
-                : hall?.arrived ? "Hold anywhere on the floor to lead him round, or click things: most of them do something. The crew files button is on the back wall."
+              {hall?.watch ? "Taking a seat on the sofa — the crew files come up on the big screen…"
+                : hall?.seated ? "Make yourself at home. Click the sofa again (or press Esc) to stand up."
+                : hall?.arrived ? "Hold anywhere on the floor to lead him round, or click things: most of them do something. Open the crew files and he sits down to watch them on the big screen."
                 : "Heading down the corridor to the lounge…"}
             </p>
           )}
@@ -313,8 +406,6 @@ export default function BuildingLanding() {
               <>
                 <button type="button" className="vdb-pill vdb-mono" aria-pressed={hall.seated}
                   onClick={() => apiRef.current?.sofa()}>{hall.seated ? "Stand up" : "Sit on the sofa"}</button>
-                <button type="button" className="vdb-pill vdb-mono"
-                  onClick={() => apiRef.current?.coffee()}>{hall.cup ? "Take a sip" : "Have a coffee"}</button>
                 <button type="button" className="vdb-pill vdb-mono" aria-pressed={hall.rec}
                   onClick={() => apiRef.current?.record()}>{hall.rec ? "Stop the record" : "Play a record"}</button>
                 <button type="button" className="vdb-pill vdb-mono" aria-pressed={hall.lamp}

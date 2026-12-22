@@ -144,12 +144,19 @@ const Grainient = ({
     const container = containerRef.current;
     if (!container) return;
 
-    const renderer = new Renderer({
-      webgl: 2,
-      alpha: true,
-      antialias: false,
-      dpr: Math.min(window.devicePixelRatio || 1, 2),
-    });
+    // WebGL can be unavailable (acceleration off, blocklisted GPU); the effect is decorative, so just skip it
+    let renderer;
+    try {
+      renderer = new Renderer({
+        webgl: 2,
+        alpha: true,
+        antialias: false,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+      });
+    } catch {
+      return;
+    }
+    if (!renderer.gl) return;
 
     const gl = renderer.gl;
     const canvas = gl.canvas;

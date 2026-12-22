@@ -1,5 +1,6 @@
 import json
 from .database import get_connection
+from .avatar import avatar_url, project_image_url
 
 
 def run_rbac_migration():
@@ -383,14 +384,12 @@ def get_projects():
                GROUP_CONCAT(DISTINCT u_crew.username SEPARATOR ', ') as crew_usernames,
                GROUP_CONCAT(DISTINCT u_crew.id SEPARATOR ',') as crew_ids,
                (SELECT COUNT(*) FROM budget_versions bv WHERE bv.project_id = p.id) as version_count,
-               (SELECT JSON_ARRAYAGG(
-                   JSON_OBJECT(
+               (SELECT CONCAT('[', GROUP_CONCAT(JSON_OBJECT(
                        'id', u.id,
                        'username', u.username,
                        'role', u.role,
                        'verified_level', COALESCE(u.verified_level, u.role)
-                   )
-                )
+                   ) ORDER BY u.id), ']')
                 FROM client_projects cp2
                 JOIN users u ON cp2.user_id = u.id
                 WHERE cp2.project_id = p.id
@@ -409,6 +408,8 @@ def get_projects():
     conn.close()
     for row in result:
         raw_cd = row.get("client_details")
+        if isinstance(raw_cd, (bytes, bytearray)):
+            raw_cd = raw_cd.decode("utf-8")
         if isinstance(raw_cd, str):
             try:
                 row["client_details"] = json.loads(raw_cd)
@@ -416,7 +417,21 @@ def get_projects():
                 row["client_details"] = []
         elif not raw_cd:
             row["client_details"] = []
+        row["project_image"] = project_image_url(row.get("id"), row.get("project_image"))
     return result
+
+
+def get_project_image_raw(project_id):
+    """Stored project_image value only (image endpoint / update preservation)."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT project_image FROM projects WHERE id = %s", (project_id,))
+        row = cursor.fetchone()
+        return row[0] if row else None
+    finally:
+        cursor.close()
+        conn.close()
 
 
 def insert_project(
@@ -448,7 +463,8 @@ def insert_project(
     conn.commit()
     cursor.close()
     conn.close()
-    return True
+    # Callers assign clients/crew to this id; returning True made them use id 1.
+    return new_id
 
 
 def update_project(
@@ -638,14 +654,12 @@ def get_project_by_id(project_id):
                GROUP_CONCAT(DISTINCT u_crew.username SEPARATOR ', ') as crew_usernames,
                GROUP_CONCAT(DISTINCT u_crew.id SEPARATOR ',') as crew_ids,
                (SELECT COUNT(*) FROM budget_versions bv WHERE bv.project_id = p.id) as version_count,
-               (SELECT JSON_ARRAYAGG(
-                   JSON_OBJECT(
+               (SELECT CONCAT('[', GROUP_CONCAT(JSON_OBJECT(
                        'id', u.id,
                        'username', u.username,
                        'role', u.role,
                        'verified_level', COALESCE(u.verified_level, u.role)
-                   )
-                )
+                   ) ORDER BY u.id), ']')
                 FROM client_projects cp2
                 JOIN users u ON cp2.user_id = u.id
                 WHERE cp2.project_id = p.id
@@ -667,6 +681,8 @@ def get_project_by_id(project_id):
 
     if result:
         raw_cd = result.get("client_details")
+        if isinstance(raw_cd, (bytes, bytearray)):
+            raw_cd = raw_cd.decode("utf-8")
         if isinstance(raw_cd, str):
             try:
                 result["client_details"] = json.loads(raw_cd)
@@ -674,6 +690,7 @@ def get_project_by_id(project_id):
                 result["client_details"] = []
         elif not raw_cd:
             result["client_details"] = []
+        result["project_image"] = project_image_url(result.get("id"), result.get("project_image"))
 
         result["latest_budget_total"] = float(result["latest_budget_total"] or 0)
         result["total_paid"] = float(result["total_paid"] or 0)
@@ -1945,7 +1962,7 @@ def get_project_department_crew(project_id):
             "id": r["user_id"],
             "username": r["username"],
             "full_name": r["full_name"],
-            "profile_image": r["profile_image"]
+            "profile_image": avatar_url(r["user_id"], r["profile_image"])
         })
     return result
 
@@ -1999,7 +2016,7 @@ def get_project_category_crew(project_id):
             "id": r["user_id"],
             "username": r["username"],
             "full_name": r["full_name"],
-            "profile_image": r["profile_image"]
+            "profile_image": avatar_url(r["user_id"], r["profile_image"])
         })
     return result
 
@@ -2050,7 +2067,7 @@ def get_project_budget_item_crew(project_id):
             "id": r["user_id"],
             "username": r["username"],
             "full_name": r["full_name"],
-            "profile_image": r["profile_image"]
+            "profile_image": avatar_url(r["user_id"], r["profile_image"])
         })
     return result
 
@@ -2402,24 +2419,24 @@ def get_budget_crew_init(project_id):
     for r in dept_rows:
         dept_id = str(r["department_id"])
         if dept_id not in dept_assign: dept_assign[dept_id] = []
-        dept_assign[dept_id].append({"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": r["profile_image"]})
+        dept_assign[dept_id].append({"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": avatar_url(r["user_id"], r["profile_image"])})
         
     cat_rows = next(results).fetchall()
     cat_assign = {}
     for r in cat_rows:
         cat_id = str(r["category_id"])
         if cat_id not in cat_assign: cat_assign[cat_id] = []
-        cat_assign[cat_id].append({"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": r["profile_image"]})
+        cat_assign[cat_id].append({"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": avatar_url(r["user_id"], r["profile_image"])})
         
     item_rows = next(results).fetchall()
     item_assign = {}
     for r in item_rows:
         item_id = str(r["budget_item_id"])
         if item_id not in item_assign: item_assign[item_id] = []
-        item_assign[item_id].append({"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": r["profile_image"]})
+        item_assign[item_id].append({"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": avatar_url(r["user_id"], r["profile_image"])})
         
     crew_rows = next(results).fetchall()
-    project_crew = [{"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": r["profile_image"]} for r in crew_rows]
+    project_crew = [{"id": r["user_id"], "username": r["username"], "full_name": r["full_name"], "profile_image": avatar_url(r["user_id"], r["profile_image"])} for r in crew_rows]
     
     version_rows = next(results).fetchall()
     

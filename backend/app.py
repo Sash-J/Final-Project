@@ -10,6 +10,7 @@ load_dotenv()
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from services.sanitizer import sanitize_data
 from services.http_performance import apply_cache_and_compression
+from services import app_cache
 
 app = Flask(__name__)
 
@@ -39,7 +40,33 @@ if is_production:
 
 app.config.update(cookie_settings)
 
-CORS(app, supports_credentials=True)
+from core.cors_config import ALLOWED_ORIGINS, is_allowed_origin  # noqa: E402
+
+CORS(app, supports_credentials=True, origins=ALLOWED_ORIGINS)
+
+from flask import session  # noqa: E402
+from core import rate_limit  # noqa: E402
+
+
+@app.before_request
+def enforce_rate_limit():
+    """Reject clients that exceed the per-minute API limits (HTTP 429)."""
+    if not rate_limit.is_enabled():
+        return None
+    key = rate_limit.client_key(session.get("user_id"), request.remote_addr)
+    allowed, wait, _rule = rate_limit.check(request.method, request.path, key)
+    if allowed:
+        return None
+    # The wait is in the body too: browsers hide Retry-After from cross-origin JS,
+    # and the frontend already displays response.data.error.
+    unit = "second" if wait == 1 else "seconds"
+    resp = jsonify({
+        "error": f"Too many requests. Please wait {wait} {unit} and try again.",
+        "retry_after": wait,
+    })
+    resp.status_code = 429
+    resp.headers["Retry-After"] = str(wait)
+    return resp
 
 
 @app.before_request
@@ -61,6 +88,15 @@ def sanitize_incoming_requests():
 
 @app.after_request
 def add_cors_headers(response):
+    # Any successful write may change cached aggregates (reports, summaries).
+    # Telemetry beacons write only to an in-memory buffer, so they are skipped.
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and response.status_code < 400
+        and not request.path.startswith("/api/telemetry/")
+    ):
+        app_cache.clear()
+
     # Attach database query audit diagnostic headers
     try:
         db_count = getattr(g, "db_query_count", 0)
@@ -80,14 +116,8 @@ def add_cors_headers(response):
 
     origin = request.headers.get("Origin")
     if origin:
-        # Authorized origins
-        if (
-            "localhost" in origin
-            or "127.0.0.1" in origin
-            or "visiondivision.lk" in origin
-            or "pinggy" in origin
-            or "loca.lt" in origin
-        ):
+        # Authorized origins (exact allowlist; see core/cors_config.py)
+        if is_allowed_origin(origin):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Access-Control-Allow-Credentials"] = "true"
             response.headers["Access-Control-Allow-Headers"] = (
@@ -97,6 +127,14 @@ def add_cors_headers(response):
                 "GET,PUT,POST,DELETE,OPTIONS"
             )
     return response
+
+
+from services.database import release_request_connections  # noqa: E402
+
+# Return any DB connection a route forgot to close (e.g. on an exception) to
+# the pool. Without this, each leak permanently shrinks the 2-connection pool
+# and every later request in that worker waits ~5 s in get_connection().
+app.teardown_appcontext(release_request_connections)
 
 
 @app.route("/api/health")

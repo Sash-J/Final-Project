@@ -7,6 +7,7 @@ from core.session_handler import (
     has_permission,
     permissions_required,
 )
+from services import app_cache
 from services import finance_operations as fin_ops
 from services.finance_reports import generate_financial_report, render_finance_print_html
 from services.telemetry_service import get_combined_performance_telemetry
@@ -30,8 +31,11 @@ def finance_workspace_init():
         scope = request.args.get("scope", "all")
         timeframe = request.args.get("timeframe", "6M")
         can_personal = has_permission("finance.personal.view")
-        data = fin_ops.get_finance_workspace_init(
-            scope=scope, timeframe=timeframe, can_view_personal=can_personal
+        data = app_cache.get_or_set(
+            ("finance.workspace_init", scope, timeframe, can_personal),
+            lambda: fin_ops.get_finance_workspace_init(
+                scope=scope, timeframe=timeframe, can_view_personal=can_personal
+            ),
         )
         return jsonify(data), 200
     except Exception as e:
@@ -42,7 +46,8 @@ def finance_workspace_init():
 @permissions_required("finance.view")
 def finance_taxonomy_get():
     try:
-        return jsonify(fin_ops.get_finance_taxonomy()), 200
+        data = app_cache.get_or_set(("finance.taxonomy",), fin_ops.get_finance_taxonomy, ttl=120)
+        return jsonify(data), 200
     except Exception as e:
         return _handle_service_error(e)
 
@@ -246,20 +251,25 @@ def finance_debtors_creditors():
         return _handle_service_error(e)
 
 
+def _cached_report():
+    """Report for the current query string, shared by the JSON and print views."""
+    params = dict(
+        report_type=request.args.get("report_type", "pnl"),
+        scope=request.args.get("scope", "all"),
+        project_id=request.args.get("project_id"),
+        date_from=request.args.get("date_from"),
+        date_to=request.args.get("date_to"),
+        can_view_personal=has_permission("finance.personal.view"),
+    )
+    key = ("finance.report",) + tuple(sorted(params.items()))
+    return app_cache.get_or_set(key, lambda: generate_financial_report(**params))
+
+
 @finance_bp.route("/api/finance/reports", methods=["GET"])
 @permissions_required("finance.view")
 def finance_reports_get():
     try:
-        can_personal = has_permission("finance.personal.view")
-        res = generate_financial_report(
-            report_type=request.args.get("report_type", "pnl"),
-            scope=request.args.get("scope", "all"),
-            project_id=request.args.get("project_id"),
-            date_from=request.args.get("date_from"),
-            date_to=request.args.get("date_to"),
-            can_view_personal=can_personal,
-        )
-        return jsonify(res), 200
+        return jsonify(_cached_report()), 200
     except Exception as e:
         return _handle_service_error(e)
 
@@ -269,16 +279,7 @@ def finance_reports_get():
 def finance_reports_print_view():
     """Server-rendered standalone HTML financial statement view (Web Trick #10)."""
     try:
-        can_personal = has_permission("finance.personal.view")
-        report_data = generate_financial_report(
-            report_type=request.args.get("report_type", "pnl"),
-            scope=request.args.get("scope", "all"),
-            project_id=request.args.get("project_id"),
-            date_from=request.args.get("date_from"),
-            date_to=request.args.get("date_to"),
-            can_view_personal=can_personal,
-        )
-        html_doc = render_finance_print_html(report_data)
+        html_doc = render_finance_print_html(_cached_report())
         return Response(html_doc, status=200, mimetype="text/html")
     except Exception as e:
         return _handle_service_error(e)
