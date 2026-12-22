@@ -1,6 +1,6 @@
 import time
-import inspect
 import os
+import sys
 import re
 from collections import deque
 from datetime import datetime
@@ -27,15 +27,25 @@ def _clean_sql(sql):
     return re.sub(r"\s+", " ", str(sql)).strip()
 
 
+_SKIP_CALLER_FILES = ("query_auditor.py", "database.py", "cursor.py", "pooling.py", "connection.py")
+
+
 def _get_caller_info():
-    """Extract the filename and function name that initiated the query."""
+    """Extract the filename and function name that initiated the query.
+
+    Walks raw frames instead of inspect.stack(): inspect.stack() reads source
+    lines for every frame and was costing milliseconds of CPU on every query.
+    """
     try:
-        stack = inspect.stack()
-        for frame_info in stack[2:10]:
-            filename = os.path.basename(frame_info.filename)
-            # Skip internal auditing / database files
-            if filename not in ("query_auditor.py", "database.py", "cursor.py", "pooling.py", "connection.py"):
-                return f"{filename}:{frame_info.lineno} in {frame_info.function}()"
+        frame = sys._getframe(2)
+        depth = 0
+        while frame is not None and depth < 8:
+            code = frame.f_code
+            filename = os.path.basename(code.co_filename)
+            if filename not in _SKIP_CALLER_FILES:
+                return f"{filename}:{frame.f_lineno} in {code.co_name}()"
+            frame = frame.f_back
+            depth += 1
     except Exception:
         pass
     return "unknown"
@@ -131,6 +141,11 @@ class AuditedConnection:
 
     def __init__(self, raw_conn):
         self._conn = raw_conn
+        self._closed = False
+
+    @property
+    def closed(self):
+        return self._closed
 
     def cursor(self, *args, **kwargs):
         raw_cursor = self._conn.cursor(*args, **kwargs)
@@ -143,13 +158,34 @@ class AuditedConnection:
         return self._conn.rollback()
 
     def close(self):
+        # Idempotent: closing a pooled connection twice would make
+        # mysql-connector open and enqueue a brand-new connection.
+        if self._closed:
+            return None
+        self._closed = True
         return self._conn.close()
+
+    def release_leaked(self):
+        """Return a connection that a code path forgot to close (e.g. an
+        exception skipped conn.close()). Discard unread results and roll back
+        uncommitted work so the next pool user gets a clean connection."""
+        if self._closed:
+            return
+        for step in ("consume_results", "rollback"):
+            try:
+                getattr(self._conn, step)()
+            except Exception:
+                pass
+        try:
+            self.close()
+        except Exception:
+            self._closed = True
 
     def __enter__(self):
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self._conn.close()
+        self.close()
 
     def __getattr__(self, name):
         return getattr(self._conn, name)
