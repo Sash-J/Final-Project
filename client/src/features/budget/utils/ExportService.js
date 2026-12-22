@@ -1,7 +1,17 @@
-import { jsPDF } from "jspdf";
-import autoTable from "jspdf-autotable";
-import * as XLSX from "xlsx";
 import { formatCurrency } from "../../../utils/currencyUtils";
+
+// jsPDF / autotable / xlsx are heavy (~1 MB combined) and only needed when the
+// user clicks export, so load them on demand instead of in the page bundle.
+const loadPdfLibs = async () => {
+  const [jspdfModule, autoTableModule] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+  ]);
+  return {
+    jsPDF: jspdfModule.jsPDF || jspdfModule.default,
+    autoTable: autoTableModule.default || autoTableModule.autoTable,
+  };
+};
 
 const buildDetailData = (hierarchy, values) => {
   const rows = [];
@@ -73,7 +83,8 @@ const buildTopSheetData = (hierarchy, values) => {
   return { rows, grandTotal };
 };
 
-export const exportBudgetToPDF = (hierarchy, values, projectName, versionName, type = "topsheet") => {
+export const exportBudgetToPDF = async (hierarchy, values, projectName, versionName, type = "topsheet") => {
+  const { jsPDF, autoTable } = await loadPdfLibs();
   const doc = new jsPDF();
   
   doc.setFontSize(18);
@@ -142,7 +153,8 @@ export const exportBudgetToPDF = (hierarchy, values, projectName, versionName, t
   doc.save(`${projectName.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${type}.pdf`);
 };
 
-export const exportBudgetToExcel = (hierarchy, values, projectName) => {
+export const exportBudgetToExcel = async (hierarchy, values, projectName) => {
+  const XLSX = await import("xlsx");
   const rows = buildDetailData(hierarchy, values);
   const excelData = rows.map(r => {
     if (r.type !== "item") {

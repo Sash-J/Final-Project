@@ -7,6 +7,7 @@ from routes.notifications_management import (
 )
 import services.db_operations as db
 import services.auth_operations as auth
+from services import app_cache
 from core.session_handler import (
     login_required,
     permissions_required,
@@ -468,7 +469,7 @@ def payments_post():
 @permissions_required("finance.view")
 def finance_summary_get():
     try:
-        summary = db.get_admin_financial_summary()
+        summary = app_cache.get_or_set(("admin.finance_summary",), db.get_admin_financial_summary)
         return jsonify(summary), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -478,7 +479,7 @@ def finance_summary_get():
 @permissions_required("finance.view")
 def finance_projects_get():
     try:
-        projects = db.get_all_projects_financials()
+        projects = app_cache.get_or_set(("admin.projects_financials",), db.get_all_projects_financials)
         return jsonify(projects), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500

@@ -1,4 +1,6 @@
-import { animate, cubicBezier, useInView } from 'motion/react';
+// Use framer-motion directly: `motion/react` pulled in a second, different
+// framer-motion version (14.x next to the app's 12.x) and duplicated it in the bundle.
+import { animate, cubicBezier, useInView } from 'framer-motion';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import './CountUp.css';
 

@@ -13,9 +13,18 @@ const NotificationBell = () => {
   const dropdownWrapperRef = useRef(null);
 
   useEffect(() => {
+    // Poll only while the tab is visible: dashboards are often left open all
+    // day in background tabs, which otherwise keeps hitting the 1-core API.
+    const pollIfVisible = () => {
+      if (!document.hidden) fetchUnreadCount();
+    };
     fetchUnreadCount();
-    const interval = setInterval(fetchUnreadCount, 60000);
-    return () => clearInterval(interval);
+    const interval = setInterval(pollIfVisible, 60000);
+    document.addEventListener("visibilitychange", pollIfVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", pollIfVisible);
+    };
   }, []);
 
   useEffect(() => {

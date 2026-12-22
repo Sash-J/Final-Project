@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from .database import get_connection
+from .avatar import apply_avatar_urls, avatar_url, project_image_url
 
 
 @contextmanager
@@ -134,7 +135,7 @@ def _fetch_users_with_roles(only_pending=False):
                 "gender": row.get("gender"),
                 "skill": row.get("skill"),
                 "verified_level": row.get("verified_level"),
-                "profile_image": row.get("profile_image"),
+                "profile_image": avatar_url(uid, row.get("profile_image")),
                 "role": row["role"],
                 "is_approved": row["is_approved"],
                 "roles": [],
@@ -173,7 +174,7 @@ def _get_users_by_roles(role_names):
             """,
             [r.lower() for r in role_names],
         )
-        return cursor.fetchall()
+        return apply_avatar_urls(cursor.fetchall())
 
 
 def get_clients():
@@ -325,14 +326,12 @@ def _get_user_assigned_projects(user_id, junction_table):
            GROUP_CONCAT(DISTINCT u_crew.username SEPARATOR ', ') as crew_usernames,
            GROUP_CONCAT(DISTINCT u_crew.id SEPARATOR ',') as crew_ids,
            (SELECT COUNT(*) FROM budget_versions bv WHERE bv.project_id = p.id) as version_count,
-           (SELECT JSON_ARRAYAGG(
-               JSON_OBJECT(
+           (SELECT CONCAT('[', GROUP_CONCAT(JSON_OBJECT(
                    'id', u.id,
                    'username', u.username,
                    'role', u.role,
                    'verified_level', COALESCE(u.verified_level, u.role)
-               )
-            )
+               ) ORDER BY u.id), ']')
             FROM client_projects cp2
             JOIN users u ON cp2.user_id = u.id
             WHERE cp2.project_id = p.id
@@ -357,6 +356,8 @@ def _get_user_assigned_projects(user_id, junction_table):
 
     for row in result:
         raw_cd = row.get("client_details")
+        if isinstance(raw_cd, (bytes, bytearray)):
+            raw_cd = raw_cd.decode("utf-8")
         if isinstance(raw_cd, str):
             try:
                 row["client_details"] = json.loads(raw_cd)
@@ -364,6 +365,7 @@ def _get_user_assigned_projects(user_id, junction_table):
                 row["client_details"] = []
         elif not raw_cd:
             row["client_details"] = []
+        row["project_image"] = project_image_url(row.get("id"), row.get("project_image"))
 
     return result
 
@@ -392,6 +394,30 @@ def get_project_clients(project_id):
 
 def get_project_crew(project_id):
     return _get_project_member_ids(project_id, "crew_projects")
+
+
+def get_project_crew_profiles(project_id):
+    """Crew members of a project in ONE query (replaces a per-member lookup)."""
+    with db_cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT u.id, u.username, u.full_name, u.profile_image
+            FROM crew_projects cp
+            JOIN users u ON u.id = cp.user_id
+            WHERE cp.project_id = %s
+            ORDER BY u.id
+            """,
+            (project_id,),
+        )
+        return apply_avatar_urls(cursor.fetchall())
+
+
+def get_user_avatar_raw(user_id):
+    """Stored profile_image value only (used by the avatar endpoint)."""
+    with db_cursor() as cursor:
+        cursor.execute("SELECT profile_image FROM users WHERE id = %s", (user_id,))
+        row = cursor.fetchone()
+    return row["profile_image"] if row else None
 
 
 def get_all_admins_and_managers():
@@ -709,7 +735,7 @@ def get_user_permissions_detail(user_id):
         "user_id": user["id"],
         "username": user["username"],
         "full_name": user.get("full_name") or user["username"],
-        "profile_image": user.get("profile_image") or "",
+        "profile_image": avatar_url(user["id"], user.get("profile_image")),
         "roles": roles,
         "is_admin": is_admin_user,
         "verified_level": user.get("verified_level") or get_highest_tier_for_roles(roles),

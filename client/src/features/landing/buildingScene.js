@@ -11,8 +11,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { createRenderer } from './webgl';
 
 // Light path for phones, tablets and low-memory / low-core machines: lower starting resolution,
 // smaller shadow map and floor reflection. Everyone also gets automatic resolution scaling (createApp).
@@ -38,16 +38,16 @@ function createApp(canvas, o, listen) {
   const opt = { fov: 45, bloom: null, grain: .045, vignette: .45, dpr: 1.75, ...o };
   // resolution: start at the tier's ceiling (1 on the light path) and adapt to the measured frame rate
   const maxPR = Math.min(window.devicePixelRatio || 1, LOW ? Math.min(opt.dpr, 1.25) : opt.dpr);
-  const minPR = Math.min(maxPR, .7);
+  const minPR = Math.min(maxPR, LOW ? .6 : .7);
   let pr = LOW ? Math.min(1, maxPR) : maxPR;
   // the canvas's own antialias is unused once a composer draws into a target, so MSAA goes on the target instead
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  const renderer = createRenderer({ canvas, antialias: false });
   renderer.setPixelRatio(pr);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(opt.fov, window.innerWidth / window.innerHeight, .1, 600);
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 ? 4 : 0 });
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: renderer.capabilities.isWebGL2 && !LOW ? 4 : 0 });
   const composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(pr);
   composer.addPass(new RenderPass(scene, camera));
@@ -88,7 +88,7 @@ function createApp(canvas, o, listen) {
     if (t < checkAt || n < 30) return;
     const avg = acc / n; acc = 0; n = 0; checkAt = t + 2;
     let next = pr;
-    if (avg > 1 / 40 && pr > minPR) { ceil = pr - .05; next = Math.max(minPR, pr - .15); }
+    if (avg > 1 / 40 && pr > minPR) { ceil = pr - .05; next = Math.max(minPR, pr - (avg > 1 / 25 ? .3 : .15)); }
     else if (avg < 1 / 57 && pr < ceil) next = Math.min(ceil, pr + .1);
     if (Math.abs(next - pr) < .01) return;
     pr = next; renderer.setPixelRatio(pr); composer.setPixelRatio(pr); resize();
@@ -106,8 +106,10 @@ function createApp(canvas, o, listen) {
   return {
     renderer, scene, camera, composer, mouse, get pixelRatio() { return pr; },
     onFrame: f => frames.push(f), onResize: f => resizes.push(f),
-    start() { resize(); loop(); },
-    stop() { cancelAnimationFrame(raf); },
+    // (stopped while another scene has the screen; start again resumes it)
+    start() { if (raf) return; resize(); loop(); },
+    stop() { cancelAnimationFrame(raf); raf = 0; },
+    flash(v) { film.uniforms.uFlash.value = Math.max(film.uniforms.uFlash.value, v); },
   };
 }
 
@@ -122,7 +124,7 @@ const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(
 const timers = new Set();
 const later = (fn, ms) => { const id = setTimeout(() => { timers.delete(id); if (!disposed) fn(); }, ms); timers.add(id); return id; };
 
-const app = createApp(canvas, { fov: 42, bloom: [.5, .5, 1.0], grain: .05, vignette: .55, dpr: 1.5 }, listen);
+const app = createApp(canvas, { fov: 42, bloom: [.5, .5, 1.0], grain: .012, vignette: .55, dpr: 1.5 }, listen);
 const { scene, camera: cam, renderer } = app;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -159,6 +161,7 @@ const ZONES = [
 ];
 ZONES.forEach((z, i) => { z.cx = i * W; z.stop = z.cx - 2; });
 ZONES[4].stop = ZONES[4].cx - 2.6;
+ZONES[6].stop = ZONES[6].cx + 1; // Contact: he stands left of the wall, clear of the copy panel
 const X0 = -12, X1 = ZONES.at(-1).cx + 6;
 const zoneF = x => clamp((x + W / 2) / W - .5, 0, ZONES.length - 1);
 
@@ -174,16 +177,17 @@ function concreteMat(color, rough = .85, floor = false) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 an=abs(vWN); bool flr=an.y>.6;
         vec2 q = flr ? vW.xz : (an.x>an.z ? vW.zy : vW.xy);
-        float n = fbm(q*.9)*.55 + fbm(q*5.3)*.3 + noise(q*37.)*.15;
+        // broad, soft mottling only: no fine speckle layer (it aliased into crawling dots at a distance)
+        float n = fbm(q*.9)*.7 + noise(q*3.1)*.3;
         vec2 cell = flr ? vec2(4.,4.) : vec2(2.4,1.2);
         vec2 g = fract(q/cell); vec2 dd = min(g,1.-g)*cell;
         float seam = 1.-smoothstep(.0,.02,min(dd.x,dd.y));
         vec2 tc = (fract(q/(cell*.5))-.5)*cell*.5;
         float tie = flr ? 0. : 1.-smoothstep(.022,.036,length(tc));
-        float stain = flr ? 0. : smoothstep(.55,.9,fbm(vec2(q.x*.6,q.y*.12)))*.28;
-        diffuseColor.rgb *= (.6+n*.65)*(1.-seam*.45)*(1.-tie*.6)*(1.-stain);
+        float stain = flr ? 0. : smoothstep(.55,.9,fbm(vec2(q.x*.6,q.y*.12)))*.16;
+        diffuseColor.rgb *= (.74+n*.4)*(1.-seam*.45)*(1.-tie*.6)*(1.-stain);
         ${floor ? 'diffuseColor.a = clamp(.66+n*.34-seam*.2,0.,1.);' : ''}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor+(n-.5)*.35,.05,1.);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor+(n-.5)*.15,.05,1.);');
   };
   m.customProgramCacheKey = () => 'conc' + (floor ? 'F' : 'W');
   return m;
@@ -229,8 +233,11 @@ function point(x, y, z, i, color = 0xffffff, dist = 0) { const l = new THREE.Poi
 /* text signs */
 const signs = [];
 function sign(lines, o = {}) {
-  const { font = '300 120px Unbounded', w = 6, color = '#e9e6df', lh = 1.12, align = 'center', op = .92, ls = '0px' } = o;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: op }));
+  // k: fixed world units per canvas px (instead of a fixed width w), so signs in different fonts share one scale;
+  // anchor 'left': position is the sign's left edge, so a change of width (e.g. when the web font loads) doesn't shift it
+  const { font = '300 120px Unbounded', w = 6, k = 0, anchor = 'center', color = '#e9e6df', lh = 1.12, align = 'center', op = .92, ls = '0px' } = o;
+  const geo = new THREE.PlaneGeometry(1, 1); if (anchor === 'left') geo.translate(.5, 0, 0);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: op }));
   m.userData.draw = () => {
     const c = document.createElement('canvas'), g = c.getContext('2d');
     const size = parseFloat(font.match(/(\d+)px/)[1]);
@@ -242,7 +249,8 @@ function sign(lines, o = {}) {
     lines.forEach((l, i) => g.fillText(l, x, size * .2 + size * lh * (i + .5)));
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
     m.material.map?.dispose(); m.material.map = t; m.material.needsUpdate = true;
-    m.scale.set(w, w * c.height / c.width, 1);
+    const sw = k ? c.width * k : w;
+    m.scale.set(sw, sw * c.height / c.width, 1);
   };
   m.userData.draw(); scene.add(m); signs.push(m); return m;
 }
@@ -280,6 +288,75 @@ function ceilingWithHole(z, holeFn) {
   const m = new THREE.Mesh(g, M.ceil); m.position.set(z.cx, z.H, 0); m.receiveShadow = true; scene.add(m); return m;
 }
 const skyDisc = (x, y, z, rx, rz, c = 2.6) => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(Math.PI / 2), glow(c, c * 1.02, c * 1.08)); m.scale.set(rx, 1, rz); m.position.set(x, y, z); scene.add(m); return m; };
+
+/* The loading view's galaxy as a real 3D volume: a two-armed spiral of stars with a warm bulge and a field of
+   foreground stars, laid out to match the Home screen's shader exactly (same 0.42 rad tilt, same 2.05 inclination,
+   same arm pitch and turning rate). Built in units of the screen's height; uFlat squashes it onto the screen plane
+   so it melts into the flat galaxy as the camera pulls back. uIn gathers it in from scattered dust on load. */
+function galaxy3D() {
+  const N = LOW ? 14000 : 38000;
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), sz = new Float32Array(N), rr = new Float32Array(N), kind = new Float32Array(N);
+  const g = () => { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const rad = () => { let r; do r = -(Math.log(Math.random() + 1e-6) + Math.log(Math.random() + 1e-6)) / 2.7; while (r > 1.15); return r; };
+  const cool0 = [.26, .33, .5], cool1 = [.78, .8, .88], warm = [1, .94, .86];
+  for (let i = 0; i < N; i++) {
+    const roll = Math.random(); let x, y, z, c, s = .7 + Math.random() * .8, b = .45 + Math.random() * .55;
+    if (roll < .8) {
+      // disc: most stars trace the two arms (a = 2.6·ln r + π/4 + kπ, as in the shader), the rest fill in between
+      const r = rad(), arm = roll < .62;
+      const a = arm ? 2.6 * Math.log(r + .02) + Math.PI / 4 + (i % 2) * Math.PI + g() * (.16 + .22 * r) : Math.random() * Math.PI * 2;
+      const rj = r * (1 + g() * .05);
+      x = Math.cos(a) * rj; z = Math.sin(a) * rj; y = g() * .014 * (1 + 2 * r);
+      const k = Math.min(1, Math.exp(-r * 3.2) * 1.6);
+      c = cool0.map((v, j) => v + (cool1[j] - v) * k);
+      if (arm && Math.random() < .05) { c = [.85, .9, 1.15]; s = 2 + Math.random() * 1.4; b = 1; } // young blue-white stars
+      if (!arm) b *= .55;
+    } else if (roll < .9) {
+      // the bulge: a warm, slightly flattened ball at the core
+      x = g() * .06; y = g() * .04; z = g() * .06; c = warm; s = 1 + Math.random() * 1.2; b = .7 + Math.random() * .3;
+    } else {
+      // foreground / background field stars across the whole frame (kind 1: not part of the spinning disc)
+      x = (Math.random() * 2 - 1) * .95; y = (Math.random() * 2 - 1) * .55; z = (Math.random() * 2 - 1) * .9;
+      c = [.95, .97, 1]; s = .6 + Math.random() * 1.1; b = .3 + Math.random() * .6; kind[i] = 1;
+    }
+    pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+    col[i * 3] = c[0] * b; col[i * 3 + 1] = c[1] * b; col[i * 3 + 2] = c[2] * b;
+    sz[i] = s; rr[i] = Math.random();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aSz', new THREE.BufferAttribute(sz, 1)); geo.setAttribute('aR', new THREE.BufferAttribute(rr, 1));
+  geo.setAttribute('aK', new THREE.BufferAttribute(kind, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uFlat: { value: 0 }, uOp: { value: 1 }, uIn: { value: 0 }, uPR: { value: 1 }, uSize: { value: LOW ? 24 : 19 } },
+    vertexShader: `uniform float uT,uFlat,uOp,uIn,uPR,uSize; attribute vec3 aCol; attribute float aSz,aR,aK;
+      varying vec3 vC; varying float vA;
+      void main(){
+        vec3 d=position, L;
+        if(aK<.5){
+          float an=-uT*.0063, c=cos(an), s=sin(an);
+          vec2 uw=vec2(c*d.x-s*d.z, s*d.x+c*d.z);
+          const float CI=.4878, SI=.8730;                     // inclination: cos i = 1 / 2.05
+          L=vec3(uw.x, uw.y*CI-d.y*SI, uw.y*SI+d.y*CI);
+          L.xy=mat2(.9131,.4078,-.4078,.9131)*L.xy+vec2(.06,.02); // the screen's 0.42 rad tilt and offset
+        } else L=d;
+        L.z*=.6*(1.-uFlat);
+        float e=uIn*uIn*(3.-2.*uIn);
+        L.xy*=mix(1.9+aR*.8,1.,e); L.z+=(1.-e)*(aR-.5)*1.4;  // gathers in from scattered dust
+        L.xy+=vec2(sin(uT*.7+aR*40.),cos(uT*.6+aR*30.))*.0015;
+        vec4 mv=modelViewMatrix*vec4(L,1.);
+        gl_PointSize=clamp(aSz*uSize*uPR/max(.5,-mv.z),uPR*.8,6.*uPR);
+        float tw=.72+.28*sin(uT*(1.+aR*3.)+aR*60.);
+        vC=aCol; vA=tw*uOp*smoothstep(0.,.6,e+aR*.25);
+        gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `varying vec3 vC; varying float vA;
+      void main(){ vec2 p=gl_PointCoord-.5; float r=dot(p,p); if(r>.25) discard;
+        float f=exp(-r*14.); gl_FragColor=vec4(vC*1.6,vA*f); }`,
+    transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false,
+  });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 10;
+  return pts;
+}
 
 /* ===== 01 HOME: oculus + galaxy wall ===== */
 const GAL = { x: 0, y: 4.7, z: 0, w: 16, h: 9 }; let homeShaft = null;
@@ -355,15 +432,56 @@ const IRIS = { o: 1, t: 1, lux: 1400, mat: null, mesh: null, spot: null };
         gl_FragColor=vec4(clamp(c,0.,3.),1.); }`,
   });
   shaftMats.push(gal); GAL.mat = gal;
-  const gm = new THREE.Mesh(new THREE.PlaneGeometry(GAL.w, GAL.h), gal); GAL.x = cx - 6; GAL.z = -z.back + .02; gm.position.set(GAL.x, GAL.y, GAL.z); scene.add(gm);
+  // the screen itself draws a copy that can be dimmed while the 3D galaxy floats in front of it (loading view)
+  const screenMat = gal.clone(); screenMat.uniforms.uDim = { value: .32 };
+  screenMat.fragmentShader = gal.fragmentShader.replace('uniform float uT;', 'uniform float uT, uDim;')
+    .replace('gl_FragColor=vec4(clamp(c,0.,3.),1.);', 'gl_FragColor=vec4(clamp(c,0.,3.)*uDim,1.);');
+  shaftMats.push(screenMat); GAL.screen = screenMat;
+  const gm = new THREE.Mesh(new THREE.PlaneGeometry(GAL.w, GAL.h), screenMat); GAL.x = cx - 6; GAL.z = -z.back + .02; gm.position.set(GAL.x, GAL.y, GAL.z); scene.add(gm);
+  GAL.pts = galaxy3D(); GAL.pts.position.set(GAL.x, GAL.y, GAL.z + .05); GAL.pts.scale.setScalar(GAL.h); scene.add(GAL.pts);
   boxE(cx - 14.2, cx + 2.2, 9.2, 9.5, -z.back, -z.back + .3, M.black);
   point(cx - 6, 4, -12, 18, 0x8293bd, 18);
   // freestanding wall with the name
   box(9, z.H, 1.2, cx + 8.6, z.H / 2, -12, M.wall);
-  // studio logo (white on transparent) on the name wall
-  const logo = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5), new THREE.MeshBasicMaterial({
-    map: tex(logoUrl), transparent: true, depthWrite: false, color: 0xe9e6df, opacity: .92 }));
-  logo.position.set(cx + 8.6, 6.1, -11.38); scene.add(logo);
+  // studio logo carved into the name wall: the logo's alpha is used as a recess mask over the same
+  // world-space concrete as the wall, with bevelled edges (normals from the mask gradient) and a lip shadow
+  const LOGO = { x: cx + 8.6, y: 6.1, s: 7.5 };
+  const logoMat = concreteMat(0x8c8b88);
+  logoMat.transparent = true; logoMat.depthWrite = false;
+  logoMat.polygonOffset = true; logoMat.polygonOffsetFactor = -2; logoMat.polygonOffsetUnits = -2;
+  const concCompile = logoMat.onBeforeCompile, logoTex = tex(logoUrl);
+  logoMat.onBeforeCompile = s => {
+    concCompile(s);
+    s.uniforms.uMask = { value: logoTex };
+    s.uniforms.uLC = { value: new THREE.Vector2(LOGO.x, LOGO.y) };
+    s.uniforms.uLS = { value: LOGO.s };
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform sampler2D uMask; uniform vec2 uLC; uniform float uLS;
+        float lmA(vec2 p){ return texture2D(uMask,p).a; }
+        float lmB(vec2 p){ const float r=.0016;
+          return (lmA(p)*2.+lmA(p+vec2(r,r))+lmA(p+vec2(-r,r))+lmA(p+vec2(r,-r))+lmA(p+vec2(-r,-r)))/6.; }`)
+      .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>
+        vec2 luv=(vW.xy-uLC)/uLS+.5;
+        float lm=lmA(luv); if(lm<.004) discard;
+        float lb=lmB(luv);
+        // shadow thrown into the recess by the lip on the light side (upper left)
+        vec2 lDir=normalize(vec2(-.55,.85)); float lsh=0.;
+        for(int k=1;k<=4;k++){ float fk=float(k); lsh=max(lsh,(1.-lmA(luv+lDir*.0024*fk))*(1.-fk*.12)); }
+        diffuseColor.rgb*=(1.-.16*lb)*(1.-.72*lsh);
+        diffuseColor.a=smoothstep(.15,.5,lm);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { const float e=.0013, dep=.06;
+          float gx=(lmB(luv+vec2(e,0.))-lmB(luv-vec2(e,0.)))/(2.*e);
+          float gy=(lmB(luv+vec2(0.,e))-lmB(luv-vec2(0.,e)))/(2.*e);
+          vec3 nW=normalize(vec3(clamp(dep*gx/uLS,-2.,2.),clamp(dep*gy/uLS,-2.,2.),1.));
+          normal=normalize((viewMatrix*vec4(nW,0.)).xyz); }`);
+  };
+  logoMat.customProgramCacheKey = () => 'concLogo';
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(LOGO.s, LOGO.s), logoMat);
+  logo.position.set(LOGO.x, LOGO.y, -11.395); logo.receiveShadow = true; scene.add(logo);
+  // raking light grazing down the wall so the carved edges read
+  spot(cx + 5.4, 11.6, -4.5, LOGO.x + .4, 4.4, -11.4, 520, .5, 0xfff0dc, 1);
   point(cx + 6, 3, -6, 22, 0xfff1dc, 16);
 }
 
@@ -425,12 +543,16 @@ function sweep(r0, r1, a0, a1, y0, y1, th, cz, cx, N = 96) {
   point(cx, 2.5, -3, 12, 0xfff1dc, 14);
 }
 
-/* ===== 04 PROJECTS: ring light, vitrines, the door to the set ===== */
-const WORK = [
-  ['rotunda-oculus', 'Arrival', 'The Quiet Hours'], ['hand-startrails', 'Event Horizon', 'Mira Vale'],
-  ['monolith-stairs', 'Monolith', 'Kasso'], ['kneeling-oculus', 'Low Tide', 'Juno & The Wire'],
+/* ===== 04 PROJECTS: ring light, LED walls, the door to the set ===== */
+// LED walls on the back wall, left to right (x = centre offset from the door). Sample reels for now: drop the
+// real ones into public/building/videos (mp4/H.264, 16:9, muted is fine) and swap the src / title / artist here.
+const LED_REELS = [
+  { x: -10.6, src: `${assetBase}/videos/led-left-outer.mp4`, title: 'Arrival', artist: 'The Quiet Hours' },
+  { x: -5.7, src: `${assetBase}/videos/led-left.mp4`, title: 'Event Horizon', artist: 'Mira Vale' },
+  { x: 5.7, src: `${assetBase}/videos/led-right.mp4`, title: 'Low Tide', artist: 'Juno & The Wire' },
+  { x: 10.6, src: `${assetBase}/videos/led-right-outer.mp4`, title: 'Monolith', artist: 'Kasso' },
 ];
-const vitrines = [];
+const leds = [];
 let ringMat, doorMat;
 {
   const z = ZONES[3], cx = z.cx;
@@ -450,37 +572,59 @@ let ringMat, doorMat;
   const ring = new THREE.Mesh(new THREE.TorusGeometry(4, .07, 16, 160), ringMat); ring.rotation.x = Math.PI / 2; ring.position.set(cx, 6.4, -6); scene.add(ring);
   shaft(cx, 0, 6.4, -6, 4, 4.7, 1, 1, 0xbcd6ff, .05);
   point(cx, 5.6, -6, 55, 0xbcd4ff, 22);
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a434c, emissive: 0x8fb2da, emissiveIntensity: .45, roughness: .4 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fb2c6, transparent: true, opacity: .1, roughness: .05, metalness: .8, depthWrite: false });
-  const edgeMat = new THREE.LineBasicMaterial({ color: 0xd6e6ff, transparent: true, opacity: .55 });
-  [[-9, -7], [-5.3, -8.6], [5.3, -8.6], [9, -7]].forEach(([x, vz], i) => {
-    const g = new THREE.Group(); g.position.set(cx + x, 0, vz); scene.add(g);
-    const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.4), baseMat); b.position.y = .5; g.add(b);
-    const gb = new THREE.BoxGeometry(1.32, 1.5, 1.32);
-    const gl = new THREE.Mesh(gb, glassMat); gl.position.y = 1.76; g.add(gl);
-    const e = new THREE.LineSegments(new THREE.EdgesGeometry(gb), edgeMat); e.position.y = 1.76; g.add(e);
-    const im = new THREE.Mesh(new THREE.PlaneGeometry(1, .62), new THREE.MeshBasicMaterial({ map: tex(`${imgBase}/${WORK[i][0]}.jpg`), side: THREE.DoubleSide, color: new THREE.Color(1.15, 1.15, 1.15) }));
-    im.position.y = 1.8; g.add(im);
-    gl.userData = { kind: 'vitrine', i, label: `${WORK[i][1]} · ${WORK[i][2]}` }; hits.push(gl);
-    vitrines.push({ g, im, h: 0 });
+  // LED walls either side of the door: each loops its reel (muted, so browsers allow autoplay)
+  LED_REELS.forEach(r => {
+    const x = cx + r.x, y = 3.9, w = 4.4, h = w * 9 / 16, z = bz + .1;
+    boxE(x - w / 2 - .14, x + w / 2 + .14, y - h / 2 - .14, y + h / 2 + .14, bz, z - .01, M.black);
+    const v = document.createElement('video');
+    Object.assign(v, { src: r.src, muted: true, defaultMuted: true, loop: true, playsInline: true, preload: 'none', crossOrigin: 'anonymous' });
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    const vt = new THREE.VideoTexture(v); vt.colorSpace = THREE.SRGBColorSpace;
+    const uOn = { value: 0 };
+    const mat = new THREE.MeshBasicMaterial({ map: vt, color: new THREE.Color(1.3, 1.3, 1.3), fog: false });
+    mat.onBeforeCompile = s => {
+      s.uniforms.uOn = uOn; s.uniforms.uRes = { value: new THREE.Vector2(160, 90) };
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uOn; uniform vec2 uRes;')
+        .replace('#include <map_fragment>', `
+          // one sample per LED cell, drawn as a round diode; the grid melts into a flat average at a distance (no moire)
+          vec2 lg = vMapUv * uRes, lf = fract(lg) - .5;
+          vec4 sampledDiffuseColor = texture2D(map, (floor(lg) + .5) / uRes);
+          #ifdef DECODE_VIDEO_TEXTURE
+            sampledDiffuseColor = vec4(mix(pow(sampledDiffuseColor.rgb * 0.9478672986 + vec3(0.0521327014), vec3(2.4)), sampledDiffuseColor.rgb * 0.0773993808, vec3(lessThanEqual(sampledDiffuseColor.rgb, vec3(0.04045)))), sampledDiffuseColor.w);
+          #endif
+          float led = 1. - smoothstep(.3, .48, length(lf));
+          led = mix(led, .62, clamp(length(fwidth(lg)) * 1.6 - .35, 0., 1.));
+          diffuseColor.rgb *= mix(vec3(.02), sampledDiffuseColor.rgb, uOn) * (led * 1.45 + .04);`);
+    };
+    mat.customProgramCacheKey = () => 'led';
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); scr.position.set(x, y, z); scene.add(scr);
+    scr.userData = { kind: 'set', label: `${r.title} · ${r.artist}  ·  Enter the set →` }; hits.push(scr);
+    const cap = sign([`▶  ${r.title.toUpperCase()}  ·  ${r.artist.toUpperCase()}`], { font: '500 70px IBM Plex Mono', k: .0019, ls: '6px', color: '#FFD9A0', op: .85 });
+    cap.position.set(x, y + h / 2 + .4, bz + .03);
+    leds.push({ v, uOn, playing: false });
   });
 }
 
 /* ===== 05 ABOUT: light-frame corridor into the crew lounge ===== */
 const frameMats = [];
-// [role, focus, what they do]: one crew file each, in the order the display flips through them
+// [role, focus, what they do, photo]: one crew file each, in the order the display flips through them.
+// photo is a file name in `${assetBase}/crew/` (null keeps the empty photo slot on the card until one is added). Any
+// portrait works: a lit face on black, or a daylight shot (its background is keyed out; see crewWeights)
 const CREW = [
-  ['Director', 'Creative lead', 'Sets the vision for every film: the story, the look and the final cut. Every frame answers to it.'],
-  ['Co-Director', 'Story & performance', 'Works with the artist and the camera on the day, turning the treatment into scenes that feel lived in.'],
-  ['Co-Director', 'Image & light', 'Shapes how each world looks: lenses, light, colour and the grade, from the first test to the last frame.'],
-  ['Co-Director', 'Worlds & visuals', 'Builds the sets, live visuals and VFX that put the music in a space you can walk into.'],
-  ['Production Manager', 'Schedule & crew', 'Keeps budgets, locations, crew and call sheets in line, so the shoot day runs on time and on brief.'],
+  ['Director', 'Creative lead', 'Sets the vision for every film: the story, the look and the final cut. Every frame answers to it.', 'director.jpg'],
+  ['Co-Director', 'Story & performance', 'Works with the artist and the camera on the day, turning the treatment into scenes that feel lived in.', 'co-director-1.png'],
+  ['Co-Director', 'Image & light', 'Shapes how each world looks: lenses, light, colour and the grade, from the first test to the last frame.', null],
+  ['Co-Director', 'Worlds & visuals', 'Builds the sets, live visuals and VFX that put the music in a space you can walk into.', null],
+  ['Production Manager', 'Schedule & crew', 'Keeps budgets, locations, crew and call sheets in line, so the shoot day runs on time and on brief.', null],
 ];
-// the lounge at the end of the corridor: where he walks (x, z points), where the crew display hangs, its live state
-const ROOM = { mouth: [0, 0], door: [0, 0], stand: [0, 0], btn: [0, 0], view: [0, 0], z0: 0, cx: 0, px: 0, py: 0, pz: 0, btnMat: null, holo: null,
+// crew photos, loaded once: file name → HTMLImageElement (only stored once it has loaded)
+const crewPhotos = {};
+// the lounge at the end of the corridor: where he walks (x, z points), where the crew screen hangs, its live state
+const ROOM = { mouth: [0, 0], door: [0, 0], stand: [0, 0], z0: 0, cx: 0, px: 0, py: 0, pz: 0, btnMat: null, holo: null,
   sofa: [0, 0], seatDx: 0, sx: 0, SZ: 0, sofaHit: null, lamp: null, steam: null, cup: null,
   light: null, win: null, mood: null, clock: null, rec: null, can: null, plant: null, drops: null, book: null, phone: null, zz: null,
-  canSpot: [0, 0], plantSpot: [0, 0], starSpot: [0, 0], plantYaw: 0, manHit: null, phoneX: 0,
+  canSpot: [0, 0], plantSpot: [0, 0], plantYaw: 0, manHit: null, phoneX: 0,
   free: { x0: 0, x1: 0, z0: 0, z1: 0, boxes: [], circles: [] } };
 // the lounge's mood dimmer settings (warm is how the room was designed; darkroom is a red safelight)
 const MOODS = [
@@ -502,52 +646,35 @@ const TEASERS = [
 /* lounge extras: a window with a day / dusk / night view, a mood dimmer, a wall clock, a plant and a watering can,
    a book and a phone on the coffee table, and a sideboard with a record player */
 function loungeExtras({ cx, X_, B1, RH, SZ, tx, rb, cyl, hit }) {
-  const zW = B1; // the back wall's inside face
+  const xL = cx - X_, xR = cx + X_; // left / right wall inside faces
+  // photograph, sideboard and deck centre along the right wall: its back section, between the plant in the corner and
+  // the crew screen (which faces the sofa)
+  const wz = B1 + 2.05;
   const wood2 = new THREE.MeshStandardMaterial({ color: 0x4a2f1f, roughness: .5 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: .4, metalness: .2 });
   const mesh = (geo, mat, x, y, z, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
 
-  // window over the sideboard: a painted view of a skyline
-  const wx = cx - 3.3, wy = 2.5, ww = 2.6, wh = 1.5;
-  // at night the sky out there is Home's galaxy: its shader, turned into a function of the window's uv
-  const galaxyFn = GAL.mat.fragmentShader
-    .replace('uniform float uT; varying vec2 vUv;', '')
-    .replace('void main(){', 'vec3 galaxy(vec2 vUv){')
-    .replace('gl_FragColor=vec4(clamp(c,0.,3.),1.); }', 'return clamp(c,0.,3.); }');
-  const wMat = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 } }, fog: false,
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uT; varying vec2 vUv;
-      ${galaxyFn}
-      void main(){
-        vec2 uv=vUv;
-        // the whole of Home's galaxy, framed as on Home (its 16:9 frame fitted to the window's width, uncropped)
-        vec3 c=galaxy(vec2(uv.x,(uv.y-.5)*${(wh / ww * (16 / 9)).toFixed(4)}+.5));
-        c+=vec3(.01)*smoothstep(.6,1.,1.-abs(uv.x-uv.y*.6-.2)*3.); // a faint sheen on the glass
-        gl_FragColor=vec4(c,1.);
-      }`,
-  });
-  shaftMats.push(wMat);
-  mesh(new THREE.PlaneGeometry(ww, wh), wMat, wx, wy, zW + .01);
-  [[ww + .12, .08, 0, wh / 2 + .02], [ww + .12, .08, 0, -wh / 2 - .02], [.08, wh + .12, -ww / 2 - .02, 0], [.08, wh + .12, ww / 2 + .02, 0],
-    [.04, wh, 0, 0], [ww, .04, 0, wh * .1]].forEach(([w, h, x, y]) => mesh(new THREE.BoxGeometry(w, h, .08), dark, wx + x, wy + y, zW + .04));
-  mesh(new THREE.BoxGeometry(ww + .3, .05, .18), wood2, wx, wy - wh / 2 - .08, zW + .09);
-  // (a soft cool light from the night outside)
-  point(wx, wy - .3, zW + 1.3, 3, 0x6f86c8, 9);
-  ROOM.starSpot = [wx, zW + 1.25]; // (in front of the sideboard, facing the window)
-  ROOM.win = { at: new V3(wx, wy, zW), hit: hit(ww, wh, .1, wx, wy, zW + .07, 'window', 'Look at the stars') };
+  // a framed photograph over the sideboard, on the right wall
+  const wy = 2.5, pw = 1.8, pht = 1.05;
+  mesh(new THREE.BoxGeometry(.05, pht + .16, pw + .16), dark, xR - .035, wy, wz); // frame
+  mesh(new THREE.BoxGeometry(.02, pht, pw), new THREE.MeshStandardMaterial({ color: 0xd9d2c6, roughness: .9 }), xR - .062, wy, wz); // mat
+  const photo = mesh(new THREE.PlaneGeometry(pw - .12, pht - .12),
+    new THREE.MeshBasicMaterial({ map: tex(`${imgBase}/ring-light.jpg`), color: new THREE.Color(.84, .82, .78) }), xR - .074, wy, wz);
+  photo.rotation.y = -Math.PI / 2; photo.castShadow = photo.receiveShadow = false;
+  photo.userData = { kind: 'photo', img: 'ring-light', label: 'Look closer', lounge: true }; hits.push(photo);
 
-  // mood dimmer beside the crew files button
-  const dx = cx + 5.3;
-  rb(.16, .26, .03, dx, 1.38, zW + .02, new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: .5, metalness: .4 }), .012);
-  const knob = cyl(.035, .035, .035, dx, 1.34, zW + .05, dark, 24); knob.rotation.x = Math.PI / 2;
-  const tick = mesh(new THREE.BoxGeometry(.008, .026, .008), glow(1.4, 1.2, 1), 0, .014, .02, knob); tick.rotation.x = -Math.PI / 2;
-  const led = new THREE.Mesh(new THREE.SphereGeometry(.012, 12, 8), glow(1.6, 1.1, .6)); led.position.set(dx, 1.45, zW + .04); scene.add(led);
-  sign(['MOOD'], { font: '500 90px IBM Plex Mono', w: .16, ls: '6px', color: '#FFD9A0' }).position.set(dx, 1.58, zW + .07);
-  ROOM.mood = { i: 0, knob, led: led.material, hit: hit(.42, .6, .12, dx, 1.42, zW + .1, 'mood', 'Mood: neutral') };
+  // mood dimmer on the left wall, between the clock and the glass wall
+  const dx = B1 + .55;
+  rb(.03, .26, .16, xL + .02, 1.38, dx, new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: .5, metalness: .4 }), .012);
+  const knob = cyl(.035, .035, .035, xL + .05, 1.34, dx, dark, 24); knob.rotation.z = Math.PI / 2;
+  const tick = mesh(new THREE.BoxGeometry(.008, .026, .008), glow(1.4, 1.2, 1), 0, -.014, .014, knob); tick.rotation.z = -Math.PI / 2;
+  const led = new THREE.Mesh(new THREE.SphereGeometry(.012, 12, 8), glow(1.6, 1.1, .6)); led.position.set(xL + .04, 1.45, dx); scene.add(led);
+  const msign = sign(['MOOD'], { font: '500 90px IBM Plex Mono', w: .16, ls: '6px', color: '#FFD9A0' }); msign.position.set(xL + .07, 1.58, dx); msign.rotation.y = Math.PI / 2;
+  ROOM.mood = { i: 0, knob, led: led.material, spinAxis: 'x', hit: hit(.12, .6, .5, xL + .08, 1.42, dx, 'mood', 'Mood: neutral') };
 
-  // wall clock: keeps the visitor's own time
-  const ck = new THREE.Group(); ck.position.set(cx - .95, 3.05, zW + .03); scene.add(ck);
+  // wall clock on the left wall, between the frame and the glass wall: keeps the visitor's own time
+  const ckZ = B1 + 3.0;
+  const ck = new THREE.Group(); ck.position.set(xL + .03, 3.0, ckZ); ck.rotation.y = Math.PI / 2; scene.add(ck);
   {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
     g.fillStyle = '#151516'; g.beginPath(); g.arc(128, 128, 128, 0, Math.PI * 2); g.fill();
@@ -563,42 +690,42 @@ function loungeExtras({ cx, X_, B1, RH, SZ, tx, rb, cyl, hit }) {
   const hand = (w, l, mat, z) => mesh(new THREE.BoxGeometry(w, l, .008).translate(0, l / 2 - .03, 0), mat, 0, 0, z, ck);
   const cream = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.05, .98) });
   ROOM.clock = { h: hand(.024, .19, cream, .02), m: hand(.016, .27, cream, .03), s: hand(.006, .29, glow(1.6, 1.15, .6), .04), g: ck,
-    hit: hit(.75, .75, .12, cx - .95, 3.05, zW + .08, 'clock', 'What’s the time?') };
+    hit: hit(.12, .75, .75, xL + .08, 3.0, ckZ, 'clock', 'What’s the time?') };
   mesh(new THREE.CylinderGeometry(.02, .02, .02, 16).rotateX(Math.PI / 2), M.metal, 0, 0, .045, ck);
 
-  // sideboard under the window, with a record player, a pair of small speakers and the watering can
-  rb(2.0, .64, .48, wx, .43, zW + .27, wood2, .03);
-  [[-.92, .19], [.92, .19], [-.92, .36], [.92, .36]].forEach(([x, z]) => cyl(.02, .02, .11, wx + x, .055, zW + z, dark, 8));
-  const ttx = cx - 2.95, ttz = zW + .27;
-  rb(.5, .07, .38, ttx, .785, ttz, dark, .015);
-  const plat = new THREE.Group(); plat.position.set(ttx - .07, .825, ttz); scene.add(plat);
+  // sideboard under the photograph on the right wall, with a record player, a pair of small speakers and the watering can
+  rb(.48, .64, 2.0, xR - .27, .43, wz, wood2, .03);
+  [[-.92, .19], [.92, .19], [-.92, .36], [.92, .36]].forEach(([h, d]) => cyl(.02, .02, .11, xR - d, .055, wz + h, dark, 8));
+  rb(.38, .07, .5, xR - .27, .785, wz + .35, dark, .015);
+  const plat = new THREE.Group(); plat.position.set(xR - .27, .825, wz + .28); scene.add(plat);
   mesh(new THREE.CylinderGeometry(.16, .16, .012, 48), M.metal, 0, 0, 0, plat);
   mesh(new THREE.CylinderGeometry(.148, .148, .006, 48), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .25, metalness: .3 }), 0, .009, 0, plat);
   mesh(new THREE.CylinderGeometry(.05, .05, .007, 32), new THREE.MeshStandardMaterial({ color: 0xd19c45, roughness: .7 }), 0, .01, 0, plat);
-  mesh(new THREE.BoxGeometry(.04, .002, .008), new THREE.MeshBasicMaterial({ color: 0xf3eee4 }), .02, .0145, 0, plat);
-  const arm = new THREE.Group(); arm.position.set(ttx + .17, .84, ttz + .13); scene.add(arm);
+  mesh(new THREE.BoxGeometry(.008, .002, .04), new THREE.MeshBasicMaterial({ color: 0xf3eee4 }), 0, .0145, .02, plat);
+  const arm = new THREE.Group(); arm.position.set(xR - .4, .84, wz + .52); scene.add(arm);
   mesh(new THREE.CylinderGeometry(.018, .02, .05, 16), M.metal, 0, 0, 0, arm);
-  mesh(new THREE.BoxGeometry(.01, .01, .24), M.metal, 0, .028, -.12, arm);
-  mesh(new THREE.BoxGeometry(.03, .012, .035), dark, 0, .022, -.245, arm);
-  [-3.47, -2.5].forEach(x => {
-    rb(.2, .3, .2, cx + x, .9, zW + .22, wood2, .02);
-    mesh(new THREE.CircleGeometry(.055, 24), dark, cx + x, .94, zW + .321); mesh(new THREE.CircleGeometry(.03, 20), dark, cx + x, .82, zW + .321);
+  mesh(new THREE.BoxGeometry(.24, .01, .01), M.metal, .12, .028, 0, arm);
+  mesh(new THREE.BoxGeometry(.035, .012, .03), dark, .245, .022, 0, arm);
+  [-.17, .8].forEach(h => {
+    rb(.2, .3, .2, xR - .22, .9, wz + h, wood2, .02);
+    const s1 = mesh(new THREE.CircleGeometry(.055, 24), dark, xR - .321, .94, wz + h), s2 = mesh(new THREE.CircleGeometry(.03, 20), dark, xR - .321, .82, wz + h);
+    s1.rotation.y = s2.rotation.y = -Math.PI / 2;
   });
-  ROOM.rec = { plat, arm, on: false, spin: 0, armK: 0, hit: hit(.6, .3, .45, ttx, .86, ttz, 'record', 'Play a record') };
+  ROOM.rec = { plat, arm, on: false, spin: 0, armK: 0, hit: hit(.45, .3, .6, xR - .27, .86, wz + .35, 'record', 'Play a record') };
 
   const can = new THREE.Group(), canM = new THREE.MeshStandardMaterial({ color: 0x5d7f73, roughness: .45, metalness: .35 });
   mesh(new THREE.CylinderGeometry(.065, .075, .14, 24), canM, 0, 0, 0, can);
   const sp = mesh(new THREE.CylinderGeometry(.008, .014, .18, 10).rotateX(1), canM, 0, .02 + .54 * .09, .065 + .84 * .09, can);
   sp.castShadow = false;
   const hd = mesh(new THREE.TorusGeometry(.05, .009, 8, 16, Math.PI).rotateY(Math.PI / 2), canM, 0, .07, 0, can); hd.castShadow = false;
-  can.position.set(cx - 4.05, .75 + .07, zW + .38); scene.add(can);
+  can.position.set(xR - .38, .75 + .07, wz - .75); scene.add(can);
   ROOM.can = { g: can, home: can.position.clone(), tip: new V3(0, .02 + .54 * .18, .065 + .84 * .18), grab: 0, k: 0, pour: 0 };
   // where he stands to take the can (it's at his right hand) and to water the plant
-  ROOM.canSpot = [cx - 4.3, zW + .82];
-  ROOM.free.boxes.push([wx - 1, wx + 1, zW, zW + .5]);
+  ROOM.canSpot = [xR - .82, wz - .75];
+  ROOM.free.boxes.push([xR - .5, xR, wz - 1, wz + 1]);
 
-  // a leafy plant in the corner
-  const px = cx - 5.3, pz = zW + .55;
+  // a leafy plant in the back-right corner, beside the glass wall
+  const px = xR - .5, pz = B1 + .65;
   cyl(.2, .15, .38, px, .19, pz, new THREE.MeshStandardMaterial({ color: 0xa4573a, roughness: .85 }), 28);
   cyl(.185, .185, .01, px, .375, pz, new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 1 }), 28);
   const pg = new THREE.Group(); pg.position.set(px, .37, pz); scene.add(pg);
@@ -613,9 +740,9 @@ function loungeExtras({ cx, X_, B1, RH, SZ, tx, rb, cyl, hit }) {
   }
   ROOM.free.circles.push([px, pz, .24]);
   ROOM.plant = { g: pg, leaves, k: 1, kT: 1, sway: -9, hit: hit(.6, 1.1, .6, px, .75, pz, 'plant', 'Water the plant') };
-  hit(.25, .3, .25, cx - 4.05, .82, zW + .38, 'plant', 'Water the plant');
+  hit(.25, .3, .25, xR - .38, .82, wz - .75, 'plant', 'Water the plant');
   {
-    const yaw = Math.atan2(-.8, -.6); ROOM.plantYaw = yaw;
+    const yaw = Math.atan2(.6, -.8); ROOM.plantYaw = yaw;
     const f = [Math.sin(yaw), Math.cos(yaw)], r = [-Math.cos(yaw), Math.sin(yaw)];
     ROOM.plantSpot = [px - f[0] * .65 - r[0] * .25, pz - f[1] * .65 - r[1] * .25];
   }
@@ -654,9 +781,198 @@ const HALL_PHOTOS = [
   ['kneeling-oculus', 'ring-light'],
 ];
 const two = n => String(n).padStart(2, '0');
-// one crew file, drawn on a canvas: warm bracket frame, file header, role, focus, description, readout
+// the photo slot on a crew card, in card pixels (1024 × 640), and the same slot on the 3.2 × 2 display, in metres
+const CARD_SLOT = { PW: 260, PH: 380, PX: 700, PY: 132 };
+const SLOT3 = { w: CARD_SLOT.PW / 1024 * 3.2, h: CARD_SLOT.PH / 640 * 2, x: (CARD_SLOT.PX + CARD_SLOT.PW / 2) / 1024 * 3.2 - 1.6, y: 1 - (CARD_SLOT.PY + CARD_SLOT.PH / 2) / 640 * 2 };
+/* how strongly each pixel of a crew photo shows as points (0 = none … 1 = densest), framed to the card's photo slot.
+   The crew photos come in two kinds, told apart by the photo's border:
+   - dark background (a lit face against black): the brightness alone does it, contrast-stretched so the dark
+     background drops out and the lit side reads;
+   - light or coloured background (daylight, a landscape): the background is keyed out by its colours, sampled along
+     the top and side edges (plus anything clearly green: foliage), and the subject that's left gets a base density,
+     so dark clothes and hair still read, with its own brightness on top for the detail.
+   The slot is then cropped round the subject. Returns { W, H, p, t } (t: the brightness, 0–1, for fine relief). */
+function crewWeights(img, W_ = 260, H_ = 380) {
+  const nw = img.naturalWidth, nh = img.naturalHeight, s = Math.max(W_ / nw, H_ / nh);
+  const FW = Math.max(W_, Math.round(nw * s)), FH = Math.max(H_, Math.round(nh * s)), N = FW * FH;
+  const c = document.createElement('canvas'); c.width = FW; c.height = FH;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, FW, FH);
+  const px = g.getImageData(0, 0, FW, FH).data, lum = new Float32Array(N);
+  // a separable box blur over the whole (scaled) photo
+  const blurR = (src, R) => {
+    const tmp = new Float32Array(N), out = new Float32Array(N);
+    for (let y = 0; y < FH; y++) { let a = 0; for (let x = -R; x < FW + R; x++) { a += src[y * FW + Math.min(FW - 1, Math.max(0, x + R))] - src[y * FW + Math.min(FW - 1, Math.max(0, x - R - 1))]; if (x >= 0 && x < FW) tmp[y * FW + x] = a / (2 * R + 1); } }
+    for (let x = 0; x < FW; x++) { let a = 0; for (let y = -R; y < FH + R; y++) { a += tmp[Math.min(FH - 1, Math.max(0, y + R)) * FW + x] - tmp[Math.min(FH - 1, Math.max(0, y - R - 1)) * FW + x]; if (y >= 0 && y < FH) out[y * FW + x] = a / (2 * R + 1); } }
+    return out;
+  };
+  for (let i = 0; i < N; i++) lum[i] = (px[i * 4] * .299 + px[i * 4 + 1] * .587 + px[i * 4 + 2] * .114) / 255;
+  // the border: the top band and the upper two thirds of the sides (the subject usually runs off the bottom)
+  const edge = [];
+  for (let y = 2; y < FH * .66; y += 2) for (let x = 2; x < FW - 2; x += 2) {
+    if (y < FH * .07 || x < FW * .06 || x > FW * .94) edge.push(y * FW + x);
+  }
+  const edgeLum = edge.reduce((a, i) => a + lum[i], 0) / edge.length;
+  const pct = (arr, q) => arr[Math.min(arr.length - 1, Math.floor(arr.length * q))];
+  const P = new Float32Array(N);
+  if (edgeLum < .16) {
+    const so = Float32Array.from(lum).sort(), lo = pct(so, .3), hi = pct(so, .985);
+    for (let i = 0; i < N; i++) P[i] = Math.pow(Math.min(1, Math.max(0, (lum[i] - lo) / (hi - lo || 1))), .6);
+    // fade out small isolated bright bits (lettering, a light border line): their neighbourhood is mostly empty
+    const nb = blurR(P, 10);
+    for (let i = 0; i < N; i++) { const k = Math.min(1, Math.max(0, (nb[i] - .035) / .07)); P[i] *= k * k * (3 - 2 * k); }
+  } else {
+    // a dark frame baked into the photo's edges (a screenshot border): dark rows / columns at each edge, up to 6%
+    const rowL = y => { let a = 0; for (let x = 0; x < FW; x++) a += lum[y * FW + x]; return a / FW; };
+    const colL = x => { let a = 0; for (let y = 0; y < FH; y++) a += lum[y * FW + x]; return a / FH; };
+    let fT = 0, fB = FH - 1, fL = 0, fR = FW - 1;
+    while (fT < FH * .06 && rowL(fT) < .12) fT++;
+    while (fB > FH * .94 && rowL(fB) < .12) fB--;
+    while (fL < FW * .06 && colL(fL) < .12) fL++;
+    while (fR > FW * .94 && colL(fR) < .12) fR--;
+    fT += 2; fB -= 2; fL += 2; fR -= 2; // (and the soft edge of the frame line)
+    const inFrame = i => { const y = (i / FW) | 0, x = i - y * FW; return y >= fT && y <= fB && x >= fL && x <= fR; };
+    // key out the background: near one of ~240 border colours, or clearly green. The border is sampled just inside
+    // the frame, skipping near-black samples: a daylight background isn't black, but clothes and hair often are
+    const ring = [];
+    for (let y = fT; y < fT + (fB - fT) * .66; y += 2) for (let x = fL; x <= fR; x += 2) {
+      const i = y * FW + x;
+      if ((y < fT + FH * .07 || x < fL + FW * .06 || x > fR - FW * .06) && lum[i] > .16) ring.push(i);
+    }
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    const smp = Array.from({ length: Math.min(240, ring.length) }, () => ring[(rnd() * ring.length) | 0] * 4);
+    const raw = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      if (!inFrame(i)) continue;
+      const r = px[i * 4], gg = px[i * 4 + 1], b = px[i * 4 + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+      let bg = gg > r * 1.06 && gg > b * 1.02 && mx - mn > 12 && (mx - mn) / (mx || 1) > .1;
+      for (let k = 0; !bg && k < smp.length; k++) {
+        const j = smp[k], dr = r - px[j], dg = gg - px[j + 1], db = b - px[j + 2];
+        if (dr * dr + dg * dg + db * db < 28 * 28) bg = true;
+      }
+      raw[i] = bg ? 0 : 1;
+    }
+    // clean the matte up: a box blur and threshold drops specks and fills holes, a second, light blur softens the edge
+    let m = blurR(raw, 5); for (let i = 0; i < N; i++) m[i] = m[i] > .55 ? 1 : 0;
+    // keep only the person: background reachable from the frame stays background (anything enclosed by the subject,
+    // like a grey print on a shirt, is filled back in), then only the largest connected shape is kept (no stray specks)
+    {
+      const seen = new Uint8Array(N), q = new Int32Array(N);
+      const flood = (starts, pass, mark) => {
+        let h = 0, t = 0;
+        for (const s0 of starts) if (!seen[s0] && pass(s0)) { seen[s0] = 1; q[t++] = s0; }
+        while (h < t) {
+          const i = q[h++]; mark(i); const y = (i / FW) | 0, x = i - y * FW;
+          if (x > 0 && !seen[i - 1] && pass(i - 1)) { seen[i - 1] = 1; q[t++] = i - 1; }
+          if (x < FW - 1 && !seen[i + 1] && pass(i + 1)) { seen[i + 1] = 1; q[t++] = i + 1; }
+          if (y > 0 && !seen[i - FW] && pass(i - FW)) { seen[i - FW] = 1; q[t++] = i - FW; }
+          if (y < FH - 1 && !seen[i + FW] && pass(i + FW)) { seen[i + FW] = 1; q[t++] = i + FW; }
+        }
+        return t;
+      };
+      const border = [];
+      for (let x = 0; x < FW; x++) border.push(x, (FH - 1) * FW + x);
+      for (let y = 0; y < FH; y++) border.push(y * FW, y * FW + FW - 1);
+      const outside = new Uint8Array(N);
+      flood(border, i => !m[i], i => { outside[i] = 1; });
+      for (let i = 0; i < N; i++) m[i] = outside[i] ? 0 : 1;
+      seen.fill(0);
+      let best = -1, bestN = 0; const lab = new Int32Array(N).fill(-1);
+      for (let i = 0; i < N; i++) {
+        if (!m[i] || seen[i]) continue;
+        const n = flood([i], j => m[j] === 1, j => { lab[j] = i; });
+        if (n > bestN) { bestN = n; best = i; }
+      }
+      for (let i = 0; i < N; i++) m[i] = lab[i] === best ? 1 : 0;
+    }
+    m = blurR(m, 2);
+    const inside = []; for (let i = 0; i < N; i++) if (m[i] > .5) inside.push(lum[i]);
+    inside.sort((a, b) => a - b);
+    const lo = inside.length ? pct(inside, .03) : 0, hi = inside.length ? pct(inside, .98) : 1;
+    for (let i = 0; i < N; i++) P[i] = m[i] * (.13 + .87 * Math.pow(Math.min(1, Math.max(0, (lum[i] - lo) / (hi - lo || 1))), 1.35));
+  }
+  // frame the slot round the subject: centred on its mass across the upper three quarters (the head and shoulders).
+  // The weights are blurred heavily and squared first, so the big shapes count and small bright bits (text, specks) don't
+  const M8 = blurR(P, 14);
+  let sw = 0, sx = 0, sy = 0;
+  for (let y = 0; y < FH * .75; y++) for (let x = 0; x < FW; x++) { const w = M8[y * FW + x] ** 2; sw += w; sx += w * x; sy += w * y; }
+  const cxw = sw ? sx / sw : FW / 2, cyw = sw ? sy / sw : FH / 2;
+  const x0 = Math.round(Math.min(FW - W_, Math.max(0, cxw - W_ / 2))), y0 = Math.round(Math.min(FH - H_, Math.max(0, cyw - H_ * .42)));
+  const p = new Float32Array(W_ * H_), t = new Float32Array(W_ * H_);
+  for (let y = 0; y < H_; y++) for (let x = 0; x < W_; x++) { const j = (y + y0) * FW + x + x0; p[y * W_ + x] = P[j]; t[y * W_ + x] = lum[j]; }
+  return { W: W_, H: H_, p, t };
+}
+// a crew photo turned into a live 3D point cloud for the crew screen. Points are rejection-sampled against the
+// photo's weights (crewWeights); each point's depth comes from a heavily blurred copy of them (the broad shape of the
+// head and body, so the subject bulges out of the screen) plus the fine detail of the brightness.
+// The vertex shader turns it slowly, shimmers the points, sweeps a scan band up it, assembles it from scattered
+// points as the screen powers on and tears it sideways with the screen's glitch. Seeded, so it's the same every time.
+function crewModel(img) {
+  const { W: W_, H: H_, p: PW8, t: LUM } = crewWeights(img), B = 10, bw = Math.ceil(W_ / B), bh = Math.ceil(H_ / B);
+  // the blurred weights: 10 px block averages, read back bilinearly so the depth has no steps
+  const blur = new Float32Array(bw * bh), cnt = new Float32Array(bw * bh);
+  for (let y = 0; y < H_; y++) for (let x = 0; x < W_; x++) { const k = ((y / B) | 0) * bw + ((x / B) | 0); blur[k] += PW8[y * W_ + x]; cnt[k]++; }
+  for (let k = 0; k < blur.length; k++) blur[k] /= cnt[k] || 1;
+  const broad = (x, y) => {
+    const fx = Math.min(bw - 1.001, Math.max(0, x / B - .5)), fy = Math.min(bh - 1.001, Math.max(0, y / B - .5));
+    const x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0, at = (i, j) => blur[j * bw + i];
+    return (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+  };
+  let seed = 1337; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const pos = [], from = [], aux = [], SW = SLOT3.w * .96, SH = SLOT3.h * .96;
+  for (let n = 0, N = W_ * H_ * 1.4; n < N && aux.length < 2 * 42000; n++) {
+    // (a 4 px margin skips any light border baked into the photo)
+    const x = 4 + rnd() * (W_ - 8), y = 4 + rnd() * (H_ - 8), i = (y | 0) * W_ + (x | 0), p = PW8[i];
+    if (rnd() > p * .7) continue;
+    const X = (x / W_ - .5) * SW, Y = (.5 - y / H_) * SH;
+    const Z = Math.sqrt(broad(x, y)) * .26 + LUM[i] * .05 + (rnd() - .5) * .012 - .12;
+    pos.push(X, Y, Z);
+    // where it flies in from when the screen powers on: scattered in a loose shell around the slot
+    const a = rnd() * Math.PI * 2, r = .25 + rnd() * .6;
+    from.push(X + Math.cos(a) * r, Y + (rnd() - .5) * .9, Z + Math.sin(a) * r);
+    aux.push(p, rnd());
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aFrom', new THREE.Float32BufferAttribute(from, 3));
+  g.setAttribute('aAux', new THREE.Float32BufferAttribute(aux, 2));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uOn: { value: 0 }, uG: { value: 0 }, uPR: { value: app.pixelRatio } },
+    vertexShader: `attribute vec3 aFrom; attribute vec2 aAux; uniform float uT, uOn, uG, uPR; varying float vA;
+      float h(float n){ return fract(sin(n*91.7)*43758.5453); }
+      void main(){
+        // assemble from the scattered shell as the display powers on (each point on its own delay)
+        float k = clamp((uOn - aAux.y * .4) / .6, 0., 1.); k = 1. - pow(1. - k, 3.);
+        vec3 p = mix(aFrom, position, k);
+        // a slow turn and a slight nod, around the middle of the head
+        float ay = sin(uT * .42) * .42, ax = sin(uT * .29 + 1.3) * .06;
+        p.xz = mat2(cos(ay), -sin(ay), sin(ay), cos(ay)) * p.xz;
+        p.yz = mat2(cos(ax), -sin(ax), sin(ax), cos(ax)) * p.yz;
+        // a fine shimmer, and rows torn sideways by the display's glitch
+        float s = aAux.y * 61.;
+        p += vec3(sin(uT * 2.1 + s), cos(uT * 1.7 + s * 1.3), sin(uT * 1.3 + s * .7)) * .0025;
+        float row = floor(p.y * 40.), tick = floor(uT * 24.);
+        p.x += (h(row + tick) - .5) * .12 * uG * step(.55, h(row * 3.1 + tick));
+        // the scan band sweeping up through him
+        float band = exp(-pow((fract(uT * .22) * 1.6 - .8 - position.y) * 14., 2.));
+        vec4 mv = modelViewMatrix * vec4(p, 1.);
+        // (fine points, kept dim: they pile up additively, and anything over 1 blooms)
+        gl_PointSize = clamp((2.4 + aAux.x * 2.2) / -mv.z, .7, 1.8) * uPR;
+        float tw = .8 + .2 * sin(uT * 7. + s);
+        vA = uOn * (.18 + .5 * aAux.x) * tw * (1. + band * 1.2) * (.35 + .65 * k);
+        gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying float vA; void main(){ vec2 c = gl_PointCoord - .5; float r = dot(c, c); if (r > .25) discard;
+      gl_FragColor = vec4(vec3(.95, .93, .88), vA * smoothstep(.25, .04, r)); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  });
+  const pts = new THREE.Points(g, mat);
+  pts.position.set(SLOT3.x, SLOT3.y, .16); pts.frustumCulled = false; pts.renderOrder = 2; pts.visible = false;
+  return pts;
+}
+// one crew file, drawn on a canvas: warm bracket frame, file header, role, focus, description, photo slot, readout
 function crewCard(k) {
-  const [role, focus, text] = CREW[k], W_ = 1024, H_ = 640, L_ = 64, R_ = W_ - 64, TW = R_ - L_;
+  const [role, focus, text, photo] = CREW[k], W_ = 1024, H_ = 640, L_ = 64, R_ = W_ - 64;
+  // the photo slot on the right (portrait), the text column to its left
+  const { PW, PH, PX, PY } = CARD_SLOT, TW = PX - 44 - L_;
   const c = document.createElement('canvas'); c.width = W_; c.height = H_; const g = c.getContext('2d');
   const warm = '#FFD9A0', ls = v => { g.letterSpacing = v; };
   g.fillStyle = 'rgba(255,217,160,0.04)'; g.fillRect(12, 12, W_ - 24, H_ - 24);
@@ -673,10 +989,28 @@ function crewCard(k) {
   g.fillStyle = '#ecebe7'; g.fillText(T, L_, 236);
   g.fillStyle = warm; g.font = '400 28px "IBM Plex Mono"'; ls('6px'); g.fillText(focus.toUpperCase(), L_, 298);
   g.fillStyle = 'rgba(255,217,160,0.4)'; g.fillRect(L_, 334, TW, 2); g.fillStyle = warm; g.fillRect(L_, 332, 130, 6);
-  g.fillStyle = 'rgba(236,235,231,0.84)'; g.font = '400 36px "Inter Tight"'; ls('0px');
+  g.fillStyle = 'rgba(236,235,231,0.84)'; g.font = '400 32px "Inter Tight"'; ls('0px');
   const lines = [''];
   text.split(' ').forEach(w => { const s = lines.at(-1) ? `${lines.at(-1)} ${w}` : w; if (g.measureText(s).width > TW && lines.at(-1)) lines.push(w); else lines[lines.length - 1] = s; });
-  lines.forEach((l, i) => g.fillText(l, L_, 400 + i * 50));
+  lines.forEach((l, i) => g.fillText(l, L_, 392 + i * 44));
+  // the photo slot: a faint grid behind the crew member's 3D point cloud (drawn live in front of the card), or an
+  // empty marked frame until a photo is added (or while it's loading / if it's missing)
+  if (photo && crewPhotos[photo]) {
+    g.save(); g.strokeStyle = 'rgba(255,255,255,0.07)'; g.lineWidth = 1;
+    for (let x = PX; x <= PX + PW; x += 52) { g.beginPath(); g.moveTo(x + .5, PY); g.lineTo(x + .5, PY + PH); g.stroke(); }
+    for (let y = PY; y <= PY + PH; y += 52) { g.beginPath(); g.moveTo(PX, y + .5); g.lineTo(PX + PW, y + .5); g.stroke(); }
+    g.restore();
+  } else {
+    g.fillStyle = 'rgba(255,217,160,0.05)'; g.fillRect(PX, PY, PW, PH);
+    g.save(); g.strokeStyle = 'rgba(255,217,160,0.35)'; g.lineWidth = 2; g.setLineDash([10, 8]); g.strokeRect(PX + 1, PY + 1, PW - 2, PH - 2); g.restore();
+    g.fillStyle = 'rgba(255,217,160,0.5)'; g.font = '400 20px "IBM Plex Mono"'; ls('6px'); g.textAlign = 'center';
+    g.fillText('PHOTO', PX + PW / 2, PY + PH / 2 + 7); g.textAlign = 'left';
+  }
+  g.strokeStyle = 'rgba(255,217,160,0.45)'; g.lineWidth = 2; g.strokeRect(PX - 8, PY - 8, PW + 16, PH + 16);
+  g.strokeStyle = warm; g.lineWidth = 4;
+  [[PX - 8, PY - 8, 1, 1], [PX + PW + 8, PY - 8, -1, 1], [PX - 8, PY + PH + 8, 1, -1], [PX + PW + 8, PY + PH + 8, -1, -1]].forEach(([x, y, sx, sy]) => {
+    g.beginPath(); g.moveTo(x + sx * 28, y); g.lineTo(x, y); g.lineTo(x, y + sy * 28); g.stroke();
+  });
   g.fillStyle = 'rgba(255,217,160,0.6)'; g.font = '400 20px "IBM Plex Mono"'; ls('4px'); g.fillText('SECTOR 05 · ABOUT US', L_, 590);
   for (let b = 0; b < 22; b++) { const h = 6 + ((b * 37 + k * 11) % 23); g.fillRect(R_ - 6 - b * 12, 592 - h, 6, h); }
   return c;
@@ -695,8 +1029,55 @@ function crewCard(k) {
   }
   const big = glow(2.8, 2.8, 2.9); frameMats.push(big);
   [[.08, 6.6, -3.25, 3.3], [.08, 6.6, 3.25, 3.3], [6.58, .08, 0, 6.6]].forEach(([w, h, x, y]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .08), big); m.position.set(cx + x, y, bz + .05); scene.add(m); });
-  box(5.4, 1.2, .25, cx, 7.9, bz + .14, M.metal);
-  const s2 = sign(['About us'], { font: '300 120px Inter Tight', w: 2.8, color: '#101112', op: 1 }); s2.position.set(cx, 7.9, bz + .28);
+  // header above the corridor: a dark housing with a little VHS screen showing "VDV" (warm/cool colour fringes,
+  // horizontal smear, scanlines, tracking noise), and "About us" as a small caption beneath it
+  box(5.4, 1.2, .25, cx, 7.9, bz + .14, M.black);
+  {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 198; const g = c.getContext('2d'); // same aspect as the screen plane
+    const tt = new THREE.CanvasTexture(c); tt.anisotropy = 8;
+    // red channel = the big letters, green channel = the caption (so the shader can treat them differently)
+    const draw = () => {
+      g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '500 150px Unbounded, sans-serif'; g.letterSpacing = '18px'; g.fillStyle = '#f00'; g.fillText('VDV', c.width / 2 + 9, 80);
+      g.font = '500 26px "IBM Plex Mono", monospace'; g.letterSpacing = '10px'; g.fillStyle = '#0f0'; g.fillText('ABOUT US', c.width / 2 + 5, 178);
+      tt.needsUpdate = true;
+    };
+    const vhs = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: tt }, uT: { value: 0 } }, fog: false,
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `uniform sampler2D uMap; uniform float uT; varying vec2 vUv;
+        float h1(float n){ return fract(sin(n)*43758.5453); }
+        float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+        // letters smeared sideways, the way a worn tape bleeds bright shapes to the right
+        float smear(vec2 uv){ float s=0.; for(int i=0;i<7;i++){ float o=float(i)*.0042; s+=texture2D(uMap,uv-vec2(o,0.)).r*(1.-float(i)/7.); } return s/3.4; }
+        void main(){
+          vec2 uv=vUv;
+          float line=floor(uv.y*116.);
+          // slow tracking wobble plus a rare glitch that kicks a few lines sideways
+          float g=step(.965,h1(floor(uT*3.)))*step(.82,h1(line+floor(uT*24.)));
+          uv.x+=sin(uv.y*9.+uT*1.3)*.0016+(h1(line+floor(uT*24.))-.5)*.05*g;
+          float ca=.0085+.006*g;
+          float r=smear(uv+vec2(ca,0.)), m=smear(uv), b=smear(uv-vec2(ca,0.));
+          // warm amber leading edge, cool blue trailing edge, warm white core
+          vec3 col=vec3(1.,.58,.26)*r*1.15+vec3(1.,.9,.78)*m*1.25+vec3(.42,.55,1.)*b*1.15;
+          col=max(col-vec3(.25)*min(min(r,b),m),0.)*1.15;
+          float cap=texture2D(uMap,uv).g; col+=vec3(1.,.85,.63)*cap*.95;
+          // scanlines, grain, and a band of tape noise sparkling under the letters
+          col*=.68+.32*sin(vUv.y*640.);
+          float gr=h2(floor(vUv*vec2(420.,140.))+floor(uT*30.));
+          float band=smoothstep(.07,.03,abs(vUv.y-.235))*step(.93,h2(vec2(floor(vUv.x*160.+h1(line)*40.),line+floor(uT*18.))));
+          col+=vec3(.9,.88,.84)*band*.35;
+          col+=vec3(.05,.05,.055)*gr+vec3(.012,.012,.016);
+          // soft vignette and a gentle flicker
+          vec2 q=vUv-.5; col*=(1.-dot(q*vec2(.9,1.6),q*vec2(.9,1.6)))*(.93+.07*h1(floor(uT*14.)));
+          gl_FragColor=vec4(clamp(col,0.,2.4),1.);
+        }`,
+    });
+    shaftMats.push(vhs);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(5.16, 1.0), vhs); scr.position.set(cx, 7.9, bz + .27); scene.add(scr);
+    draw(); scr.userData.draw = draw; signs.push(scr); // redrawn once the web fonts arrive
+  }
   point(cx, 5.8, bz - 6, 22, 0xe8eeff, 14); point(cx, 5.8, bz - 15, 18, 0xe8eeff, 12);
   point(cx, 4, -4, 14, 0xfff1dc, 14);
   // vertical light strip on the right wall
@@ -730,8 +1111,44 @@ function crewCard(k) {
   boxE(cx - X_ - .5, cx - 1.6, 0, RH + .5, F0, F1, warmWall); boxE(cx + 1.6, cx + X_ + .5, 0, RH + .5, F0, F1, warmWall);
   boxE(cx - 1.6, cx + 1.6, 3.4, RH + .5, F0, F1, warmWall); boxE(cx - 4.2, cx + 4.2, RH + .5, 7.4, F0 + .01, F1, M.wall);
   boxE(cx - X_ - .5, cx - X_, 0, RH + .5, B1, F0, warmWall); boxE(cx + X_, cx + X_ + .5, 0, RH + .5, B1, F0, warmWall);
-  boxE(cx - X_ - .5, cx + X_ + .5, 0, RH + .5, B1 - .5, B1, warmWall);
   boxE(cx - X_ - .5, cx + X_ + .5, RH, RH + .5, B1 - .5, F0, warmCeil);
+  // the back wall is floor-to-ceiling glass: the same galaxy as Home's screen fills the night beyond it
+  {
+    const wallGal = GAL.mat.clone(); wallGal.fog = false; shaftMats.push(wallGal);
+    const xL = cx - X_, xR = cx + X_, gpw = 2 * X_ + 1.2, gph = RH + .4;
+    // fit the whole 16:9 galaxy into the wall's height; beyond its frame the same procedural space keeps going
+    const galaxyFn = GAL.mat.fragmentShader
+      .replace('uniform float uT; varying vec2 vUv;', '')
+      .replace('void main(){', 'vec3 galaxy(vec2 vUv){')
+      .replace('gl_FragColor=vec4(clamp(c,0.,3.),1.); }', 'return clamp(c,0.,3.); }');
+    wallGal.fragmentShader = `uniform float uT; varying vec2 vUv; ${galaxyFn}
+      void main(){
+        vec2 guv=vec2((vUv.x-.5)*${(gpw / (RH * 16 / 9)).toFixed(5)}+.5,(vUv.y-.5)*${(gph / RH).toFixed(5)}+.5);
+        gl_FragColor=vec4(galaxy(guv),1.);
+      }`;
+    const wgp = new THREE.Mesh(new THREE.PlaneGeometry(gpw, gph), wallGal);
+    wgp.position.set(cx, RH / 2, B1 - .08); scene.add(wgp);
+    // faint diagonal reflections and an edge sheen, so the opening reads as glass
+    const glassMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec2 vUv;
+        void main(){
+          float d=vUv.x*2.4+vUv.y*.9;
+          float band=exp(-pow((d-1.6)*5.5,2.))+.45*exp(-pow((d-1.32)*11.,2.));
+          float edge=1.-smoothstep(0.,.03,min(min(vUv.x,1.-vUv.x)*2.4,min(vUv.y,1.-vUv.y)));
+          gl_FragColor=vec4(vec3(.38,.46,.68)*band*.045+vec3(.45,.52,.68)*edge*.025,1.);
+        }`,
+    });
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(2 * X_, RH), glassMat);
+    glass.position.set(cx, RH / 2, B1 + .03); scene.add(glass);
+    // slim dark frame: head, sill, side jambs and two mullions dividing the wall into three panes
+    box(2 * X_, .09, .12, cx, RH - .045, B1 + .06, M.black);
+    box(2 * X_, .06, .14, cx, .03, B1 + .07, M.black);
+    [xL + .025, xR - .025, cx - 2, cx + 2].forEach(x => box(x === cx - 2 || x === cx + 2 ? .06 : .05, RH, .08, x, RH / 2, B1 + .04, M.black));
+    // a soft cool spill from the galaxy onto the lounge floor
+    point(cx, 2.4, B1 + 1.4, 10, 0x7f93c8, 12);
+  }
   {
     const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
     // planks: warm oak strips with a little tone variation and dark seams
@@ -790,29 +1207,14 @@ function crewCard(k) {
   const tx = cx - X_ + 2.45;
   cyl(.64, .64, .05, tx, .44, SZ, wood, 48); cyl(.13, .2, .4, tx, .2, SZ, M.black); cyl(.36, .36, .03, tx, .015, SZ, M.black);
   rb(.34, .05, .25, tx + .1, .49, SZ - .12, new THREE.MeshStandardMaterial({ color: 0x2c3440, roughness: .8 }), .01, 0, .2);
-  // the mug, at the table's near edge on his right-hand side so he can lean over and pick it up from the sofa spot
+  // (no coffee in the lounge any more: the cup is an inert stub that stays 'table', so the sofa / watering logic
+  //  that checks it is unchanged; nothing is drawn and nothing is clickable)
   {
-    const g = new THREE.Group(), cm = new THREE.MeshStandardMaterial({ color: 0xece8df, roughness: .5 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(.05, .045, .1, 20), cm); body.castShadow = true; g.add(body);
-    const coffee = new THREE.Mesh(new THREE.CircleGeometry(.044, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: .3 }));
-    coffee.position.y = .042; g.add(coffee);
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(.028, .008, 8, 16, Math.PI), cm); handle.rotation.z = -Math.PI / 2; handle.position.x = .05; g.add(handle);
     const home = new V3(tx - .42, .515, SZ + .25);
-    g.position.copy(home); scene.add(g);
-    ROOM.cup = { g, home, hit: hit(.3, .3, .3, home.x, .55, home.z, 'mug', 'Have a coffee'),
+    ROOM.cup = { g: new THREE.Group(), home, hit: new THREE.Object3D(),
       state: 'table', want: false, t: 0, grab: 0, h: 0, sipT: -9, sipQ: false, sips: 0, resit: false };
-  }
-  // steam: a few soft puffs that rise off the mug when it is clicked
-  {
-    const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,240,220,.55)'); gr.addColorStop(1, 'rgba(255,240,220,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-    const t = new THREE.CanvasTexture(c);
-    ROOM.steam = { t: -9, x: 0, y: 0, z: 0, puffs: [] }; // (follows the mug)
-    for (let k = 0; k < 7; k++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0 }));
-      s.visible = false; scene.add(s); ROOM.steam.puffs.push(s);
-    }
+    ROOM.cup.g.position.copy(home);
+    ROOM.steam = { t: -9, x: 0, y: 0, z: 0, puffs: [] };
   }
   // floor lamp beyond the sofa's arm
   const lx = sx + .05, lz = SZ - 2.3;
@@ -821,7 +1223,7 @@ function crewCard(k) {
     color: 0xf3dcb8, emissive: 0xffb46a, emissiveIntensity: 1.3, roughness: .9, side: THREE.DoubleSide }));
   shade.position.set(lx, 1.66, lz); scene.add(shade);
   ROOM.lamp = { on: true, k: 1, shade, light: point(lx + .3, 1.45, lz + .3, 9, 0xffb46a, 7) };
-  ROOM.lamp.hit = hit(.7, .8, .7, lx, 1.55, lz, 'lamp', 'Switch the lamp off');
+  ROOM.lamp.hit = hit(.5, .7, .5, lx, 1.55, lz, 'lamp', 'Switch the lamp off');
   // a still from a shoot above the sofa
   box(.04, 1.36, 2.36, cx - X_ + .02, 2.4, SZ, M.black);
   const art = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.24), new THREE.MeshBasicMaterial({ map: tex(`${imgBase}/fog-stage.jpg`), color: new THREE.Color(.8, .78, .74) }));
@@ -833,8 +1235,18 @@ function crewCard(k) {
   ROOM.light = { cove: cove.material, side: point(cx - X_ + 2.2, RH - 1.2, SZ, 6, 0xffb978, 8), main: point(cx + 1, RH - .5, SZ - 1, 18, 0xffd6a8, 14) };
   loungeExtras({ cx, X_, B1, RH, SZ, tx, rb, cyl, hit });
 
-  // the crew display: a projector on the floor by the back wall throws the crew file up as a hologram
-  ROOM.cx = cx; ROOM.z0 = F1; ROOM.px = cx + 1.4; ROOM.py = 2.75; ROOM.pz = B1 + .9;
+  // the crew screen: a large wall screen on the right wall, straight across from the sofa; he sits down to watch the
+  // crew files on it. The card is drawn on a 3.2 × 2 plane scaled up by SCR (the 3D crew members scale with it)
+  const xR = cx + X_, SCR = 1.6, sw3 = 3.2 * SCR, sh3 = 2 * SCR;
+  ROOM.cx = cx; ROOM.z0 = F1; ROOM.px = xR - .115; ROOM.py = 2.45; ROOM.pz = SZ;
+  // the set: a slim black bezel on the wall, a glossy black panel (what you see while it's off) and a power LED
+  box(.1, sh3 + .2, sw3 + .2, xR - .05, ROOM.py, ROOM.pz, M.black);
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(sw3, sh3), new THREE.MeshStandardMaterial({ color: 0x050607, roughness: .18, metalness: .6 }));
+  panel.rotation.y = -Math.PI / 2; panel.position.set(xR - .102, ROOM.py, ROOM.pz); scene.add(panel);
+  // a low media console under it
+  rb(.42, .34, 3.4, xR - .23, .2, ROOM.pz, wood, .03);
+  [-1.5, 1.5].forEach(h => cyl(.02, .02, .03, xR - .23, .015, ROOM.pz + h, M.black, 8));
+  rb(.05, .26, 1.6, xR - .45, .2, ROOM.pz, M.black, .02);
   const mat = new THREE.ShaderMaterial({
     uniforms: { tMap: { value: null }, uOn: { value: 0 }, uG: { value: 0 }, uT: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
@@ -853,10 +1265,8 @@ function crewCard(k) {
         gl_FragColor=vec4(c*uOn,1.); }`,
   });
   shaftMats.push(mat);
-  const p = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2), mat); p.position.set(ROOM.px, ROOM.py, ROOM.pz); scene.add(p);
-  // smoked glass just behind the light, so the wall doesn't show through the text
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(3.14, 1.94), new THREE.MeshBasicMaterial({ color: 0x07080a, transparent: true, opacity: 0, depthWrite: false, fog: false }));
-  glass.position.set(ROOM.px, ROOM.py, ROOM.pz - .03); scene.add(glass);
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2), mat); p.rotation.y = -Math.PI / 2; p.position.set(ROOM.px, ROOM.py, ROOM.pz);
+  p.scale.setScalar(SCR); scene.add(p);
   const cards = [];
   p.userData = { kind: 'role', label: 'Next crew file →', draw: () => {
     cards.forEach(t => t.dispose()); cards.length = 0;
@@ -864,27 +1274,31 @@ function crewCard(k) {
     mat.uniforms.tMap.value = cards[ROOM.holo ? ROOM.holo.i : 0];
   } };
   p.userData.draw(); signs.push(p); hits.push(p);
-  box(1.3, .1, .3, ROOM.px, .05, ROOM.pz, M.metal);
-  const slot = glow(1, .85, .63); const sm = new THREE.Mesh(new THREE.BoxGeometry(1.1, .02, .06), slot); sm.position.set(ROOM.px, .11, ROOM.pz); scene.add(sm);
-  const fan = shaft(ROOM.px, .11, ROOM.py - 1, ROOM.pz, 1.6, .5, 1, .06, 0xffd9a0, .03);
-  ROOM.holo = { p, mat, glass, slot, fan, cards, on: 0, g: 0, i: 0 };
-  // the wall button that switches the display on
-  const bx = cx + 4.4;
-  rb(.56, .84, .06, bx, 1.38, B1 + .03, M.metal, .025);
+  // crew photos load in the background; each one becomes that file's 3D point cloud, floating in the card's photo slot
+  const models = [];
+  CREW.forEach(([, , , f], k) => {
+    if (!f) return;
+    const im = new Image(); im.decoding = 'async';
+    im.onload = () => {
+      if (disposed) return;
+      crewPhotos[f] = im;
+      const m = crewModel(im); shaftMats.push(m.material); p.add(m); models[k] = m;
+      p.userData.draw();
+    };
+    im.onerror = () => console.warn(`crew photo not found: ${assetBase}/crew/${f}`);
+    im.src = `${assetBase}/crew/${f}`;
+  });
+  ROOM.holo = { p, mat, cards, models, on: 0, g: 0, i: 0 };
+  // the screen's power LED, bottom right of the bezel: it breathes while the screen is off (ROOM.btnMat)
   ROOM.btnMat = glow(1.6, 1.2, .75);
-  const btn = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .05, 40).rotateX(Math.PI / 2), ROOM.btnMat); btn.position.set(bx, 1.3, B1 + .08); scene.add(btn);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.135, .012, 8, 48), glow(1.3, 1, .65)); ring.position.set(bx, 1.3, B1 + .07); scene.add(ring);
-  const bl = sign(['CREW FILES'], { font: '500 90px IBM Plex Mono', w: .44, ls: '6px', color: '#FFD9A0' }); bl.position.set(bx, 1.62, B1 + .07);
-  const bh = new THREE.Mesh(new THREE.PlaneGeometry(.9, 1.2), new THREE.MeshBasicMaterial({ visible: false }));
-  bh.position.set(bx, 1.4, B1 + .15); scene.add(bh);
-  bh.userData = { kind: 'crewbtn', label: 'Open the crew files' }; hits.push(bh);
+  const ledM = new THREE.Mesh(new THREE.SphereGeometry(.018, 12, 8), ROOM.btnMat);
+  ledM.position.set(xR - .1, ROOM.py - sh3 / 2 - .05, ROOM.pz + sw3 / 2 - .12); scene.add(ledM);
 
-  // his route: corridor mouth → just inside the doorway → a spot in the room; the button; a spot to read the display
+  // his route: corridor mouth → just inside the doorway → a spot in the room (to watch the crew files he sits down)
   ROOM.mouth = [cx - .2, bz - .6]; ROOM.door = [cx, F0 - 1]; ROOM.stand = [cx + 2.2, SZ - 1.4];
-  ROOM.btn = [bx, B1 + .75]; ROOM.view = [ROOM.px - 1.6, ROOM.pz + 2.6];
   // the floor plan for leading him round by hand: the walls, and the furniture he walks round
   Object.assign(ROOM.free, { x0: cx - X_, x1: cx + X_, z0: B1, z1: F0 });
-  ROOM.free.boxes.push([sx - .5, sx + .5, SZ - 1.94, SZ + 1.94], [ROOM.px - .65, ROOM.px + .65, ROOM.pz - .15, ROOM.pz + .15]);
+  ROOM.free.boxes.push([sx - .5, sx + .5, SZ - 1.94, SZ + 1.94], [xR - .5, xR, ROOM.pz - 1.75, ROOM.pz + 1.75]);
   ROOM.free.circles.push([tx, SZ, .64], [lx, lz, .22]);
 }
 
@@ -919,16 +1333,53 @@ const screens = [];
 }
 
 /* ===== 07 CONTACT: open to the horizon ===== */
+// The contact wall carries its details like a card: title, rule, then label / value rows on one left edge.
+// Two layouts: 'wide' (beside the copy panel on landscape screens) and 'tall' (phones / portrait: every value at
+// the email's size, the long services line wrapped, so the text can be framed much larger in a narrow view).
+// Each layout records the world-space box of its text (x0, x1, y0, y1), which the camera fits to the free screen area.
+const CONTACT = { z: -9.48, tall: false, mail: null, hit: null, L: {} };
 {
   const z = ZONES[6], cx = z.cx;
   ceilingFlat(z, -14, 14, 3.4, -6);
-  box(9, 8.4, 1, cx + 6.5, 4.2, -10, M.wall);
-  const s1 = sign(['contact us'], { font: '300 120px Inter Tight', w: 3.8 }); s1.position.set(cx + 6.2, 6.6, -9.48);
-  const s2 = sign(['hello@visiondivision.studio', 'Bookings · Music videos · Live visuals', 'Studio open Mon–Sat · 09:00–19:00'],
-    { font: '400 64px IBM Plex Mono', w: 3.8, align: 'left', lh: 1.6, color: '#d7d4cd', op: .85 });
-  s2.position.set(cx + 6.2, 5.2, -9.48);
+  box(12.5, 9.3, 1, cx + 6.75, 4.65, -10, M.wall);
+  const zF = CONTACT.z, K = .0078, MAIL = 'hello@visiondivision.studio';
+  const layout = (L, ruleW, rows) => {
+    const g = new THREE.Group(); scene.add(g);
+    const line = (text, font, k, y, o = {}) => {
+      const s = sign([].concat(text), { font, k, align: 'left', anchor: 'left', ...o });
+      s.position.set(L - parseFloat(font.match(/(\d+)px/)[1]) * .25 * k, y, zF); g.add(s); return s;
+    };
+    const rule = new THREE.Mesh(new THREE.PlaneGeometry(ruleW, .025), new THREE.MeshBasicMaterial({ color: 0xd7d4cd, transparent: true, opacity: .35, depthWrite: false }));
+    rule.position.set(L + ruleW / 2, rows.rule, zF); g.add(rule);
+    line('contact us', '300 120px Inter Tight', .0105, rows.title);
+    const label = (t, y) => line(t, `500 ${rows.lab}px IBM Plex Mono`, K, y, { color: '#ffd9a0', op: .8, ls: '6px' });
+    const val = (t, px, y) => line(t, `400 ${px}px IBM Plex Mono`, K, y, { color: '#d7d4cd', op: .88, lh: 1.25 });
+    label('EMAIL', rows.mail[0]);
+    const mail = line(MAIL, '400 64px IBM Plex Mono', K, rows.mail[1], { color: '#f1eee8', op: .95 });
+    label('WHAT WE DO', rows.what[0]); val(rows.what[2], rows.px, rows.what[1]);
+    label('STUDIO HOURS', rows.hours[0]); val('Open Mon–Sat · 09:00–19:00', rows.px, rows.hours[1]);
+    return { g, mail, box: rows.box, hit: [L + 4.3, (rows.mail[0] + rows.mail[1]) / 2] };
+  };
+  // wide: tucked left on the wall, beside the copy panel (text spans ~8.5 × 5.3)
+  CONTACT.L.wide = layout(cx + 1.7, 8.75, { title: 7.85, rule: 6.85, lab: 36, px: 48,
+    mail: [6.35, 5.8], what: [5.05, 4.6, 'Bookings · Music videos · Live visuals'], hours: [4, 3.55], box: [cx + 1.6, cx + 10.4, 3.25, 8.5] });
+  // tall: centred on the wall, rows stacked with all values at 64px (text spans ~8.1 × 6.4)
+  CONTACT.L.tall = layout(cx + 2.7, 8.1, { title: 8.1, rule: 7.05, lab: 44, px: 64,
+    mail: [6.55, 5.95], what: [5.2, 4.29, ['Bookings · Music videos', 'Live visuals']], hours: [3.25, 2.65], box: [cx + 2.55, cx + 11.35, 2.3, 8.7] });
+  CONTACT.L.tall.g.visible = false;
+  // generous invisible hit area over the email row (moved to the active layout)
+  const mh = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.2), new THREE.MeshBasicMaterial({ visible: false }));
+  scene.add(mh); CONTACT.hit = mh;
+  mh.userData = { kind: 'mail', href: `mailto:${MAIL}`, label: 'Email us →' }; hits.push(mh);
+  const pickLayout = () => {
+    // 'tall' wherever the copy panel drops to the bottom (the CSS breakpoint, 820px) or the screen is portrait
+    const tall = window.innerWidth <= 820 || window.innerWidth < window.innerHeight, Lo = CONTACT.L[tall ? 'tall' : 'wide'];
+    CONTACT.tall = tall; CONTACT.L.tall.g.visible = tall; CONTACT.L.wide.g.visible = !tall;
+    CONTACT.mail = Lo.mail; mh.position.set(Lo.hit[0], Lo.hit[1], zF + .01);
+  };
+  pickLayout(); app.onResize(pickLayout);
   box(1.4, z.H + .8, 2.4, cx + 14.7, (z.H + .8) / 2, -1, M.dark);
-  point(cx + 4, 5, -5, 18, 0xfff1dc, 16);
+  point(cx + 6.5, 5.5, -4.5, 22, 0xfff1dc, 18);
   // horizon glow + moon + stars
   const hz = new THREE.Mesh(new THREE.PlaneGeometry(900, 120), new THREE.ShaderMaterial({ fog: false, depthWrite: false,
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -958,7 +1409,7 @@ const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI /
 }));
 blob.material.alphaMap = blob.material.map; blob.material.map = null; blob.position.y = .012; blob.renderOrder = 2; scene.add(blob);
 const key = new THREE.SpotLight(0xf4f1ea, 70, 0, .55, 1, 2); key.castShadow = true;
-key.shadow.mapSize.setScalar(LOW ? 512 : 1024); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.camera.near = 2; key.shadow.camera.far = 20;
+key.shadow.mapSize.setScalar(LOW ? 1024 : 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .02; key.shadow.camera.near = 2; key.shadow.camera.far = 20;
 scene.add(key, key.target);
 
 let mixer = null; const act = {};
@@ -967,9 +1418,10 @@ const mixers = [];
 // x/v: position and speed along the building; z/s: depth and speed while he is in the About hall
 const M_ = { x: X0 + 1, z: 0, v: 0, s: 0, yaw: Math.PI / 2, idleT: 0 };
 let xT = M_.x;
-/* The astronaut: an original figure drawn in a soft, illustrated style (pastel suit, two-tone shading with a
-   gentle terminator, warm rim light, no outlines). It is built from rounded suit parts mounted on the animated
-   Mixamo skeleton in Xbot.glb, so every part moves with its joint and the walk / run / idle clips play as-is. */
+/* The hero: a slim armoured figure (white plates over a black undersuit, domed helmet with a green visor band,
+   scarf and a cape over the right shoulder) drawn in a soft, illustrated style (two-tone shading with a gentle
+   terminator, warm rim light, no outlines). It is built from parts mounted on the animated Mixamo skeleton in
+   Xbot.glb, so every part moves with its joint and the walk / run / idle clips play as-is. */
 // light ramp for the toon shading: a dark plateau, a soft hand-painted edge, then the lit tone
 const RAMP = (() => {
   const d = new Uint8Array([86, 94, 150, 226, 255, 255]);
@@ -985,75 +1437,251 @@ function illo(hex, rim = .3, glow = .07) {
   m.customProgramCacheKey = () => `illo${rim}${glow}`;
   return m;
 }
-// helmet visor: painted, not mirrored: night blue below rising to a warm amber sky, a warm edge and one highlight
-const visorMat = new THREE.ShaderMaterial({
-  vertexShader: `varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying vec3 vN, vV; void main(){
-    vec3 n = normalize(vN), v = normalize(vV);
-    vec3 c = mix(vec3(.03, .045, .09), vec3(.62, .46, .3), smoothstep(-.35, .9, n.y));
-    c += vec3(1., .85, .63) * pow(1. - abs(dot(n, v)), 2.) * .5;
-    c += vec3(1.) * smoothstep(.965, .995, dot(n, normalize(vec3(-.45, .55, .7)))) * .9;
-    gl_FragColor = vec4(c, 1.); }`,
-});
-// a rounded, tapered limb segment along +Y: radius rA at the joint, rB at the far end
-function pill(len, rA, rB, seg = 18) {
-  const pts = [];
-  for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, rA * Math.cos(a)), rA * Math.sin(a))); }
-  for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, rB * Math.cos(a)), len + rB * Math.sin(a))); }
-  return new THREE.LatheGeometry(pts, seg);
+/* Helmet. All shapes are defined on the unit sphere of the helmet (h = normalised local position, +z forward):
+   the shell's lower rim is a tilted plane, high at the face (under the visor) and low at the nape;
+   the visor is a rounded band (superellipse in yaw / height) wrapping the lower front, its bottom on the rim. */
+const HELM_CUT = z => -.59 + .21 * z;
+const HELM_GLSL = `
+  float helmCut(vec3 h){ return -.59 + .21 * h.z; }
+  float visorM(vec3 h){ float az = atan(h.x, h.z); return pow(abs(az) / 1.2, 4.) + pow(abs(h.y + .17) / .22, 4.); }`;
+// helmet shell: a sphere whose rows are remapped so the bottom edge follows HELM_CUT exactly (a clean rim)
+function helmetShell(r) {
+  // (thetaLength just under PI: a full sphere drops the last row's triangles at the pole, which would saw-tooth the rim)
+  const g = new THREE.SphereGeometry(1, 72, 40, 0, Math.PI * 2, 0, Math.PI - 1e-3), p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const phi = uv.getX(i) * Math.PI * 2, sp = Math.sin(phi);
+    let lo = 0, hi = Math.PI; // lowest polar angle still above the rim in this column
+    for (let j = 0; j < 28; j++) { const m = (lo + hi) / 2; if (Math.cos(m) >= HELM_CUT(sp * Math.sin(m))) lo = m; else hi = m; }
+    const th = (1 - uv.getY(i)) * lo, x = -Math.cos(phi) * Math.sin(th), y = Math.cos(th), z = sp * Math.sin(th);
+    p.setXYZ(i, x * r, y * r, z * r); n.setXYZ(i, x, y, z);
+  }
+  return g;
 }
+// shell material: the suit white with fine dark panel seams (side lines above the visor ends, a ring round the back)
+function helmetMat() {
+  const m = illo(0xf0efeb, .3, .09), base = m.onBeforeCompile;
+  m.onBeforeCompile = s => {
+    base(s);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHL;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHL = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHL;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 hn = normalize(vHL);
+        float d1 = abs(abs(hn.x) - .5), d2 = abs(hn.z + .42);
+        float l1 = (1. - smoothstep(.006, .006 + fwidth(d1) * 1.5, d1)) * step(hn.z, .5) * smoothstep(-.3, -.15, hn.y);
+        float l2 = (1. - smoothstep(.006, .006 + fwidth(d2) * 1.5, d2)) * step(abs(hn.x), .5) * step(-.5, hn.y);
+        diffuseColor.rgb *= 1. - .62 * max(l1, l2);`);
+  };
+  m.customProgramCacheKey = () => 'helmet';
+  return m;
+}
+// visor: painted green glass, not mirrored; dark below rising to a teal top edge, a soft reflection streak, one highlight,
+// and a dark gasket line round its edge. Fragments outside the band (or below the rim) are discarded for a crisp outline.
+const visorMat = new THREE.ShaderMaterial({
+  vertexShader: `varying vec3 vN, vV, vHL; void main(){ vHL = position; vec4 mv = modelViewMatrix * vec4(position, 1.); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vN, vV, vHL; ${HELM_GLSL}
+  void main(){
+    vec3 h = normalize(vHL); float m = visorM(h);
+    if (m > 1. || h.y < helmCut(h) + .012) discard;
+    vec3 n = normalize(vN), v = normalize(vV);
+    vec3 c = mix(vec3(.006, .035, .025), vec3(.06, .3, .2), smoothstep(-.4, .06, h.y));
+    c += vec3(.55, .95, .75) * pow(1. - abs(dot(n, v)), 2.4) * .28;
+    c += vec3(.7, 1., .85) * smoothstep(.035, 0., abs(h.y + .02 + h.x * .12)) * .16;
+    c += vec3(1.) * smoothstep(.95, .99, dot(n, normalize(vec3(-.45, .55, .7)))) * .85;
+    float edge = max(smoothstep(.72, .9, m), 1. - smoothstep(.012, .04, h.y - helmCut(h)));
+    gl_FragColor = vec4(mix(c, vec3(.05, .06, .065), edge), 1.); }`,
+});
+// cape cloth: toon-shaded, double sided; the hem sways, trails behind him when he moves and gathers up when he sits.
+// U: { uTime, uSpeed, uSit } uniforms (one set per figure); aD = drop below the shoulders, aA = angle around the body
+function capeMat(U, k) {
+  const m = illo(0xeeebe4, .24, .12); m.side = THREE.DoubleSide;
+  const base = m.onBeforeCompile, K = k.toFixed(4);
+  m.onBeforeCompile = s => {
+    base(s); Object.assign(s.uniforms, U);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>
+        attribute float aD, aA; uniform float uTime, uSpeed, uSit;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float cw = aD * aD;
+        transformed.z -= cw * (uSpeed * .09 + .02) * ${K};
+        transformed.y += cw * uSpeed * .035 * ${K};
+        transformed.x += sin(uTime * 1.6 + aA * 2.1 + aD * 3.) * .025 * aD * ${K};
+        transformed.z += sin(uTime * 1.3 + aA * 1.7 + aD * 4.) * .02 * aD * ${K};
+        transformed.y += aD * uSit * .28 * ${K}; transformed.z -= aD * uSit * .16 * ${K};`);
+  };
+  m.customProgramCacheKey = () => 'cape';
+  return m;
+}
+const capeU = () => ({ uTime: { value: 0 }, uSpeed: { value: 0 }, uSit: { value: 0 } });
+const HERO_CAPE = capeU(), capes = [HERO_CAPE];
 function buildAstronaut(root) {
   const J = n => root.getObjectByName(`mixamorig${n}`);
   root.updateMatrixWorld(true);
   const P = n => J(n).getWorldPosition(new V3());
   const k = P('HeadTop_End').y / 1.8; // sizes below are for a 1.8 m figure
   const UP = new V3(0, 1, 0), FWD = new V3(0, 0, 1), Q = (from, to) => new THREE.Quaternion().setFromUnitVectors(from, to);
-  const C = { suit: illo(0xf1ece2), soft: illo(0xd8d2c6, .22), gold: illo(0xe8b04e, .3, .1), blue: illo(0x7f97b2, .25), dark: illo(0x3c4656, .2, .05) };
+  const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   // parts are placed in world space (rest pose), then re-parented to their joint keeping that placement
   const put = (bone, geo, mat, pos, quat, scale, shadow = true) => {
     const m = new THREE.Mesh(geo, mat); m.position.copy(pos);
     if (quat) m.quaternion.copy(quat); if (scale) m.scale.copy(scale);
     m.castShadow = shadow; m.updateMatrixWorld(); J(bone).attach(m); return m;
   };
-  const limb = (a, b, rA, rB, mat, bone = a, scale) => {
-    const A = P(a), d = P(b).sub(A), len = d.length();
-    return put(bone, pill(len, rA * k, rB * k), mat, A, Q(UP, d.normalize()), scale);
-  };
   const cuff = (a, b, f, r, mat) => {
     const A = P(a), d = P(b).sub(A);
     return put(a, new THREE.TorusGeometry(r * k, .022 * k, 10, 28), mat, A.addScaledVector(d, f), Q(FWD, d.normalize()));
   };
   const ball = (bone, r, mat, at = P(bone), scale) => put(bone, new THREE.SphereGeometry(r * k, 24, 16), mat, at, null, scale);
+  const at = (bone, x, y, z) => P(bone).add(new V3(x, y, z).multiplyScalar(k));
+  // orientation with local +Y along d and local +Z as close to ref as possible (so lathe angle 0 faces ref)
+  const basis = (d, ref = FWD) => {
+    const y = d.clone().normalize(), z = ref.clone().addScaledVector(y, -ref.dot(y)).normalize(), x = new V3().crossVectors(y, z);
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  };
+  // a limb segment or armour plate over joint a -> b: r = [radius at a, at b], f = [start, end] as fractions of the
+  // bone, arc = radians of the lathe it wraps (open elsewhere, so the black undersuit shows), c = its centre (0 = ref)
+  const seg = (a, b, { r, f = [0, 1], arc, c, h, mat, bone = a, scale, ref, off }) => {
+    const A = P(a), d = P(b).sub(A), len = d.length();
+    const start = A.clone().addScaledVector(d, f[0]); if (off) start.addScaledVector(off, k);
+    return put(bone, shell(len * (f[1] - f[0]), r[0] * k, r[1] * k, arc, c, h), mat, start, basis(d, ref), scale);
+  };
+  const C = {
+    plate: illo(0xf0efeb, .3, .09),     // white armour
+    plate2: illo(0xd6d5d0, .22, .05),   // secondary plates
+    suit: illo(0x17191d, .16, .02),     // black undersuit
+    mech: illo(0x3a3e46, .22, .04),     // dark joints and mechanics
+    cloth: illo(0xeeebe4, .26, .12),    // scarf
+    glow: new THREE.MeshBasicMaterial({ color: 0x7fdcff }),
+  };
 
   for (const s of ['Left', 'Right']) {
-    limb(`${s}Arm`, `${s}ForeArm`, .085, .076, C.suit);
-    limb(`${s}ForeArm`, `${s}Hand`, .076, .07, C.suit);
-    cuff(`${s}ForeArm`, `${s}Hand`, .9, .072, C.gold);
-    limb(`${s}Hand`, `${s}HandMiddle2`, .064, .052, C.blue);              // mitten glove
-    ball(`${s}Arm`, .1, C.soft);                                            // shoulder joint
-    limb(`${s}UpLeg`, `${s}Leg`, .102, .09, C.suit);
-    limb(`${s}Leg`, `${s}Foot`, .09, .082, C.suit);
-    ball(`${s}Leg`, .088, C.soft);                                          // knee pad
-    cuff(`${s}Leg`, `${s}Foot`, .86, .086, C.gold);
-    limb(`${s}Foot`, `${s}Toe_End`, .088, .068, C.dark);                   // boot
+    const x = s === 'Left' ? 1 : -1;
+    // slim black undersuit
+    seg(`${s}Arm`, `${s}ForeArm`, { r: [.05, .042], mat: C.suit });
+    seg(`${s}ForeArm`, `${s}Hand`, { r: [.042, .034], mat: C.suit });
+    seg(`${s}UpLeg`, `${s}Leg`, { r: [.078, .056], mat: C.suit });
+    seg(`${s}Leg`, `${s}Foot`, { r: [.056, .04], mat: C.suit });
+    // arms: upper and forearm plates, dark elbow and wrist
+    seg(`${s}Arm`, `${s}ForeArm`, { r: [.061, .054], f: [.16, .8], arc: 4.4, h: .45, mat: C.plate });
+    seg(`${s}ForeArm`, `${s}Hand`, { r: [.054, .045], f: [.1, .8], arc: 4.2, h: .45, mat: C.plate });
+    ball(`${s}ForeArm`, .046, C.mech);
+    cuff(`${s}ForeArm`, `${s}Hand`, .92, .036, C.mech);
+    // shoulder: layered domes over the joint, the left one heavier with exposed mechanics in front
+    const sd = basis(new V3(x * .55, .83, 0)), so = new V3(x * .55, .83, 0).normalize();
+    put(`${s}Arm`, new THREE.SphereGeometry((x > 0 ? .092 : .082) * k, 28, 12, 0, Math.PI * 2, 0, 1.5), C.plate, P(`${s}Arm`).addScaledVector(so, -.022 * k), sd, new V3(1, .72, 1.1));
+    put(`${s}Arm`, new THREE.SphereGeometry(.082 * k, 24, 10, 0, Math.PI * 2, 0, 1.3), C.plate2, at(`${s}Arm`, x * .05, -.055, 0), basis(new V3(x, .35, 0)), new V3(1, .7, 1.05));
+    if (x > 0) {
+      ball(`${s}Arm`, .04, C.mech, at(`${s}Arm`, -.02, -.03, .075));
+      put(`${s}Arm`, new THREE.CylinderGeometry(.014 * k, .014 * k, .12 * k, 10), C.mech, at(`${s}Arm`, -.06, -.06, .07), basis(new V3(1, -.4, 0)));
+    }
+    // hands: black glove, white plate on the back, slim dark fingers
+    seg(`${s}Hand`, `${s}HandMiddle1`, { r: [.034, .03], mat: C.suit, scale: new V3(1.25, 1, .75) });
+    seg(`${s}Hand`, `${s}HandMiddle1`, { r: [.036, .032], f: [.05, .9], arc: 2.2, c: -x * Math.PI / 2, h: .4, mat: C.plate, scale: new V3(1.25, 1, .78) });
+    for (const fg of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+      const b = `${s}Hand${fg}`, end = J(`${b}4`) ? `${b}4` : `${b}3`;
+      if (J(`${b}1`) && J(end)) seg(`${b}1`, end, { r: [.012, .008], mat: C.mech });
+    }
+    // legs: thigh and shin plates in front, a calf plate behind, knee cap over a dark joint
+    seg(`${s}UpLeg`, `${s}Leg`, { r: [.086, .066], f: [.14, .76], arc: 3.4, c: x * .35, h: .45, mat: C.plate });
+    seg(`${s}Leg`, `${s}Foot`, { r: [.063, .05], f: [.14, .72], arc: 3.6, h: .45, mat: C.plate });
+    seg(`${s}Leg`, `${s}Foot`, { r: [.062, .048], f: [.15, .6], arc: 1.6, c: Math.PI, h: .4, mat: C.plate2 });
+    ball(`${s}Leg`, .056, C.mech);
+    ball(`${s}Leg`, .05, C.plate, at(`${s}Leg`, 0, .012, .034), new V3(1, 1.15, .7));
+    // hip guard on the outside of each thigh
+    ball(`${s}UpLeg`, .07, C.plate, at(`${s}UpLeg`, x * .06, -.02, 0), new V3(.55, 1.15, 1));
+    // boots: white shaft and chunky shoe on a black sole and heel
+    cuff(`${s}Leg`, `${s}Foot`, .8, .05, C.mech);
+    seg(`${s}Leg`, `${s}Foot`, { r: [.062, .068], f: [.8, 1.02], h: .5, mat: C.plate });
+    seg(`${s}Foot`, `${s}Toe_End`, { r: [.072, .062], mat: C.plate, ref: UP, scale: new V3(1.2, 1, .78) });
+    seg(`${s}Foot`, `${s}Toe_End`, { r: [.076, .066], f: [-.3, 1.02], mat: C.suit, ref: UP, scale: new V3(1.25, 1, .34), off: new V3(0, -.045, 0) });
+    ball(`${s}Foot`, .068, C.plate, at(`${s}Foot`, 0, -.01, -.02), new V3(1.1, .95, 1.15));
   }
-  // torso, pelvis and waist ring
-  limb('Hips', 'Neck', .2, .21, C.suit, 'Spine1', new V3(1.12, 1, .82));
-  limb('LeftUpLeg', 'RightUpLeg', .14, .14, C.soft, 'Hips');
-  put('Spine', new THREE.TorusGeometry(.215 * k, .03 * k, 10, 36), C.gold, P('Spine'), Q(FWD, UP), new V3(1.1, .84, 1));
-  put('Neck', new THREE.TorusGeometry(.12 * k, .04 * k, 10, 28), C.blue, P('Neck'), Q(FWD, UP));
-  // helmet, visor and a small antenna
-  const hc = P('Head').lerp(P('HeadTop_End'), .45);
-  ball('Head', .235, C.suit, hc);
-  put('Head', new THREE.SphereGeometry(.22 * k, 32, 20), visorMat, hc.clone().add(new V3(0, -.01, .1).multiplyScalar(k)), null, new V3(.9, .74, .78), false);
-  put('Head', new THREE.CylinderGeometry(.009 * k, .009 * k, .17 * k, 8), C.dark, hc.clone().add(new V3(.15, .16, -.06).multiplyScalar(k)));
-  ball('Head', .022, C.gold, hc.clone().add(new V3(.15, .25, -.06).multiplyScalar(k)));
-  // life-support pack on the back, with a gold band; a small control box on the chest
-  const ch = P('Spine2');
-  put('Spine2', new RoundedBoxGeometry(.4 * k, .5 * k, .18 * k, 4, .05 * k), C.soft, ch.clone().add(new V3(0, -.04, -.21).multiplyScalar(k)));
-  put('Spine2', new RoundedBoxGeometry(.41 * k, .06 * k, .19 * k, 2, .02 * k), C.gold, ch.clone().add(new V3(0, .1, -.21).multiplyScalar(k)));
-  put('Spine2', new RoundedBoxGeometry(.2 * k, .12 * k, .06 * k, 3, .02 * k), C.blue, ch.clone().add(new V3(0, -.05, .17).multiplyScalar(k)));
-  ball('Spine2', .018, C.gold, ch.clone().add(new V3(.05, -.04, .2).multiplyScalar(k)));
+  // holster on the left thigh, on a strap
+  const lt = P('LeftUpLeg'), ld = P('LeftLeg').sub(lt), lq = basis(ld);
+  put('LeftUpLeg', new RoundedBoxGeometry(.06 * k, .24 * k, .085 * k, 3, .015 * k), C.mech, lt.clone().addScaledVector(ld, .45).add(new V3(.1, 0, -.01).multiplyScalar(k)), lq);
+  put('LeftUpLeg', new RoundedBoxGeometry(.035 * k, .09 * k, .045 * k, 2, .01 * k), C.suit, lt.clone().addScaledVector(ld, .22).add(new V3(.1, 0, -.025).multiplyScalar(k)), lq);
+  cuff('LeftUpLeg', 'LeftLeg', .38, .085, C.suit);
+
+  // torso: black core with a narrow waist, then pelvis, abdomen, breast and back plates, dark ribs at the sides
+  const tS = new V3(1.15, 1, .82);
+  seg('Hips', 'Spine1', { r: [.115, .098], mat: C.suit, bone: 'Spine', scale: tS });
+  seg('Spine1', 'Neck', { r: [.11, .125], mat: C.suit, bone: 'Spine2', scale: tS });
+  ball('Hips', .125, C.suit, at('Hips', 0, -.02, 0), new V3(1.18, .8, .85));
+  put('Hips', shell(.19 * k, .13 * k, .05 * k, 2.3, 0, .6), C.plate, at('Hips', 0, .05, .005), basis(new V3(0, -1, 0)), new V3(1.12, 1, .86));
+  seg('Spine', 'Spine2', { r: [.104, .12], f: [.12, .8], arc: 1.7, h: .25, mat: C.plate, bone: 'Spine1', scale: tS });
+  seg('Spine1', 'Neck', { r: [.126, .14], f: [.08, .82], arc: 2.7, h: .5, mat: C.plate, bone: 'Spine2', scale: tS });
+  seg('Spine1', 'Neck', { r: [.126, .14], f: [.04, .85], arc: 2.2, c: Math.PI, h: .5, mat: C.plate, bone: 'Spine2', scale: tS });
+  for (const x of [1, -1]) {
+    ball('Spine2', .052, C.plate, at('Spine2', x * .06, -.03, .08), new V3(1, .82, .55));
+    for (const z of [.025, -.02]) seg('Spine', 'Spine2', { r: [.012, .012], f: [.05, .95], mat: C.mech, bone: 'Spine1', off: new V3(x * .118, 0, z) });
+  }
+  seg('Neck', 'Head', { r: [.05, .045], mat: C.suit });
+
+  // helmet: an egg-shaped white shell, longer front to back, its rim high under the visor and low at the nape;
+  // a wraparound green visor on the lower front; the black ribbed jaw shows below it; round ear modules behind the visor
+  const hr = .135, hS = new V3(.86, .96, 1.13), hc = P('Head').lerp(P('HeadTop_End'), .42).add(new V3(0, 0, -.008).multiplyScalar(k));
+  // a point on the helmet's unit sphere (yaw az, height y) in rest-pose space, plus its outward normal
+  const onHelm = (az, y, lift = 0) => {
+    const c = Math.sqrt(1 - y * y), u = new V3(Math.sin(az) * c, y, Math.cos(az) * c);
+    const n = new V3(u.x / hS.x, u.y / hS.y, u.z / hS.z).normalize();
+    return { p: hc.clone().add(u.multiply(hS).multiplyScalar(hr * k)).addScaledVector(n, lift * k), n };
+  };
+  put('Head', helmetShell(hr * k), helmetMat(), hc, null, hS);
+  put('Head', new THREE.SphereGeometry(hr * 1.006 * k, 72, 24, Math.PI / 2 - 1.3, 2.6, 1.42, .66), visorMat, hc, null, hS, false);
+  // jaw: a black snout recessed under the visor, with vertical ribs running down to the neck
+  const jc = hc.clone().add(new V3(0, -.04, .012).multiplyScalar(k)), jR = .112, jS = new V3(.8, 1, 1.1);
+  ball('Head', jR, C.suit, jc, jS);
+  for (const az of [-.42, -.14, .14, .42]) {
+    const pt = y => { const rh = Math.sqrt(Math.max(0, jR * jR - y * y)); return jc.clone().add(new V3(Math.sin(az) * rh * jS.x, y, Math.cos(az) * rh * jS.z).multiplyScalar(k)); };
+    const a = pt(-.012), d = pt(-.062).sub(a);
+    put('Head', shell(d.length(), .0042 * k, .0035 * k, Math.PI * 2, 0, .5), C.mech, a, basis(d));
+  }
+  // ear modules: dark housing, white ring, dark inner disc with a white hub, and a short arm reaching to the visor end
+  for (const x of [1, -1]) {
+    const { p, n } = onHelm(x * 1.42, -.17), q = Q(UP, n), qt = Q(FWD, n);
+    put('Head', new THREE.CylinderGeometry(.03 * k, .032 * k, .016 * k, 24), C.mech, p.clone().addScaledVector(n, .003 * k), q);
+    put('Head', new THREE.TorusGeometry(.023 * k, .0055 * k, 8, 28), C.plate, p.clone().addScaledVector(n, .011 * k), qt);
+    put('Head', new THREE.CylinderGeometry(.017 * k, .017 * k, .006 * k, 20), C.suit, p.clone().addScaledVector(n, .011 * k), q);
+    ball('Head', .0075, C.plate, p.clone().addScaledVector(n, .013 * k));
+    const b = onHelm(x * 1.2, -.2, .004).p, d = b.clone().sub(p);
+    put('Head', shell(d.length(), .006 * k, .005 * k), C.mech, p.clone().addScaledVector(n, .004 * k), basis(d, n));
+  }
+
+  // scarf: two loose wraps round the neck and a tail over the right shoulder
+  put('Neck', new THREE.TorusGeometry(.08 * k, .03 * k, 12, 28), C.cloth, at('Neck', 0, .015, .008), Q(FWD, new V3(.15, 1, .25).normalize()), new V3(1.15, 1.1, 1));
+  put('Spine2', new THREE.TorusGeometry(.105 * k, .032 * k, 12, 28), C.cloth, at('Neck', 0, -.035, 0), Q(FWD, new V3(-.2, 1, .1).normalize()), new V3(1.12, 1.1, 1));
+  { const a = at('Neck', -.06, -.03, .08), d = at('Spine2', -.11, -.12, .13).sub(a);
+    put('Spine2', shell(d.length(), .04 * k, .05 * k), C.cloth, a, basis(d), new V3(1.3, 1, .55)); }
+
+  // cape: hangs from the shoulders round the back, draped over the right shoulder and down the front on that side;
+  // ragged hem, longest behind the right leg. Built in rest-pose space, centred under the neck, mounted on Spine2.
+  const cTop = P('Neck').add(new V3(0, -.03, -.01).multiplyScalar(k)), NA = 56, NV = 24;
+  const a0 = 2.2, a1 = Math.PI * 2 - .85;
+  const capeAt = (i, v) => {
+    const t = i / NA, a = lerp(a0, a1, t), right = Math.max(0, -Math.sin(a));
+    const L = .62 + .55 * ss(0, .55, t) - .22 * ss(.82, 1, t) + (Math.sin(i * 2.3) * .5 + Math.sin(i * 5.7 + 1) * .5) * .05 + (i % 7 === 3 ? .07 : 0);
+    const rS = .3 + .07 * right, r = lerp(.15, rS, ss(0, .06, v)) + .07 * v + Math.sin(a * 7 + 1.3) * .014 * ss(.1, .6, v);
+    return { a, d: v * L, p: new V3(Math.sin(a) * r, -v * L, Math.cos(a) * (.1 + .45 * r)).multiplyScalar(k) };
+  };
+  const cg = new THREE.BufferGeometry(), pos = [], aD = [], aA = [], idx = [];
+  for (let i = 0; i <= NA; i++) for (let j = 0; j <= NV; j++) { const c = capeAt(i, j / NV); pos.push(c.p.x, c.p.y, c.p.z); aD.push(c.d); aA.push(c.a); }
+  for (let i = 0; i < NA; i++) for (let j = 0; j < NV; j++) { const q = i * (NV + 1) + j, w = q + NV + 1; idx.push(q, w, q + 1, w, w + 1, q + 1); }
+  cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  cg.setAttribute('aD', new THREE.Float32BufferAttribute(aD, 1)); cg.setAttribute('aA', new THREE.Float32BufferAttribute(aA, 1));
+  cg.setIndex(idx); cg.computeVertexNormals();
+  const cape = put('Spine2', cg, capeMat(HERO_CAPE, k), cTop); cape.name = 'cape'; cape.userData.k = k;
+  // glowing disc pinned to the cape at the front of the right shoulder
+  { const c = capeAt(Math.round(NA * .95), .16), n = new V3(Math.sin(c.a), 0, Math.cos(c.a)), p = cTop.clone().add(c.p).addScaledVector(n, .012 * k);
+    put('Spine2', new THREE.TorusGeometry(.03 * k, .008 * k, 8, 24), C.mech, p, Q(FWD, n), null, false);
+    put('Spine2', new THREE.CircleGeometry(.024 * k, 24), C.glow, p.clone().addScaledVector(n, .002 * k), Q(FWD, n), null, false); }
+}
+// rounded, tapered tube along +Y (like pill), optionally only an arc of it: arc radians centred on angle c (0 = local +Z);
+// h squashes the end caps (1 = round, lower = flatter, for plates)
+function shell(len, rA, rB, arc = Math.PI * 2, c = 0, h = 1) {
+  const pts = [];
+  for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, rA * Math.cos(a)), rA * h * Math.sin(a))); }
+  for (let i = 0; i <= 6; i++) { const a = i / 6 * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(1e-4, rB * Math.cos(a)), len + rB * h * Math.sin(a))); }
+  return new THREE.LatheGeometry(pts, Math.max(6, Math.round(22 * arc / (Math.PI * 2))), c - arc / 2, arc);
 }
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // meshopt-compressed
 gltf.loadAsync(`${assetBase}/Xbot.glb`).then(B => {
@@ -1085,10 +1713,7 @@ gltf.loadAsync(`${assetBase}/Xbot.glb`).then(B => {
     head: bn('Head'), rHand: bn('RightHand'), rMid: bn('RightHandMiddle1') };
   mixer = new THREE.AnimationMixer(root);
   for (const n in clips) { act[n] = mixer.clipAction(clips[n]); act[n].play(); act[n].setEffectiveWeight(n === 'Idle' ? 1 : 0); }
-  // a second astronaut standing on the round stage in VISION
-  const other = SkeletonUtils.clone(root); other.position.set(ZONES[2].cx + 1.8, .9, -10.5); other.rotation.y = -2.4; scene.add(other);
-  other.traverse(o => { if (o.isMesh) o.castShadow = false; });
-  const om = new THREE.AnimationMixer(other); if (clips.Idle) { const a = om.clipAction(clips.Idle); a.play(); a.time = 1.3; } mixers.push(om);
+  prepClip();
   loaded.man = true; progress();
 }).catch(e => { if (!disposed) { console.error(e); loaded.man = true; progress(); } });
 
@@ -1104,9 +1729,10 @@ let tourFast = false;
 const TOUR_PAUSE = { walk: 5.5, run: 1.6 };
 let lastInput = -9, lastDir = 1, curStop = 0, tour = false, entering = false, started = false, modal = false;
 /* About: the corridor leads to the crew lounge. hall = null outside, else
-   { mode: 'in' (walking to the lounge) | 'btn' (to the wall button) | 'view' (reading the display) | 'out' (back to About),
-     path: [[x, z], …] still to walk, face: yaw once he arrives, run: run the long legs, open: display on, i: crew file,
-     press: press the button as soon as he gets to the lounge, pressT: when he pressed it } */
+   { mode: 'in' (walking to the lounge) | 'sofa' (to the sofa) | 'water' | 'free' (led by hand) | 'out' (back to About),
+     path: [[x, z], …] still to walk, face: yaw once he arrives, run: run the long legs, open: crew screen on, i: crew file,
+     watch: on its way to the sofa to watch the crew files (the screen comes on once he's seated),
+     press: open the crew files as soon as he gets to the lounge, pressT: when the screen came on } */
 let hall = null, hallAcc = 0, hallLast = 0, hallLock = false;
 // set when the lounge is asked for from elsewhere: he walks to About and carries straight on in (any other input cancels it)
 let hallPending = false, pressPending = false;
@@ -1148,12 +1774,6 @@ function pose(k, r, h, s) {
 /* gestures: one at a time, each a few seconds long (wave when clicked; the rest when he's been left alone) */
 let gest = null, userT = 0, idleFrom = 0, napping = false, napK = 0;
 const GEST = { wave: 2.6, stretch: 3.4, look: 3.8, glance: 2.4, gaze: 5.5 };
-// the window: he walks up to it, faces it and tips his head back to take in the galaxy
-function stars() {
-  if (!hall || hall.mode === 'out' || (hall.mode === 'in' && !inRoom())) return;
-  hall.open = false; gest = null;
-  walkTo('stars', [ROOM.starSpot], Math.PI); on.hall?.(hallInfo());
-}
 function gesture(k, o = {}) { if (gest || !started) return; gest = { k, t: 0, d: GEST[k], ...o }; }
 // how far he'd turn his head to look at p (clamped to what a neck can do)
 function yawTo(p) {
@@ -1170,7 +1790,7 @@ function wake() {
 function water() {
   if (!hall || hall.mode === 'out' || (hall.mode === 'in' && !inRoom()) || hall.water || ROOM.cup.state !== 'table') return;
   hall.open = false;
-  walkTo('water', [ROOM.canSpot], Math.PI); hall.water = 1; hall.wT = 0;
+  walkTo('water', [ROOM.canSpot], Math.PI / 2); hall.water = 1; hall.wT = 0;
   on.hall?.(hallInfo());
 }
 function canHome() { const C = ROOM.can; C.grab = C.k = C.pour = 0; C.g.position.copy(C.home); C.g.rotation.set(0, 0, 0); }
@@ -1226,22 +1846,13 @@ function record(play) {
   if (play) { const M = MUSIC; M.ctx.resume(); M.step = 0; M.next = M.ctx.currentTime + .7; M.t0 = M.next; } // (starts as the needle drops)
   on.hall?.(hallInfo());
 }
-/* coffee: from the sofa spot he leans over, picks the mug up, sits back and takes a sip (click the mug again for
-   another); before he walks anywhere he puts it back. cup.state: 'table' | 'pick' | 'held' | 'put' */
+/* coffee was removed from the lounge: ROOM.cup never leaves 'table', so the timelines below stay idle.
+   cup.state: 'table' | 'pick' | 'held' | 'put' */
 const SIP = 2.4, PICK = 1.45, SIPS = 3; // a sip's length, picking up / putting down, sips before he puts it back
-function coffee() {
-  if (!hall || hall.mode === 'out' || (hall.mode === 'in' && !inRoom())) return;
-  const CP = ROOM.cup;
-  if (CP.state === 'held') { if (now() - CP.sipT > SIP) CP.sipQ = true; return; }
-  if (CP.state !== 'table') return;
-  CP.want = true; hall.open = false;
-  if (hall.mode === 'sofa' && !hall.path.length) hall.seated = false; // already at the sofa: (stand and) reach for it
-  else sofaWalk();
-  on.hall?.(hallInfo());
-}
+function coffee() {}
 function cupHome() { const CP = ROOM.cup; Object.assign(CP, { state: 'table', want: false, t: 0, grab: 0, h: 0, sipT: -9, sipQ: false, sips: 0, resit: false }); CP.g.position.copy(CP.home); CP.g.quaternion.identity(); }
 const hallInfo = () => !hall || hall.mode === 'out' ? null
-  : { open: hall.open, i: hall.i, n: CREW.length, role: CREW[hall.i][0], focus: CREW[hall.i][1], text: CREW[hall.i][2], arrived: hall.mode !== 'in' || !hall.path.length, seated: !!hall.seated, lamp: ROOM.lamp.on, cup: ROOM.cup.state === 'held', rec: ROOM.rec.on, walkingIn: hall.mode === 'in' && hall.path.length > 0 };
+  : { open: hall.open, i: hall.i, n: CREW.length, role: CREW[hall.i][0], focus: CREW[hall.i][1], text: CREW[hall.i][2], arrived: hall.mode !== 'in' || !hall.path.length, seated: !!hall.seated, watch: !!hall.watch, lamp: ROOM.lamp.on, cup: ROOM.cup.state === 'held', rec: ROOM.rec.on, walkingIn: hall.mode === 'in' && hall.path.length > 0 };
 const inRoom = () => M_.z < ROOM.z0 - .6;
 // any new walk stands him up first; leaving the sofa he first steps out to the side of the coffee table his route is on
 function walkTo(mode, path, face, run = false) {
@@ -1250,7 +1861,8 @@ function walkTo(mode, path, face, run = false) {
   const CP = ROOM.cup;
   if (mode !== 'sofa') { CP.want = false; CP.sipQ = false; CP.sipT = -9; CP.resit = false; if (CP.state === 'held') { CP.state = 'put'; CP.t = 0; } }
   if (mode !== 'water' && hall.water) { hall.water = 0; canHome(); } // (watering cut short: the can is back on the sideboard)
-  Object.assign(hall, { mode, path, face, run, seated: false });
+  // (the crew screen is watched from the sofa: walking anywhere switches it off)
+  Object.assign(hall, { mode, path, face, run, seated: false, open: false, watch: false });
 }
 function sofaWalk() {
   const S = ROOM.sofa, sd = M_.z > S[1] ? 1 : -1, far = M_.x > S[0] + 1.2;
@@ -1259,7 +1871,7 @@ function sofaWalk() {
 // the sofa: he walks round the coffee table, turns to face the room and sits back; clicking it again stands him up
 function sofa() {
   if (!hall || hall.mode === 'out' || (hall.mode === 'in' && !inRoom())) return;
-  if (hall.seated) { hall.seated = false; on.hall?.(hallInfo()); return; }
+  if (hall.seated) { hall.seated = false; hall.open = hall.watch = false; on.hall?.(hallInfo()); return; }
   hall.open = false;
   // (already standing at the sofa, perhaps with his coffee: just sit back down)
   if (hall.mode === 'sofa' && !hall.path.length) { if (ROOM.cup.state === 'held' || ROOM.cup.state === 'table') hall.seated = true; }
@@ -1276,12 +1888,14 @@ function enterHall(press = false) {
   walkTo('in', [...(inRoom() ? [] : [ROOM.mouth, ROOM.door].filter(p => p[1] < M_.z - .5)), ROOM.stand], -2.3, true);
   hall.press = press; on.hall?.(hallInfo());
 }
-// the wall button: he walks over and presses it; pressing it again switches the display off
+// the crew files: he sits down on the sofa and the big screen across from it powers on once he's settled
+// (already seated: it comes straight on); asked again, the screen switches off and he stays where he is
 function pressBtn() {
   if (!hall || hall.mode === 'out') return enterHall(true);
-  if (hall.open) { hall.open = false; on.hall?.(hallInfo()); return; }
+  if (hall.open || hall.watch) { hall.open = hall.watch = false; on.hall?.(hallInfo()); return; }
   if (hall.mode === 'in' && !inRoom()) { hall.press = true; return; }
-  walkTo('btn', [ROOM.btn], Math.PI); on.hall?.(hallInfo());
+  if (!(hall.seated || (hall.mode === 'sofa' && !hall.path.length && ROOM.cup.state === 'table'))) sofaWalk();
+  hall.watch = true; hall.seated = hall.seated || !hall.path.length; on.hall?.(hallInfo());
 }
 // skip the walk down the corridor: cut through black and he is standing in the lounge
 let skipping = false;
@@ -1311,8 +1925,192 @@ function endTour() { if (!tour) return; tour = false; on.tour?.(null); }
 // walking is the default; a fast scroll (or a menu jump) makes him run
 let scrollRate = 0, running = false;
 const RUN_RATE = 5.5; // decayed metres of scroll input: ~3+ wheel notches in quick succession
+/* Past Contact: keep scrolling forward at the last room and he walks out of the building into the soul scene
+   (soulScene.js, mounted by the overlay while this loop is paused). Coming back: resumeFromSoul (scrolled back)
+   or rebirth (scrolled on: he re-forms out of dust at Home). */
+let soul = false, beyondAcc = 0;
+const BEYOND = 6; // metres of forward scroll at Contact before he leaves
+function goBeyond() {
+  if (soul || !started || entering || hall) return;
+  soul = true; beyondAcc = 0; endTour(); hallPending = pressPending = false; lastInput = -9;
+  xT = M_.x; disintegrate();
+  // he crumbles to dust where he stands; as the last of it blows away, cut through black into the soul scene
+  // (the front takes ~2.1 s to climb him; the last ash is still drifting when the screen dips to black)
+  later(() => on.fade?.(true), 3300);
+  later(() => { app.stop(); clearDis(); man.visible = blob.visible = true; on.soul?.(); }, 3850);
+}
+// random points on the surface of his (visible) parts, in world space, as he is posed right now
+// (area-weighted: the head and visor are far denser meshes than the limbs, so per-triangle picks would pile onto the head)
+function sampleMan(N) {
+  man.updateMatrixWorld(true);
+  const tris = []; // world-space triangles, 9 floats each
+  const a = new V3(), b = new V3(), c = new V3(), ab = new V3(), ac = new V3();
+  man.traverse(o => {
+    if (!o.isMesh || !o.geometry?.attributes.position || o.material?.type === 'MeshBasicMaterial') return;
+    for (let p = o; p; p = p.parent) if (!p.visible && p !== man) return;
+    const g = o.geometry, P = g.attributes.position, n = g.index ? g.index.count : P.count;
+    for (let t = 0; t + 2 < n; t += 3) {
+      const ix = k => (g.index ? g.index.getX(t + k) : t + k);
+      a.fromBufferAttribute(P, ix(0)).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P, ix(1)).applyMatrix4(o.matrixWorld);
+      c.fromBufferAttribute(P, ix(2)).applyMatrix4(o.matrixWorld);
+      tris.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    }
+  });
+  const T = tris.length / 9, cum = new Float32Array(T); let total = 0;
+  for (let t = 0; t < T; t++) {
+    a.fromArray(tris, t * 9); ab.fromArray(tris, t * 9 + 3).sub(a); ac.fromArray(tris, t * 9 + 6).sub(a);
+    total += ab.cross(ac).length() * .5; cum[t] = total;
+  }
+  const out = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    if (!T || !total) { out.set([M_.x + (Math.random() - .5) * .5, Math.random() * 1.8, (Math.random() - .5) * .4], i * 3); continue; }
+    const r = Math.random() * total; let lo = 0, hi = T - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < r) lo = m + 1; else hi = m; }
+    a.fromArray(tris, lo * 9); b.fromArray(tris, lo * 9 + 3); c.fromArray(tris, lo * 9 + 6);
+    let u = Math.random(), v = Math.random(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+    a.multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v);
+    out.set([a.x, a.y, a.z], i * 3);
+  }
+  return out;
+}
+/* disintegrate: a burning front sweeps up through him on a slant. The body is really cut away behind it (a world-
+   space clipping plane on his materials) and every grain peels off exactly as the front reaches it: a white-hot
+   spark, an orange ember, then grey ash carried off on a turbulent gust; the heavier flakes fall instead.
+   The plane is on his materials from load (parked far below the floor), so nothing recompiles when it starts. */
+const DIS = { t: -1, pts: null, n: new V3(.32, 1, -.12).normalize(), p0: 0, p1: 1, dur: 1.9, lead: .2, hide: [] };
+const DIS_CLIP = new THREE.Plane(DIS.n, 1e4);
+function prepClip() {
+  renderer.localClippingEnabled = true;
+  const mats = m => (Array.isArray(m) ? m : [m]);
+  const mine = new Set(); man.traverse(o => { if (o.isMesh) mats(o.material).forEach(m => m && mine.add(m)); });
+  // a material also used outside him would be cut too: leave those (and raw shaders, which ignore planes) unclipped
+  const shared = new Set();
+  scene.traverse(o => {
+    if (!o.isMesh) return; for (let p = o; p; p = p.parent) if (p === man) return;
+    mats(o.material).forEach(m => { if (mine.has(m)) shared.add(m); });
+  });
+  mine.forEach(m => { if (!shared.has(m) && !m.isShaderMaterial) { m.clippingPlanes = [DIS_CLIP]; m.clipShadows = true; } });
+}
+function clearDis() {
+  if (DIS.pts) { scene.remove(DIS.pts); DIS.pts.geometry.dispose(); DIS.pts.material.dispose(); }
+  DIS.pts = null; DIS.t = -1; DIS_CLIP.constant = 1e4;
+  DIS.hide.forEach(h => { h.o.visible = h.v; }); DIS.hide = [];
+}
+function disintegrate() {
+  clearDis();
+  const N = LOW ? 6000 : 14000, pos = sampleMan(N), vel = new Float32Array(N * 3), at = new Float32Array(N), ar = new Float32Array(N), ah = new Float32Array(N);
+  const n = DIS.n; let p0 = Infinity, p1 = -Infinity;
+  const proj = i => n.x * pos[i * 3] + n.y * pos[i * 3 + 1] + n.z * pos[i * 3 + 2];
+  for (let i = 0; i < N; i++) { const d = proj(i); p0 = Math.min(p0, d); p1 = Math.max(p1, d); }
+  p0 -= .02; p1 += .02; DIS.p0 = p0; DIS.p1 = p1;
+  for (let i = 0; i < N; i++) {
+    // released when the front passes it (a little jitter so the edge is ragged, not ruled)
+    at[i] = DIS.lead + (proj(i) - p0) / (p1 - p0) * DIS.dur + (Math.random() - .5) * .07;
+    ar[i] = Math.random(); ah[i] = Math.random() < .16 ? 1 : 0;
+    const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, s = Math.sqrt(1 - u * u), k = .12 + Math.random() * .22;
+    vel.set([Math.cos(a) * s * k + .12, u * k + .1, Math.sin(a) * s * k], i * 3);
+  }
+  // parts drawn with raw shaders (the visor) can't be clipped: they wink out as the front reaches them
+  man.updateMatrixWorld(true);
+  man.traverse(o => {
+    if (!o.isMesh || !o.material?.isShaderMaterial) return;
+    const c = new THREE.Box3().setFromObject(o).getCenter(new V3());
+    DIS.hide.push({ o, v: o.visible, at: DIS.lead + (n.dot(c) - p0) / (p1 - p0) * DIS.dur });
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aV', new THREE.BufferAttribute(vel, 3));
+  g.setAttribute('aT', new THREE.BufferAttribute(at, 1)); g.setAttribute('aR', new THREE.BufferAttribute(ar, 1));
+  g.setAttribute('aH', new THREE.BufferAttribute(ah, 1));
+  DIS.pts = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: { uT: { value: 0 }, uPR: { value: app.pixelRatio } },
+    vertexShader: `attribute vec3 aV; attribute float aT, aR, aH; uniform float uT, uPR; varying vec3 vC; varying float vA;
+      void main(){
+        float a = uT - aT, alive = step(0., a); a = max(a, 0.);
+        vec3 p = position + aV * a;
+        p += vec3(1.5, .5, -.3) * a * a * .5 * (1. - aH) * (.7 + aR * .6);  // the gust picks up
+        p.y -= aH * a * a * 2.4; p.y = max(p.y, .01);                        // heavy flakes drop to the floor
+        float tk = min(a * 1.1, 1.6);                                         // turbulence grows as it drifts
+        p += vec3(sin(p.y * 3.1 + uT * 1.7 + aR * 6.), sin(p.z * 2.7 + uT * 1.3 + aR * 9.) * .6, cos(p.x * 2.3 + uT * 1.9 + aR * 4.)) * .2 * tk * tk;
+        p += vec3(sin(p.z * 7. + uT * 3.1), cos(p.x * 6. + uT * 2.7), sin(p.y * 8. + uT * 2.2)) * .035 * tk;
+        vec4 mv = modelViewMatrix * vec4(p, 1.);
+        float life = 1.3 + aR * 1.3 - aH * .5, f = a / life;
+        gl_PointSize = clamp((15. + aH * 16.) * (1. - f * .55) / -mv.z, 1., 4.) * uPR;
+        // white-hot at the front → ember → ash
+        vec3 c = mix(vec3(2.4, 2.2, 1.9), vec3(2.3, 1.05, .38), smoothstep(0., .1, a));
+        vC = mix(c, vec3(.62, .6, .58), smoothstep(.12, .75, a));
+        vA = alive * (1. - smoothstep(.45, 1., f)) * (.55 + .45 * aR);
+        gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 c = gl_PointCoord - .5; float r = dot(c, c); if (r > .25) discard;
+      gl_FragColor = vec4(vC, vA * smoothstep(.25, .02, r)); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  }));
+  DIS.pts.frustumCulled = false; scene.add(DIS.pts);
+  DIS.t = 0; app.flash(.08);
+}
+function disFrame(dt) {
+  if (DIS.t < 0 || !DIS.pts) return;
+  DIS.t += dt;
+  DIS.pts.material.uniforms.uT.value = DIS.t; DIS.pts.material.uniforms.uPR.value = app.pixelRatio;
+  // the cut follows the front; unclippable parts go as it reaches them; the contact shadow thins out with him
+  const k = (DIS.t - DIS.lead) / DIS.dur;
+  DIS_CLIP.constant = -lerp(DIS.p0, DIS.p1, clamp(k, -1, 1.2));
+  DIS.hide.forEach(h => { if (DIS.t > h.at) h.o.visible = false; });
+  blob.visible = k < .35;
+  if (k > 1.05 && man.visible) man.visible = false;
+}
+function place(i) {
+  M_.x = ZONES[i].stop; M_.z = 0; M_.v = M_.s = 0; xT = M_.x; curStop = i; running = false; lastInput = -9; snapCam = true;
+}
+function resumeFromSoul(i) {
+  if (!soul) return;
+  soul = false; beyondAcc = 0;
+  if (i != null && i !== ZONES.length - 1) place(i); else { curStop = ZONES.length - 1; xT = ZONES[curStop].stop; lastInput = -9; }
+  app.start();
+}
+/* rebirth: dust pulled in from all around converges onto his body at Home; he appears as it lands, with a soft flash */
+const REB = { t: -1, pts: null, shown: false };
+function rebirth() {
+  soul = false; beyondAcc = 0;
+  place(0); M_.yaw = Math.PI * .9; M_.idleT = 2;
+  man.visible = false; blob.visible = false;
+  REB.pts?.geometry.dispose(); REB.pts?.material.dispose(); if (REB.pts) scene.remove(REB.pts); REB.pts = null;
+  // targets: points on his own parts, in the pose he will appear in
+  man.position.set(M_.x, 0, 0); man.rotation.y = M_.yaw;
+  const N = LOW ? 2500 : 5000, to = sampleMan(N), from = new Float32Array(N * 3), dl = new Float32Array(N), v = new V3();
+  for (let i = 0; i < N; i++) {
+    v.fromArray(to, i * 3);
+    const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, R = 3 + Math.random() * 7, sq = Math.sqrt(1 - u * u);
+    from.set([v.x + Math.cos(a) * sq * R, Math.max(.05, v.y + u * R * .6 + 2), v.z + Math.sin(a) * sq * R], i * 3);
+    dl[i] = Math.random();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(to, 3)); g.setAttribute('aFrom', new THREE.BufferAttribute(from, 3));
+  g.setAttribute('aD', new THREE.BufferAttribute(dl, 1));
+  REB.pts = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: { uK: { value: 0 }, uOut: { value: 0 }, uPR: { value: app.pixelRatio } },
+    vertexShader: `attribute vec3 aFrom; attribute float aD; uniform float uK, uOut, uPR; varying float vA;
+      void main(){ float k = clamp((uK - aD * .35) / .65, 0., 1.); k = 1. - pow(1. - k, 3.);
+        vec3 p = mix(aFrom, position, k); p.y += sin(k * 3.1416) * .4;
+        vec4 mv = modelViewMatrix * vec4(p, 1.); gl_PointSize = clamp(14. / -mv.z, 1., 3.) * uPR;
+        vA = smoothstep(0., .25, uK) * (1. - uOut) * (.35 + .65 * k); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying float vA; void main(){ vec2 c = gl_PointCoord - .5; float r = dot(c, c); if (r > .25) discard;
+      gl_FragColor = vec4(vec3(1.4, 1.38, 1.32), vA * smoothstep(.25, .02, r)); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  }));
+  REB.pts.frustumCulled = false; scene.add(REB.pts);
+  REB.t = 0; REB.shown = false;
+  app.start();
+}
+function rebirthFrame(dt) {
+  if (REB.t < 0 || !REB.pts) return;
+  REB.t += dt;
+  const U = REB.pts.material.uniforms;
+  U.uK.value = clamp(REB.t / 2.4); U.uOut.value = clamp((REB.t - 2.5) / .6); U.uPR.value = app.pixelRatio;
+  if (!REB.shown && REB.t > 2.3) { REB.shown = true; man.visible = blob.visible = true; app.flash(.22); }
+  if (REB.t > 3.2) { scene.remove(REB.pts); REB.pts.geometry.dispose(); REB.pts.material.dispose(); REB.pts = null; REB.t = -1; }
+}
 function nudge(d) {
-  if (!started || entering || modal) return;
+  if (!started || entering || modal || soul || (REB.t >= 0 && !REB.shown)) return;
   if (hall) {
     // in the lounge, with the display on, one scroll gesture flips one crew file; a pause of .45 s starts a new
     // gesture (trackpad inertia keeps sending events, so the gesture stays locked until they stop)
@@ -1324,6 +2122,10 @@ function nudge(d) {
     return;
   }
   endTour(); hallPending = pressPending = false;
+  // standing at Contact and still scrolling forward: he heads out of the building
+  const lastZ = ZONES.length - 1;
+  if (d > 0 && curStop === lastZ && Math.abs(M_.x - ZONES[lastZ].stop) < 2.5) { beyondAcc += d; if (beyondAcc > BEYOND) return goBeyond(); }
+  else if (d < 0) beyondAcc = 0;
   xT = clamp(xT + d, X0 + 1, X1); lastInput = now(); if (Math.abs(d) > .01) lastDir = Math.sign(d);
   scrollRate += Math.abs(d); if (scrollRate > RUN_RATE) running = true;
 }
@@ -1416,7 +2218,7 @@ function followCursor() {
   return dir > 0 ? 'Walk →' : '← Walk';
 }
 listen(window, 'keydown', e => {
-  if (!started || entering || modal) return;
+  if (!started || entering || modal || soul) return;
   if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
   if (hall) {
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); hallGo(hall.i + 1); }
@@ -1424,12 +2226,16 @@ listen(window, 'keydown', e => {
     if (e.key === 'Escape') { if (hall.open) pressBtn(); else if (hall.seated) sofa(); else exitHall(); }
     return;
   }
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); goTo(Math.min(ZONES.length - 1, curStop + 1)); }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+    e.preventDefault();
+    if (curStop === ZONES.length - 1 && Math.abs(M_.x - ZONES[curStop].stop) < 2.5) goBeyond();
+    else goTo(Math.min(ZONES.length - 1, curStop + 1));
+  }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); goTo(Math.max(0, curStop - 1)); }
 });
 let enterT = -1, snapCam = false;
 function goTo(i, keepTour) {
-  if (!started || entering) return; if (!keepTour) endTour(); hallPending = pressPending = false;
+  if (!started || entering || soul) return; if (!keepTour) endTour(); hallPending = pressPending = false;
   if (hall) {
     // About: walk back out of the hall. Anywhere else: cut through black rather than walk through the walls
     if (i === 4) { exitHall(); curStop = 4; return; }
@@ -1468,7 +2274,7 @@ function pickAt(px, py) {
   const h = ray.intersectObjects(hits, false).find(x => {
     const k = x.object.userData.kind;
     if (x.object.userData.lounge) return lounge;
-    return k === 'hall' ? !hall : k === 'role' || k === 'crewbtn' ? lounge : k === 'photo' ? !inRoom() : true;
+    return k === 'hall' ? !hall : k === 'role' ? lounge : k === 'photo' ? !inRoom() : true;
   });
   return h && h.distance < 40 ? h.object : null;
 }
@@ -1478,18 +2284,15 @@ function click() {
     if (Math.abs(M_.x - ZONES[3].stop) > 4) return goTo(3);
     enterSet();
   }
-  // a vitrine previews its project right here; only the door leads to the set
-  if (u.kind === 'vitrine') on.lightbox?.(`${imgBase}/${WORK[u.i][0]}.jpg`, u.label);
   if (u.kind === 'screen' || u.kind === 'photo') on.lightbox?.(`${imgBase}/${u.img}.jpg`);
   if (u.kind === 'hall') enterHall();
-  if (u.kind === 'crewbtn') pressBtn();
+  if (u.kind === 'mail') window.location.href = u.href;
   if (u.kind === 'sofa') sofa();
   if (u.kind === 'lamp') { ROOM.lamp.on = !ROOM.lamp.on; on.hall?.(hallInfo()); }
   if (u.kind === 'mug') coffee();
   if (u.kind === 'man') gesture('wave');
   if (u.kind === 'plant') water();
   if (u.kind === 'record') record(!ROOM.rec.on);
-  if (u.kind === 'window') stars();
   if (u.kind === 'mood') { ROOM.mood.i = (ROOM.mood.i + 1) % MOODS.length; on.toast?.(`Mood: ${MOODS[ROOM.mood.i].name}`, ''); }
   if (u.kind === 'clock') {
     gesture('glance', { at: ROOM.clock.g.getWorldPosition(new V3()) });
@@ -1502,17 +2305,41 @@ function click() {
   if (u.kind === 'phone') {
     const P = ROOM.phone; P.pend = false; P.next = now() + 40; P.i = (P.i + 1) % TEASERS.length; on.toast?.(...TEASERS[P.i]);
   }
-  // the display: the next file (wrapping round), or the button if it is off
+  // the screen: the next file (wrapping round), or, while it's off, sit down to watch
   if (u.kind === 'role') { if (hall?.open) hallGo((hall.i + 1) % CREW.length); else pressBtn(); }
 }
 
 /* ---------------- loading / intro ---------------- */
 const loaded = { man: false, fonts: false };
 let ready = false;
-function progress() { if (loaded.man && loaded.fonts && !ready && !disposed) { ready = true; on.ready?.(); } }
+let warming = false;
+function progress() {
+  if (!loaded.man || !loaded.fonts || ready || warming || disposed) return;
+  warming = true;
+  // hidden behind the loading counter: compile every shader and upload every texture now, then draw each room once
+  // off-screen (one per frame, so the galaxy keeps moving), so walking out of the galaxy never stalls on first use
+  warmUp().catch(() => {}).then(() => { if (!disposed) { ready = true; on.ready?.(); } });
+}
+async function warmUp() {
+  const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+  try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); else renderer.compile(scene, cam); } catch (e) { /* not fatal */ }
+  if (disposed || startZone > 0) return;
+  const rt = new THREE.WebGLRenderTarget(LOW ? 192 : 320, LOW ? 108 : 180), wc = cam.clone(), cfg = {};
+  const prevVis = GAL.pts?.visible;
+  try {
+    for (let i = 0; i < ZONES.length && !disposed; i++) {
+      await frame();
+      const x = ZONES[i].stop; camCfg(x, cfg);
+      wc.position.set(x + cfg.ox, cfg.oy, cfg.oz); wc.lookAt(x + cfg.lx, cfg.ly, cfg.lz); wc.updateMatrixWorld();
+      if (GAL.pts) GAL.pts.visible = false;
+      renderer.setRenderTarget(rt); renderer.render(scene, wc); renderer.setRenderTarget(null);
+      if (GAL.pts) GAL.pts.visible = prevVis;
+    }
+  } finally { renderer.setRenderTarget(null); rt.dispose(); }
+}
 Promise.race([
   // the stylesheet must be registered before document.fonts.load can fetch the faces
-  fontsReady.then(() => Promise.all(['300 120px Unbounded', '300 120px "Inter Tight"', '400 120px "Inter Tight"', '400 64px "IBM Plex Mono"', '500 90px "IBM Plex Mono"'].map(f => document.fonts.load(f)))),
+  fontsReady.then(() => Promise.all(['300 120px Unbounded', '500 120px Unbounded', '300 120px "Inter Tight"', '400 120px "Inter Tight"', '400 64px "IBM Plex Mono"', '500 90px "IBM Plex Mono"'].map(f => document.fonts.load(f)))),
   new Promise(r => later(r, 6000)),
 ]).catch(() => {}).then(() => {
   if (disposed) return;
@@ -1524,11 +2351,15 @@ const startZone = Math.max(0, ZONES.findIndex(z => z.id === startRoom));
 function enterBuilding() {
   if (started || !ready) return;
   started = true; introT = 0; xT = ZONES[curStop].stop;
+  // the LED reels stay off the network during loading; they buffer quietly once the intro glide has settled
+  later(preloadReels, 6500);
 }
+function preloadReels() { leds.forEach(l => { if (l.v.preload !== 'auto') { l.v.preload = 'auto'; l.v.load(); } }); }
 if (startZone > 0) {
   // coming back from the set: skip the galaxy and land in that room
   M_.x = ZONES[startZone].stop - 4; curStop = startZone;
   introT = 2; snapCam = true; started = true; xT = ZONES[startZone].stop;
+  later(preloadReels, 1500);
 }
 
 /* ---------------- frame loop ---------------- */
@@ -1544,12 +2375,33 @@ function camCfg(x, out) {
   out.fogD = lerp(ZONES[i0].fog[1], ZONES[i1].fog[1], t);
   return out;
 }
+/* Contact: a camera that frames the active wall layout's text box in the screen area left free by the overlay.
+   The free areas mirror BuildingLanding.css: above 820px the copy panel is bottom-left (34px + 460px max width)
+   and the nav is ~92px tall; at 820px and below the panel spans the bottom (~350px with its 96px offset).
+   Everything stays above the centred scroll hint. Distance is solved for the default 42° FOV; if that would put the
+   camera too far out (into the fog, past the floor), it stays at the limit and widens the FOV instead. */
+const CF = { p: new V3(), l: new V3(), fov: 42 };
+function contactFit(a) {
+  const W_ = window.innerWidth, H_ = window.innerHeight, mob = W_ <= 820;
+  const l = mob ? 16 : Math.min(34 + 460 + 28, W_ * .5), r = W_ - (mob ? 16 : 32), t = mob ? 84 : 92;
+  const b = Math.max(t + 80, Math.min(H_ / 2 - 30, mob ? H_ - 366 : H_));
+  const u0 = 2 * l / W_ - 1, u1 = 2 * r / W_ - 1, v0 = 1 - 2 * b / H_, v1 = 1 - 2 * t / H_;
+  const [x0, x1, y0, y1] = CONTACT.L[CONTACT.tall ? 'tall' : 'wide'].box;
+  const need = (x1 - x0) / ((u1 - u0) * a) > (y1 - y0) / (v1 - v0) ? (x1 - x0) / ((u1 - u0) * a) : (y1 - y0) / (v1 - v0); // tan(fov/2) × distance
+  let tv = Math.tan(THREE.MathUtils.degToRad(21)), D = need / tv;
+  if (D > 24) { D = 24; tv = need / D; }
+  CF.fov = Math.min(78, THREE.MathUtils.radToDeg(2 * Math.atan(tv)));
+  const x = (x0 + x1) / 2 - (u0 + u1) / 2 * D * tv * a, y = (y0 + y1) / 2 - (v0 + v1) / 2 * D * tv;
+  // eye height kept sensible; if clamped, it looks up / down at the same wall point instead
+  CF.p.set(x, clamp(y, 1.6, 8), CONTACT.z + D); CF.l.set(x, y, CONTACT.z);
+}
 const galP = new V3(), galL = new V3(), tmpV = new V3();
 let camX = M_.x, labLast = '', cursorLast = '';
 camCfg(M_.x, C); camPos.set(M_.x + C.ox, C.oy, C.oz); camLook.set(M_.x + C.lx, C.ly, C.lz);
 
 app.onFrame(({ t, dt, mouse }) => {
   shaftMats.forEach(m => { m.uniforms.uT.value = t; });
+  rebirthFrame(dt); disFrame(dt);
   const T = now();
   // snap to a room after input stops; guided tour
   // asked for the hall from another room: once he reaches About he walks straight on in
@@ -1591,25 +2443,23 @@ app.onFrame(({ t, dt, mouse }) => {
     M_.s = damp(M_.s, sT, sT > M_.s ? 2.2 : 4, dt);
     if (dist > 1e-4) { const k = Math.min(dist, M_.s * dt) / dist; M_.x += dx * k; M_.z += dz * k; }
     // led by hand he can be pointed straight at the furniture: he slides round it
-    if (hall.mode === 'free' || hall.mode === 'stars') { const p = freeResolve([M_.x, M_.z]); M_.x = p[0]; M_.z = p[1]; }
+    if (hall.mode === 'free') { const p = freeResolve([M_.x, M_.z]); M_.x = p[0]; M_.z = p[1]; }
     sp = M_.s; M_.v = 0;
     // arrived: the last point is reached and he has stopped
     if (wp && P.length === 1 && dist < .02) {
       P.length = 0; M_.s = sp = 0;
       if (hall.mode === 'out') { hall = null; M_.z = 0; xT = M_.x; }
       else if (hall.mode === 'in') { on.hall?.(hallInfo()); if (hall.press) { hall.press = false; pressBtn(); } }
-      else if (hall.mode === 'btn') { hall.pressT = T; hall.open = true; ROOM.holo.g = 1; on.hall?.(hallInfo()); }
       else {
         if (hall.mode === 'sofa') hall.seated = !ROOM.cup.want;
         if (hall.mode === 'water' && hall.water % 2) { hall.water++; hall.wT = 0; }
-        if (hall.mode === 'stars') { gest = null; gesture('gaze'); }
         on.hall?.(hallInfo());
       }
     }
     if (hall) {
-      // pressed the button: a beat to watch it power up, then he steps back to read it
-      if (hall.mode === 'btn' && hall.pressT > 0 && T - hall.pressT > .7) { hall.pressT = -1; walkTo('view', [ROOM.view], Math.PI); }
-      // face the way he walks; once there, turn to the room / the button / the display
+      // sat down to watch the crew files: once he's settled back into the sofa, the screen powers on
+      if (hall.watch && hall.seated && sitK > .9) { hall.watch = false; hall.pressT = T; hall.open = true; ROOM.holo.g = 1; on.hall?.(hallInfo()); }
+      // face the way he walks; once there, turn to the room / the sofa
       if (sp > .25 && dist > .35) { M_.yaw = angDamp(M_.yaw, Math.atan2(dx, dz), 6, dt); M_.idleT = 0; }
       else M_.yaw = angDamp(M_.yaw, hall.face, 3, dt);
     }
@@ -1675,7 +2525,7 @@ app.onFrame(({ t, dt, mouse }) => {
         if (w === 4) {
           CN.pour = ss(0, .6, e) * (1 - ss(2.6, 3.2, e));
           if (e > 1.6 && !hall.grew) { hall.grew = true; PL.kT = Math.min(1.35, PL.kT + .09); PL.sway = T; }
-          if (e >= 3.3) { hall.grew = false; walkTo('water', [ROOM.canSpot], Math.PI); hall.water = 5; }
+          if (e >= 3.3) { hall.grew = false; walkTo('water', [ROOM.canSpot], Math.PI / 2); hall.water = 5; }
         }
       }
     }
@@ -1693,11 +2543,12 @@ app.onFrame(({ t, dt, mouse }) => {
       if (gest.k === 'glance') { X.hy = yawTo(gest.at) * env; X.hp = -.15 * env; }
       if (gest.k === 'gaze') { X.hp = -.5 * env; X.sp = -.12 * env; X.hy = Math.sin(gest.t * .9) * .18 * env; }
     }
-    // left alone for a while: a stretch, a look round or a wave standing up; a nap on the sofa
-    if (sp > .05 || hall?.path.length || !started || introT < 1 || entering || modal) idleFrom = T;
+    // left alone in the lounge for a while: a stretch, a look round or a wave standing up; a nap on the sofa
+    // (only in the lounge: in the other rooms he just stands)
+    if (!hall || sp > .05 || hall.path.length || !started || introT < 1 || entering || modal) idleFrom = T;
     const idle = T - Math.max(idleFrom, userT);
     const busy = gest || hall?.water || ROOM.cup.state !== 'table' || hall?.open;
-    if (!busy && !hall?.seated && idle > 20) { gesture(['stretch', 'look', 'wave'][Math.floor(Math.random() * 3)]); idleFrom = T; }
+    if (hall && !busy && !hall.seated && idle > 20) { gesture(['stretch', 'look', 'wave'][Math.floor(Math.random() * 3)]); idleFrom = T; }
     if (!busy && hall?.seated && sitK > .97 && idle > 25) napping = true;
     if (!hall?.seated) napping = false;
     napK = damp(napK, napping ? 1 : 0, napping ? .8 : 6, dt);
@@ -1724,6 +2575,8 @@ app.onFrame(({ t, dt, mouse }) => {
       follow.time = ph * follow.getClip().duration;
     }
     mixer.update(dt);
+    for (const U of capes) U.uTime.value = t;
+    HERO_CAPE.uSpeed.value = damp(HERO_CAPE.uSpeed.value, Math.min(sp, 5), 3, dt); HERO_CAPE.uSit.value = sitE;
     const CP = ROOM.cup;
     if (bones) { man.updateMatrixWorld(); pose(sitE, cr, CP.h, cs); }
     // the mug sits in his right palm once picked up (sliding there over the grab), and tips toward his visor to sip
@@ -1761,20 +2614,28 @@ app.onFrame(({ t, dt, mouse }) => {
   tP.set(camX + C.ox + mouse.sx * .9, C.oy + mouse.sy * .35, C.oz);
   tL.set(camX + C.lx + mouse.sx * .5, C.ly + mouse.sy * .3, C.lz);
   let fovT = 42;
+  {
+    // Contact: arriving, blend to a camera fitted to the wall text for this screen, so on any size (phone, tablet,
+    // 4:3, 16:9, ultrawide) none of it is cropped, under the copy panel or under the scroll hint
+    const fw = ss(.4, 1, zoneF(M_.x) - (ZONES.length - 2));
+    if (fw > 0) {
+      contactFit(cam.aspect);
+      tP.lerp(tmpV.copy(CF.p).add(camTmp.set(mouse.sx * .3, mouse.sy * .12, 0)), fw);
+      tL.lerp(tmpV.copy(CF.l).add(camTmp.set(mouse.sx * .15, mouse.sy * .08, 0)), fw);
+      fovT = lerp(fovT, CF.fov, fw);
+    }
+  }
   if (hall && M_.z < -1.5) {
     const por = clamp((1.2 - cam.aspect) / .7), cx = ROOM.cx;
-    if (hall.open && hall.mode === 'view') {
-      // over his shoulder, framing the crew display; pulled back on narrow (portrait) screens so the panel fits
-      // (but never back through the lounge's front wall)
-      const back = Math.min(Math.max(6.4, 5.6 / cam.aspect), ROOM.z0 - .8 - ROOM.pz);
-      tP.set(ROOM.px + lerp(-.9, .05, por) + mouse.sx * .3, 1.75 + mouse.sy * .12, ROOM.pz + back);
-      tL.set(ROOM.px + lerp(-.45, .05, por) + mouse.sx * .12, ROOM.py - .2 + mouse.sy * .08, ROOM.pz);
-    } else if (inRoom()) {
-      // the lounge from just inside the doorway, wide enough for the sofa on the left and the button at the back;
-      // portrait follows him instead
+    if (inRoom()) {
+      // the lounge camera from just inside the doorway; it drifts sideways with him and pans further toward
+      // his side of the room, so the sofa wall, the glass wall and the window wall all come into view
       fovT = lerp(56, 62, por);
-      tP.set(cx + 1.8 + mouse.sx * .3, 2.8 + mouse.sy * .12, ROOM.z0 - .9);
-      tL.set(lerp(cx - 1.6, M_.x, .15 + por * .6) + mouse.sx * .3, 1.2 + mouse.sy * .1, ROOM.z0 - 8);
+      const off = M_.x - (cx + 2.2);
+      const camX = clamp(cx + 1.8 + off * .55, cx - 3.8, cx + 4.0);
+      const lookX = clamp(cx - 1.0 + off * 2.2, cx - 4.8, cx + 5.2);
+      tP.set(camX + mouse.sx * .3, 2.8 + mouse.sy * .12, ROOM.z0 - .9);
+      tL.set(lookX + mouse.sx * .3, 1.2 + mouse.sy * .1, ROOM.z0 - 8);
       // sitting on the sofa: a cosy three-quarter view of him from across the coffee table
       if (sitE > .001) {
         const sx = ROOM.sx, sz = ROOM.SZ;
@@ -1782,6 +2643,18 @@ app.onFrame(({ t, dt, mouse }) => {
         tmpV.set(sx + lerp(3.9, 4.8, por) + mouse.sx * .2, 1.65 + mouse.sy * .1, sz + 2 + por * .5); tP.lerp(tmpV, sitE);
         tmpV.set(sx + .5 + mouse.sx * .1, lerp(.9, .45, por) + mouse.sy * .06, sz + lerp(.75, .3, por)); tL.lerp(tmpV, sitE);
         fovT = lerp(fovT, 48, sitE);
+        // watching the crew files: from the sofa at his eye line, across the room to the big screen, blending in as
+        // it powers on. The field of view is fitted so the whole screen shows on any aspect; on landscape the screen
+        // sits right of centre, clear of the lounge panel bottom-left
+        const wk = sitE * ss(0, 1, ROOM.holo.on);
+        if (wk > .001) {
+          const camPx = sx - .4, D = ROOM.px - camPx, off = lerp(1.15, 0, por);
+          tmpV.set(camPx + mouse.sx * .05, 1.95 + mouse.sy * .06, sz + .3 + mouse.sx * .15); tP.lerp(tmpV, wk);
+          tmpV.set(ROOM.px, ROOM.py - .05 + mouse.sy * .05, sz - off); tL.lerp(tmpV, wk);
+          const halfW = 2.75 + off + lerp(.9, .25, por), halfH = 1.95;
+          const fit = 2 * Math.atan(Math.max(halfW / (D * cam.aspect), halfH / D)) * 180 / Math.PI;
+          fovT = lerp(fovT, fit, wk);
+        }
       }
     } else {
       // down the corridor: a chase camera behind him, whichever way he walks
@@ -1806,6 +2679,20 @@ app.onFrame(({ t, dt, mouse }) => {
       tL.lerpVectors(galL, tL, k); cl = 100;
     }
   }
+  // the 3D galaxy: gathers in on load, tilts with the pointer (real parallax), then flattens into the screen
+  // and fades as the camera pulls back into the hall; hidden (no cost) once the intro is over
+  if (GAL.pts) {
+    const it = introT < 0 ? 0 : introT, flat = ss(0, .32, it), U = GAL.pts.material.uniforms;
+    GAL.pts.visible = it < .42;
+    if (GAL.pts.visible) {
+      U.uT.value = t; U.uFlat.value = flat; U.uOp.value = 1 - ss(.1, .4, it); U.uPR.value = app.pixelRatio;
+      U.uIn.value = Math.min(1, U.uIn.value + dt / 2.8);
+      const sway = 1 - flat;
+      GAL.pts.rotation.y = (mouse.sx * .22 + Math.sin(t * .13) * .07) * sway;
+      GAL.pts.rotation.x = (-mouse.sy * .12 + Math.sin(t * .09) * .035) * sway;
+    }
+    GAL.screen.uniforms.uDim.value = introT >= 1 ? 1 : lerp(.32, 1, ss(.04, .38, it));
+  }
   // iris: follows the finger closely while dragged, eases on a click; the light dims with it
   IRIS.o = damp(IRIS.o, IRIS.t, shut ? 14 : 2.4, dt);
   if (Math.abs(IRIS.o - IRIS.t) < .001) IRIS.o = IRIS.t;
@@ -1823,8 +2710,9 @@ app.onFrame(({ t, dt, mouse }) => {
   on.progress?.(pct(M_.x));
   ringMat.color.setScalar(1.7 + Math.sin(t * 1.3) * .15 + (enterT >= 0 ? enterT * 3 : 0)).multiply(tmpC.setRGB(1, 1.08, 1.22));
   doorMat.color.setRGB(1.1, .85, .58).multiplyScalar(1 + (hover?.userData.kind === 'set' ? .45 : 0) + (enterT >= 0 ? enterT * 2 : 0));
+  CONTACT.mail.material.color.lerp(tmpC.setHex(hover?.userData.kind === 'mail' ? 0xffd9a0 : 0xffffff), 1 - Math.exp(-8 * dt));
   frameMats.forEach((m, k) => m.color.setScalar(1.35 + .3 * Math.sin(t * 1.4 - k * .6)));
-  // the crew display: fully off (and not drawn) until the button is pressed; flipping files glitches it briefly
+  // the crew screen: fully off (and not drawn) until he sits down to watch; flipping files glitches it briefly
   {
     const p = ROOM.holo, tgt = hall?.open ? 1 : 0;
     p.on = damp(p.on, tgt, tgt > p.on ? 2.2 : 4, dt); if (p.on < .002 && !tgt) p.on = 0;
@@ -1832,13 +2720,17 @@ app.onFrame(({ t, dt, mouse }) => {
     // swap the file at the height of the glitch
     const i = hall ? hall.i : p.i;
     if (i !== p.i && (p.g < .75 || p.on < .05)) { p.i = i; p.mat.uniforms.tMap.value = p.cards[i]; }
-    p.mat.uniforms.uOn.value = p.on; p.mat.uniforms.uG.value = p.g; p.fan.material.uniforms.uS.value = .03 * p.on;
-    p.p.visible = p.fan.visible = p.on > .003;
-    // fully opaque at full power, so the lit room doesn't show through the text
-    p.glass.material.opacity = clamp(p.on * 1.6 - .2); p.glass.visible = p.glass.material.opacity > .005;
-    p.p.userData.label = hall?.open ? 'Next crew file →' : 'Open the crew files';
-    p.slot.color.setRGB(1, .85, .63).multiplyScalar(.35 + p.on * 1.4);
-    // the button breathes while the display is off, flashes when pressed, and dims once it is on
+    p.mat.uniforms.uOn.value = p.on; p.mat.uniforms.uG.value = p.g;
+    // (not drawn while off; it still catches the pointer: the raycast ignores visibility)
+    p.p.visible = p.on > .003;
+    // the shown file's 3D crew member, powered and glitched with the display
+    p.models.forEach((m, k) => {
+      if (!m) return;
+      m.visible = k === p.i && p.on > .003;
+      const u = m.material.uniforms; u.uOn.value = p.on; u.uG.value = p.g; u.uPR.value = app.pixelRatio;
+    });
+    p.p.userData.label = hall?.open ? 'Next crew file →' : 'Sit down and watch the crew files';
+    // the power LED breathes while the screen is off, flashes as it comes on, and dims once it is on
     const pr = hall && hall.pressT > 0 ? clamp(1 - (T - hall.pressT) / .5) : 0;
     ROOM.btnMat.color.setRGB(1.6, 1.2, .75).multiplyScalar((hall?.open ? .55 : .75 + .35 * Math.sin(t * 3)) + pr * 1.6);
   }
@@ -1868,7 +2760,7 @@ app.onFrame(({ t, dt, mouse }) => {
     LT.main.color.lerp(tmpC.setHex(MD.main[0]), k4); LT.main.intensity = damp(LT.main.intensity, MD.main[1], 4, dt);
     LT.side.color.lerp(tmpC.setHex(MD.side[0]), k4); LT.side.intensity = damp(LT.side.intensity, MD.side[1], 4, dt);
     LT.cove.color.lerp(tmpC.setRGB(...MD.cove), k4); ROOM.mood.led.color.lerp(tmpC.setRGB(...MD.led), k4);
-    ROOM.mood.knob.rotation.y = damp(ROOM.mood.knob.rotation.y, -ROOM.mood.i * 1.4, 6, dt);
+    ROOM.mood.knob.rotation[ROOM.mood.spinAxis] = damp(ROOM.mood.knob.rotation[ROOM.mood.spinAxis], -ROOM.mood.i * 1.4, 6, dt);
     ROOM.mood.hit.userData.label = `Mood: ${MOODS[(ROOM.mood.i + 1) % MOODS.length].name.toLowerCase()}`;
     // clock: the visitor's local time
     const ms = Date.now() - tzOff, CK = ROOM.clock;
@@ -1938,11 +2830,14 @@ app.onFrame(({ t, dt, mouse }) => {
   labLast = labTxt;
   const cur = !started ? 'default' : shut || h?.userData.kind === 'oculus' ? 'ns-resize' : drag?.follow ? 'grabbing' : h ? 'pointer' : 'grab';
   if (cur !== cursorLast) { canvas.style.cursor = cur; cursorLast = cur; }
-  vitrines.forEach((v, i) => {
-    v.h = damp(v.h, hover?.userData.i === i && hover.userData.kind === 'vitrine' ? 1 : 0, 6, dt);
-    v.im.rotation.y = t * .5 + i; v.im.position.y = 1.8 + Math.sin(t * 1.1 + i) * .05 + v.h * .12; v.im.scale.setScalar(1 + v.h * .15);
-  });
   screens.forEach(s => { s.h = damp(s.h, hover === s.s ? 1 : 0, 6, dt); s.mat.color.setScalar(.92 + s.h * .45); });
+  // the LED walls only run while he's in (or next to) Projects; they fade up once a frame is decoded
+  const ledOn = !hall && Math.abs(zoneF(M_.x) - 3) < 1;
+  leds.forEach(l => {
+    if (ledOn && !l.playing) { l.playing = true; l.v.play().catch(() => { l.playing = false; }); }
+    else if (!ledOn && l.playing) { l.playing = false; l.v.pause(); }
+    l.uOn.value = damp(l.uOn.value, l.playing && l.v.readyState >= 2 ? 1 : 0, 3, dt);
+  });
 });
 
 app.start();
@@ -1971,8 +2866,12 @@ const api = {
   stopTour: () => { if (tour) running = false; endTour(); },
   enterSet: () => { if (!started) return; if (Math.abs(M_.x - ZONES[3].stop) > 4) goTo(3); else enterSet(); },
   setModal: v => { modal = !!v; },
-  // About: crew list, walk to the lounge (from anywhere: he first goes to About), press the button (walking
-  // there first if needed; again switches the display off), flip to a crew file, walk back out
+  // the soul scene past Contact: leave for it, come back to a room (default Contact), or be reborn at Home
+  beyond: () => goBeyond(),
+  resumeFromSoul: i => resumeFromSoul(i),
+  rebirth: () => rebirth(),
+  // About: crew list, walk to the lounge (from anywhere: he first goes to About), watch the crew files (he sits
+  // down on the sofa first if needed; again switches the screen off), flip to a crew file, walk back out
   crew: CREW.map(([role, focus]) => ({ role, focus })),
   hall: () => enterHall(),
   crewFiles: () => pressBtn(),
@@ -1988,6 +2887,7 @@ const api = {
     app.stop();
     cleanups.forEach(f => f()); timers.forEach(clearTimeout); timers.clear();
     mixer?.stopAllAction(); mixers.forEach(m => m.stopAllAction());
+    leds.forEach(({ v }) => { v.pause(); v.removeAttribute('src'); v.load(); });
     const seen = new Set();
     scene.traverse(o => {
       o.geometry?.dispose();
