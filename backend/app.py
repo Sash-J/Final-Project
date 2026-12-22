@@ -38,6 +38,12 @@ cookie_settings = {
 if is_production:
     cookie_settings["SESSION_COOKIE_DOMAIN"] = ".visiondivision.lk"
 
+# The cookie is shared across *.visiondivision.lk, so a second deployment
+# (e.g. api-dev) must use its own name or it overwrites the live session.
+_cookie_name = (os.getenv("SESSION_COOKIE_NAME") or "").strip()
+if _cookie_name:
+    cookie_settings["SESSION_COOKIE_NAME"] = _cookie_name
+
 app.config.update(cookie_settings)
 
 from core.cors_config import ALLOWED_ORIGINS, is_allowed_origin  # noqa: E402
