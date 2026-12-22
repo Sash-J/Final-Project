@@ -8,7 +8,6 @@ import GlassDropdown from "../../../components/common/GlassDropdown";
 import FloatingInput from "../../../components/common/FloatingInput";
 import NeoButton from "../../../components/common/NeoButton";
 import PublishModal from "../../../components/common/PublishModal";
-import { downloadReceiptVectorPDF } from "../utils/generateReceiptPDF";
 import { formatCurrency, getCurrencySymbol } from "../../../utils/currencyUtils";
 import { validatePaymentForm } from "../../../utils/validators";
 import { useProjects } from "../context/ProjectContext";
@@ -154,7 +153,15 @@ const PaymentReceiptModal = ({
   });
 
   // 1. Download as True Scalable Vector A5 PDF (Memoized)
-  const handleDownloadPDF = useCallback(() => {
+  // jsPDF + embedded logos are loaded on demand to keep them out of the page bundle.
+  const handleDownloadPDF = useCallback(async () => {
+    let downloadReceiptVectorPDF;
+    try {
+      ({ downloadReceiptVectorPDF } = await import("../utils/generateReceiptPDF"));
+    } catch (err) {
+      console.error("Failed to load PDF generator:", err);
+      return;
+    }
     downloadReceiptVectorPDF({
       payment,
       projectData,

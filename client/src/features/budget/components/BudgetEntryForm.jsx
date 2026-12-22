@@ -746,16 +746,18 @@ const BudgetEntryForm = ({
     }
   };
 
+  const reportExportError = (err) => console.error("Budget export failed:", err);
+
   const handleExportTopSheet = () => {
-    exportBudgetToPDF(displayHierarchy, values, projectName, versionName, "topsheet");
+    exportBudgetToPDF(displayHierarchy, values, projectName, versionName, "topsheet").catch(reportExportError);
   };
 
   const handleExportDetailPDF = () => {
-    exportBudgetToPDF(displayHierarchy, values, projectName, versionName, "detail");
+    exportBudgetToPDF(displayHierarchy, values, projectName, versionName, "detail").catch(reportExportError);
   };
 
   const handleExportDetailExcel = () => {
-    exportBudgetToExcel(displayHierarchy, values, projectName);
+    exportBudgetToExcel(displayHierarchy, values, projectName).catch(reportExportError);
   };
 
   const handleClear = () => {
