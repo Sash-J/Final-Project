@@ -1,0 +1,19 @@
+# DEVELOPMENT deployment. Runs on the cPanel server when you click "Deploy HEAD Commit"
+# on the "Development" repository (checked out on the `deploy-dev` branch).
+# This file is copied to the root of `deploy-dev` as .cpanel.yml by .github/workflows/deploy-dev.yml.
+#
+#   public_html/  -> /home/visiondi/public_html/development.visiondivision.lk  (development.visiondivision.lk)
+#   backend/      -> /home/visiondi/visiondivision_api_dev                    (api-dev.visiondivision.lk)
+#
+# It must NEVER target /home/visiondi/public_html itself or /home/visiondi/visiondivision_api (live).
+# The dev Flask app's settings live in cPanel -> Setup Python App (environment variables), not in git.
+---
+deployment:
+  tasks:
+    - export WEBROOT=/home/visiondi/public_html/development.visiondivision.lk
+    - export APPDIR=/home/visiondi/visiondivision_api_dev
+    - /bin/mkdir -p $WEBROOT $APPDIR/tmp
+    - /bin/cp -R public_html/. $WEBROOT/
+    - /bin/cp -R backend/. $APPDIR/
+    - for PIP in /home/visiondi/virtualenv/visiondivision_api_dev/*/bin/pip; do if [ -x "$PIP" ]; then "$PIP" install -q -r $APPDIR/requirements.txt; fi; done
+    - /bin/touch $APPDIR/tmp/restart.txt

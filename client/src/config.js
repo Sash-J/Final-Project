@@ -6,9 +6,10 @@ const isLocal =
     window.location.hostname.includes("pinggy") ||
     window.location.hostname.includes("loca.lt"));
 
-export const API = isLocal
-  ? ""
-  : "https://api.visiondivision.lk";
+// Build-time override (e.g. https://api-dev.visiondivision.lk for the development site).
+const REMOTE_API = (process.env.REACT_APP_API_URL || "https://api.visiondivision.lk").replace(/\/+$/, "");
+
+export const API = isLocal ? "" : REMOTE_API;
 
 // Optional CDN base URL (Trick #3: Serve static/media assets from nearest edge POP)
 export const CDN_URL = (process.env.REACT_APP_CDN_URL || "").replace(/\/+$/, "");
@@ -31,6 +32,6 @@ if (process.env.NODE_ENV !== "test") {
     "UNIFIED API MODE:",
     isLocal
       ? `Local Development (${API})`
-      : `Production Subdomain (https://api.visiondivision.lk)`,
+      : `Remote API (${REMOTE_API})`,
   );
 }

@@ -1,0 +1,85 @@
+# Builds the site on every push to `development` and publishes the result to the `deploy-dev` branch.
+# cPanel's "Development" repository tracks `deploy-dev`; "Update from Remote" + "Deploy HEAD Commit"
+# then runs deploy/.cpanel.dev.yml (copied as .cpanel.yml) to install it on
+# development.visiondivision.lk and api-dev.visiondivision.lk. The live site is never touched.
+name: Build deploy-dev branch
+
+on:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-dev-branch
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Build React client
+        working-directory: client
+        env:
+          # CRA fails the build on lint warnings when CI=true.
+          CI: "false"
+          GENERATE_SOURCEMAP: "false"
+          REACT_APP_API_URL: https://api-dev.visiondivision.lk
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare deploy-dev branch worktree
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin deploy-dev >/dev/null; then
+            git fetch --no-tags origin +refs/heads/deploy-dev:refs/remotes/origin/deploy-dev
+            git worktree add -B deploy-dev ../dist origin/deploy-dev
+          else
+            git worktree add --orphan -b deploy-dev ../dist
+          fi
+          # Start from an empty tree so deleted files disappear from the branch too.
+          find ../dist -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+
+      - name: Assemble release
+        run: |
+          mkdir -p ../dist/public_html ../dist/backend
+          cp -R client/build/. ../dist/public_html/
+          # Keep the development site out of search engines.
+          printf '\n# Development site: do not index.\n<IfModule mod_headers.c>\n  Header set X-Robots-Tag "noindex, nofollow"\n</IfModule>\n' >> ../dist/public_html/.htaccess
+          printf 'User-agent: *\nDisallow: /\n' > ../dist/public_html/robots.txt
+          # Never ship local env files or bytecode; dev config lives on the server.
+          rsync -a \
+            --exclude '__pycache__/' --exclude '*.pyc' \
+            --exclude '.env' --exclude '.env.*' \
+            --exclude '.venv/' --exclude 'venv/' \
+            --exclude 'database.db' \
+            backend/ ../dist/backend/
+          cp deploy/.cpanel.dev.yml ../dist/.cpanel.yml
+          echo "${GITHUB_SHA}" > ../dist/SOURCE_COMMIT
+
+      - name: Commit and push deploy-dev branch
+        working-directory: ../dist
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to deploy."
+            exit 0
+          fi
+          git commit -m "Deploy ${GITHUB_SHA::7} from development"
+          git push origin deploy-dev
