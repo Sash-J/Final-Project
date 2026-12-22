@@ -1,8 +1,9 @@
 import services.auth_operations as auth
 from routes.notifications_management import notify_all_admins
-import time
+from services.avatar import avatar_url, avatar_version, decode_avatar, is_served_image_url
+from core import login_throttle
 import re
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 from core.session_handler import (
     login_required,
     set_user_session,
@@ -100,18 +101,41 @@ def get_current_user():
     )
 
 # Auth Routes
+_dummy_hash = None
+
+
+def _check_password(user, username, password):
+    """bcrypt check that costs the same whether or not the user exists, so
+    response time doesn't reveal valid usernames."""
+    global _dummy_hash
+    if user and user["username"] == username and user.get("password_hash"):
+        return _bcrypt.check_password_hash(user["password_hash"], password)
+    if _dummy_hash is None:
+        _dummy_hash = _bcrypt.generate_password_hash("timing-equaliser").decode("utf-8")
+    _bcrypt.check_password_hash(_dummy_hash, password)
+    return False
+
+
 @auth_bp.route("/api/login", methods=["POST"])
 def login():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     username = data.get("username")
     password = data.get("password")
+    client_ip = request.remote_addr
+
+    wait = login_throttle.retry_after(client_ip, username)
+    if wait:
+        resp = jsonify({"error": f"Too many failed login attempts. Try again in {wait // 60 + 1} minute(s)."})
+        resp.headers["Retry-After"] = str(wait)
+        return resp, 429
+
+    if not isinstance(username, str) or not isinstance(password, str) or not username or not password:
+        login_throttle.record_failure(client_ip, username if isinstance(username, str) else None)
+        return jsonify({"error": "Invalid credentials"}), 401
 
     user = auth.get_user_by_username(username)
-    if (
-        user
-        and user["username"] == username
-        and _bcrypt.check_password_hash(user["password_hash"], password)
-    ):
+    if _check_password(user, username, password):
+        login_throttle.record_success(username)
         if user["username"].lower() == "admin" and user.get("role") is None:
             auth.update_user_role(user["id"], "admin")
             user["role"] = "admin"
@@ -145,14 +169,16 @@ def login():
                         "permissions": permissions,
                         "theme_mode": user.get("theme_mode", "dark"),
                         "profile_image": (
-                            profile.get("profile_image", "") if profile else ""
+                            avatar_url(user["id"], profile.get("profile_image")) if profile else ""
                         ),
                     },
                 }
             ),
             200,
         )
-    time.sleep(1)
+    # No sleep here: it held a whole worker process per failed attempt.
+    # Brute force is limited by core/login_throttle.py instead (HTTP 429).
+    login_throttle.record_failure(client_ip, username)
     return jsonify({"error": "Invalid credentials"}), 401
 
 
@@ -171,7 +197,7 @@ def get_me():
         user_id = session.get("user_id")
         profile = auth.get_user_profile(user_id)
         if profile:
-            user_data["profile_image"] = profile.get("profile_image", "")
+            user_data["profile_image"] = avatar_url(user_id, profile.get("profile_image"))
         roles, permissions = auth.get_user_roles_and_permissions(user_id)
         user_data["roles"] = roles
         user_data["permissions"] = permissions
@@ -264,6 +290,28 @@ def register():
     )
 
 
+@auth_bp.route("/api/users/<int:user_id>/avatar", methods=["GET"])
+@login_required
+def get_user_avatar(user_id):
+    """Serve a stored avatar as an image. URLs carry ?v=<content hash>, so the
+    browser may cache them indefinitely; a new upload changes the URL."""
+    raw = auth.get_user_avatar_raw(user_id)
+    decoded = decode_avatar(raw)
+    if not decoded:
+        return jsonify({"error": "No avatar"}), 404
+    mimetype, data = decoded
+    etag = f'"{avatar_version(raw)}"'
+    headers = {
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+    }
+    if request.headers.get("If-None-Match") == etag:
+        return Response(status=304, headers=headers)
+    return Response(data, mimetype=mimetype, headers=headers)
+
+
 @auth_bp.route("/api/profile", methods=["GET"])
 @login_required
 def get_profile():
@@ -336,7 +384,12 @@ def update_profile():
             "username": username,
             "full_name": full_name,
             "email": email,
-            "profile_image": data.get("profile_image"),
+            # A served avatar URL echoed back by a client means "unchanged".
+            "profile_image": (
+                current_profile.get("profile_image") if current_profile else None
+            )
+            if is_served_image_url(data.get("profile_image"))
+            else data.get("profile_image"),
             "theme_mode": data.get("theme_mode", existing_theme),
             "email_notifications": 1 if data.get("email_notifications") else 0,
             "pause_notifications": 1 if data.get("pause_notifications") else 0,

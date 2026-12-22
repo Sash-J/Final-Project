@@ -1,9 +1,11 @@
 import re
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 from flask_cors import cross_origin
+from core.cors_config import ALLOWED_ORIGINS
 from routes.notifications_management import notify_all_admins
 import services.db_operations as db
 import services.auth_operations as auth
+from services.avatar import avatar_version, decode_avatar, is_served_image_url
 try:
     from services.query_auditor import get_performance_audit_summary
 except ImportError:
@@ -63,6 +65,28 @@ def project_detail_get(project_id):
     return jsonify(project), 200
 
 
+@project_bp.route("/api/projects/<int:project_id>/image", methods=["GET"])
+@permissions_required("project.view")
+def project_image_get(project_id):
+    """Serve a project's cover image. URLs carry ?v=<content hash> so the
+    browser can cache them indefinitely; a new upload changes the URL."""
+    raw = db.get_project_image_raw(project_id)
+    decoded = decode_avatar(raw)
+    if not decoded:
+        return jsonify({"error": "No image"}), 404
+    mimetype, data = decoded
+    etag = f'"{avatar_version(raw)}"'
+    headers = {
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+    }
+    if request.headers.get("If-None-Match") == etag:
+        return Response(status=304, headers=headers)
+    return Response(data, mimetype=mimetype, headers=headers)
+
+
 @project_bp.route("/api/projects", methods=["POST"])
 @permissions_required("project.create")
 def projects_post():
@@ -71,9 +95,7 @@ def projects_post():
     code_name = data.get("code_name", "").strip() or None
     start_date = data.get("start_date") or None
     end_date = data.get("end_date") or None
-    location = data.get("location", "").strip() or None
     color = data.get("color", "#00c6e6")
-    project_image_base64 = data.get("project_image")
 
     if not project_name or len(project_name) < 2 or len(project_name) > 100:
         return jsonify({"error": "Project name must be between 2 and 100 characters"}), 400
@@ -110,15 +132,16 @@ def projects_post():
     
     route_locations = data.get("route_locations", [])
 
+    # Keyword args: a stray positional `location` (no such column) previously
+    # overflowed the signature and made every project creation fail with 500.
     new_id = db.insert_project(
         project_name,
-        code_name,
-        start_date,
-        end_date,
-        location,
-        color,
-        project_image_url,
-        route_locations,
+        code_name=code_name,
+        start_date=start_date,
+        end_date=end_date,
+        color=color,
+        project_image=project_image_url,
+        route_locations=route_locations,
     )
 
     raw_clients = data.get("client_ids", [])
@@ -168,18 +191,15 @@ def update_project_status_endpoint(project_id):
 
 @project_bp.route("/api/projects/<int:project_id>", methods=["PUT"])
 @permissions_required("project.edit")
-@cross_origin(supports_credentials=True)
+@cross_origin(supports_credentials=True, origins=ALLOWED_ORIGINS)
 def projects_put(project_id):
     try:
         data = request.get_json()
-        print(f"DEBUG: Updating project {project_id} with data: {data}")
         project_name = data.get("project_name", "").strip()
         code_name = data.get("code_name", "").strip() or None
         start_date = data.get("start_date") or None
         end_date = data.get("end_date") or None
-        location = data.get("location", "").strip() or None
         color = data.get("color", "#00c6e6")
-        project_image_base64 = data.get("project_image")
 
         if not project_name or len(project_name) < 2 or len(project_name) > 100:
             return jsonify({"error": "Project name must be between 2 and 100 characters"}), 400
@@ -206,8 +226,8 @@ def projects_put(project_id):
             )
         # Handle cover image persistence on project update
         project_image_url = None
-        if "project_image" in data or "project_image_url" in data:
-            incoming_img = data.get("project_image") if "project_image" in data else data.get("project_image_url")
+        incoming_img = data.get("project_image") if "project_image" in data else data.get("project_image_url")
+        if ("project_image" in data or "project_image_url" in data) and not is_served_image_url(incoming_img):
             if incoming_img:
                 img_str = str(incoming_img).strip()
                 if img_str.startswith("image/"):
@@ -216,9 +236,8 @@ def projects_put(project_id):
             else:
                 project_image_url = None
         else:
-            # Not in payload, preserve existing image from database
-            existing_proj = db.get_project_by_id(project_id) or {}
-            project_image_url = existing_proj.get("project_image")
+            # Not in payload (or our served URL echoed back): keep the stored image.
+            project_image_url = db.get_project_image_raw(project_id)
             
         route_locations = data.get("route_locations")
         
@@ -283,7 +302,7 @@ def projects_delete(project_id):
     "hierarchy.node.drag",
     "hierarchy.delete",
 )
-@cross_origin(supports_credentials=True)
+@cross_origin(supports_credentials=True, origins=ALLOWED_ORIGINS)
 def update_project_hierarchy_endpoint(project_id):
     import json
     data = request.get_json()
@@ -298,7 +317,7 @@ def update_project_hierarchy_endpoint(project_id):
 
 @project_bp.route("/api/projects/<int:project_id>/equipment", methods=["PUT"])
 @permissions_required("production.edit")
-@cross_origin(supports_credentials=True)
+@cross_origin(supports_credentials=True, origins=ALLOWED_ORIGINS)
 def update_project_equipment_endpoint(project_id):
     import json
     data = request.get_json()
@@ -455,18 +474,7 @@ def put_project_payment(project_id, payment_id):
 @permissions_required("project.view")
 def get_project_crew_members(project_id):
     try:
-        crew_ids = auth.get_project_crew(project_id)
-        crew_list = []
-        for c_id in crew_ids:
-            u_prof = auth.get_user_profile(c_id)
-            if u_prof:
-                crew_list.append({
-                    "id": u_prof["id"],
-                    "username": u_prof["username"],
-                    "full_name": u_prof["full_name"],
-                    "profile_image": u_prof["profile_image"]
-                })
-        return jsonify(crew_list), 200
+        return jsonify(auth.get_project_crew_profiles(project_id)), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -549,7 +557,7 @@ def delete_equipment_item(item_id):
 
 @project_bp.route("/api/projects/<int:project_id>/routes/<string:route_id>", methods=["PUT"])
 @permissions_required("map.route.edit", "map.route.create", "project.edit")
-@cross_origin(supports_credentials=True)
+@cross_origin(supports_credentials=True, origins=ALLOWED_ORIGINS)
 def update_route(project_id, route_id):
     route_data = request.json
     try:
@@ -562,7 +570,7 @@ def update_route(project_id, route_id):
 
 @project_bp.route("/api/projects/<int:project_id>/routes/<string:route_id>", methods=["DELETE"])
 @permissions_required("map.route.delete", "project.edit")
-@cross_origin(supports_credentials=True)
+@cross_origin(supports_credentials=True, origins=ALLOWED_ORIGINS)
 def delete_route(project_id, route_id):
     try:
         from services.db_operations import delete_project_route

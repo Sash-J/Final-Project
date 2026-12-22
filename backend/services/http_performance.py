@@ -2,7 +2,14 @@
 
 import gzip
 import hashlib
+import os
 from flask import request
+
+# The host has a single CPU core, so compression must be cheap. Level 1 gives
+# nearly the same ratio on JSON as level 5 at a fraction of the CPU cost.
+# Set API_GZIP=0 to hand compression entirely to the web server (LiteSpeed).
+GZIP_ENABLED = os.getenv("API_GZIP", "1").strip().lower() not in ("0", "false", "no", "off")
+GZIP_LEVEL = 1
 
 COMPRESSIBLE_PREFIXES = (
     "application/json",
@@ -56,7 +63,8 @@ def apply_cache_and_compression(response):
 
     # Apply gzip compression on larger non-streamed text/JSON GET responses (Trick #11 fallback over HTTP/1.1 & H2)
     if (
-        response.status_code == 200
+        GZIP_ENABLED
+        and response.status_code == 200
         and not response.direct_passthrough
         and "Content-Encoding" not in response.headers
         and "gzip" in (request.headers.get("Accept-Encoding") or "").lower()
@@ -65,7 +73,7 @@ def apply_cache_and_compression(response):
         if any(ctype.startswith(p) for p in COMPRESSIBLE_PREFIXES):
             raw = response.get_data()
             if raw and len(raw) > 1024:
-                compressed = gzip.compress(raw, compresslevel=5)
+                compressed = gzip.compress(raw, compresslevel=GZIP_LEVEL)
                 if len(compressed) < len(raw):
                     response.set_data(compressed)
                     response.headers["Content-Encoding"] = "gzip"

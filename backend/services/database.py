@@ -24,15 +24,32 @@ db_config = {
     "database": os.getenv("DB_NAME"),
     "port": int(os.getenv("DB_PORT", 3306)),
     "connection_timeout": 20,
-    "init_command": "SET SESSION sql_mode = REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', '')",
+    # group_concat_max_len: the 1024-byte default silently truncates GROUP_CONCAT
+    # lists (crew_ids, client_details JSON) on larger projects.
+    "init_command": (
+        "SET SESSION sql_mode = REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', ''), "
+        "group_concat_max_len = 1048576"
+    ),
 }
+
+def _pool_size():
+    """Pool size per worker process. Keep (workers x size) <= the host's
+    MySQL max_user_connections. mysql-connector caps pools at 32."""
+    try:
+        size = int(os.getenv("DB_POOL_SIZE", "2"))
+    except ValueError:
+        size = 2
+    return max(1, min(size, 32))
+
+
+POOL_SIZE = _pool_size()
 
 # Connection Pool
 try:
     connection_pool = pooling.MySQLConnectionPool(
-        pool_name="vision_division_pool", pool_size=2, pool_reset_session=False, **db_config
+        pool_name="vision_division_pool", pool_size=POOL_SIZE, pool_reset_session=False, **db_config
     )
-    print("DEBUG: MySQL Connection Pool initialized successfully (size=2).")
+    print(f"DEBUG: MySQL Connection Pool initialized successfully (size={POOL_SIZE}).")
 except mysql.connector.Error as err:
     print(f"ERROR: Failed to initialize Connection Pool: {err}")
     connection_pool = None
@@ -71,4 +88,37 @@ def get_connection():
     else:
         raw_conn = mysql.connector.connect(**db_config)
 
-    return AuditedConnection(raw_conn)
+    conn = AuditedConnection(raw_conn)
+    _track_for_request(conn)
+    return conn
+
+
+def _track_for_request(conn):
+    """Remember connections opened during a Flask request so any that a code
+    path forgets to close (typically on an exception) are returned to the pool
+    by release_request_connections() instead of leaking for the worker's life."""
+    try:
+        from flask import g, has_app_context
+
+        if has_app_context():
+            conns = g.setdefault("_db_connections", [])
+            conns.append(conn)
+    except Exception:
+        pass
+
+
+def release_request_connections(_exc=None):
+    """Flask teardown hook: release connections left open by the request."""
+    try:
+        from flask import g
+
+        conns = g.pop("_db_connections", None) or []
+    except Exception:
+        return
+    leaked = 0
+    for conn in conns:
+        if not conn.closed:
+            leaked += 1
+            conn.release_leaked()
+    if leaked:
+        print(f"[DB POOL] Released {leaked} unclosed connection(s) at request teardown.")
