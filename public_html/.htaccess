@@ -29,10 +29,25 @@
   <FilesMatch "\.(png|jpe?g|webp|avif|gif|svg|ico|mp4|webm|glb|gltf|woff2?|ttf)$">
     Header set Cache-Control "public, max-age=2592000"
   </FilesMatch>
+
+  # Pre-gzipped 3D models written by client/scripts/postbuild.js (inflated in the browser).
+  <FilesMatch "\.glb\.gz$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
 </IfModule>
+
+# Serve *.glb.gz as opaque bytes: no Content-Encoding, so the client sees the gzip stream itself.
+<FilesMatch "\.glb\.gz$">
+  <IfModule mod_mime.c>
+    RemoveEncoding .gz
+    ForceType application/octet-stream
+  </IfModule>
+</FilesMatch>
 
 <IfModule mod_mime.c>
   AddType model/gltf-binary .glb
+  AddType image/avif .avif
+  # .webm serves both AV1 video and Opus voice; video/webm is valid for audio-only WebM too
   AddType video/webm .webm
 </IfModule>
 

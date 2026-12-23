@@ -163,6 +163,7 @@ from routes.milestone_management import milestone_bp
 from routes.notifications_management import notifications_bp
 from routes.telemetry import telemetry_bp
 from routes.finance_management import finance_bp
+from routes.showcase_management import showcase_bp
 
 init_auth(bcrypt)
 
@@ -176,6 +177,7 @@ app.register_blueprint(milestone_bp)
 app.register_blueprint(notifications_bp)
 app.register_blueprint(telemetry_bp)
 app.register_blueprint(finance_bp)
+app.register_blueprint(showcase_bp)
 
 
 @app.route("/", methods=["GET"])
