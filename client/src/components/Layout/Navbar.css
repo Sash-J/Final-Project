@@ -125,37 +125,14 @@
   gap: 8px;
 }
 
-.nav-links a:hover, .nav-link-right:hover {
+.nav-links a:hover {
   color: var(--accent-color);
-}
-
-.nav-link-right {
-  text-decoration: none;
-  color: #ffffff;
-  font-weight: 500;
-  transition: color 0.3s;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
-  white-space: nowrap;
-  margin-right: 15px;
-}
-
-.user-welcome {
-  color: #ffffff;
-  font-size: 1rem;
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 .nav-item-flex {
   display: flex !important;
   align-items: center !important;
   gap: 15px;
-}
-
-.mobile-only {
-  display: none !important;
 }
 
 /* Hamburger Styles */
@@ -193,29 +170,6 @@
   transform: translateY(-8px) rotate(-45deg);
 }
 
-.login-link {
-  background: rgba(0, 198, 230, 0.1) !important;
-  backdrop-filter: blur(16px);
-  color: #fff !important;
-  padding: 8px 24px !important;
-  border-radius: 50px !important;
-  font-weight: 600 !important;
-  text-transform: none;
-  letter-spacing: 0.5px;
-  box-shadow:
-    0 4px 15px rgba(0, 0, 0, 0.2),
-    inset 0 1px 1px rgba(255, 255, 255, 0.1) !important;
-  text-decoration: none;
-  font-size: 0.8rem;
-  transition: all 0.3s ease;
-}
-
-.login-link:hover {
-  background: rgba(0, 198, 230, 0.18) !important;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3) !important;
-  transform: translateY(-1px);
-}
-
 /* 📱 Mobile Responsiveness */
 @media (max-width: 1024px) {
   .nav-links {
@@ -232,14 +186,6 @@
 
   .hamburger {
     display: flex;
-  }
-
-  .desktop-only {
-    display: none !important;
-  }
-
-  .mobile-only {
-    display: flex !important;
   }
 
   .nav-links {
@@ -380,15 +326,12 @@ body.light-theme .navbar:not(.is-home) {
 }
 
 body.light-theme .nav-links a,
-body.light-theme .nav-link-right,
-body.light-theme .logo,
-body.light-theme .user-welcome {
+body.light-theme .logo {
   color: #24292f;
   text-shadow: none;
 }
 
-body.light-theme .nav-links a:hover,
-body.light-theme .nav-link-right:hover {
+body.light-theme .nav-links a:hover {
   color: var(--accent-color, #007c91);
 }
 

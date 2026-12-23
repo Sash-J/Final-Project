@@ -1,36 +1,25 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { createBuildingScene } from "./buildingScene";
 import { createSoulScene } from "./soulScene";
+import { ensureFonts } from "./fonts";
+import { loadGalleryImages } from "./galleryImages";
+import { CONTACT_INFO } from "./contactInfo";
+import ContactWall from "./ContactWall.jsx";
 import "./BuildingLanding.css";
 
-// Static assets live in /public: the astronaut's animated skeleton, and the soundstage ("the set") pages.
+// Static assets live in /public: the astronaut's animated skeleton and the building's videos.
 const ASSET_BASE = "/building";
 const IMG_BASE = "/experience/sites/img";
-const SET_URL = "/experience/world/index.html";
-const CONTACT_EMAIL = "hello@visiondivision.studio";
-const FONTS_ID = "vdb-fonts";
-const FONTS_HREF =
-  "https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500&family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@300;400;500&family=Instrument+Serif:ital@0;1&display=swap";
-
-// Inject the building's font stylesheet once; resolves when it has loaded so the
-// 3D wall signs (drawn on canvas) can wait for the real fonts.
-let fontsPromise = null;
-function ensureFonts() {
-  if (fontsPromise) return fontsPromise;
-  fontsPromise = new Promise((resolve) => {
-    let link = document.getElementById(FONTS_ID);
-    if (link) return resolve();
-    link = document.createElement("link");
-    link.id = FONTS_ID;
-    link.rel = "stylesheet";
-    link.href = FONTS_HREF;
-    link.onload = () => resolve();
-    link.onerror = () => resolve();
-    document.head.appendChild(link);
-  });
-  return fontsPromise;
-}
+// the door in Our Projects opens onto the theatre (src/features/showcase)
+const THEATRE_PATH = "/theatre";
+// the Gallery's Studio door opens the studio page (public/experience/world). index.html is named explicitly so the
+// dev server's SPA fallback doesn't answer the folder URL with the app instead.
+const STUDIO_URL = "/experience/world/index.html";
+const CONTACT_EMAIL = CONTACT_INFO.email;
+// what plays inside the Gallery's vault once the code is cracked (swap in the unreleased reel when it's ready)
+const VAULT_REEL = `${ASSET_BASE}/videos/led-left-outer`; // + .webm (AV1) / .mp4 (H.264)
+const VAULT_DIGITS = 4;
 
 // Room copy marks the italic word with <em>…</em>; render it without innerHTML.
 function Rich({ text }) {
@@ -42,11 +31,25 @@ function Rich({ text }) {
 const pad = (n) => String(n).padStart(2, "0");
 
 export default function BuildingLanding() {
+  // read through a ref so the mount-once scene effect below always has the current one
+  const navigateRef = useRef(null);
+  navigateRef.current = useNavigate();
   const canvasRef = useRef(null);
   const apiRef = useRef(null);
   const labRef = useRef(null);
   const meRef = useRef(null);
   const countRef = useRef(null);
+  // the Contact wall's panel: the scene writes its transform straight to the element every frame
+  const cwRef = useRef(null);
+  const cwLayoutRef = useRef("wide");
+  const [cwLayout, setCwLayout] = useState("wide");
+  // the panel's carving mask (it can be painted before the scene exists, so the latest one is kept for it)
+  const cwCarveRef = useRef(null);
+  const [cwCarved, setCwCarved] = useState(false);
+  const onCarve = useCallback((canvas, layout) => {
+    cwCarveRef.current = { canvas, layout };
+    if (apiRef.current?.setContactCarve?.(canvas, layout)) setCwCarved(true);
+  }, []);
 
   const [zones, setZones] = useState([]);
   const [ready, setReady] = useState(false);
@@ -65,6 +68,15 @@ export default function BuildingLanding() {
   const [hintGone, setHintGone] = useState(false); // bottom controls hint, shown again on every load
   const [noGL, setNoGL] = useState(false); // the browser couldn't create a WebGL context: static fallback
   const [toast, setToast] = useState(null); // lounge notes: a quote from the book, a message on the phone, the time…
+  const [navOpen, setNavOpen] = useState(false); // collapsed top nav: room list dropdown
+  const menuRef = useRef(null);
+  // Gallery vault: the keypad (null = closed, else the digits typed so far), a wrong-code flash, the reel
+  const [vaultCode, setVaultCode] = useState(null);
+  const [vaultWrong, setVaultWrong] = useState(false);
+  const [reel, setReel] = useState(false);
+  const [reelErr, setReelErr] = useState(false);
+  // Gallery walk: null | { n, stop, stops, kind, at, progress, detail: null | { i, title, film, artist, caption } }
+  const [gal, setGal] = useState(null);
   // past Contact: the particle "soul" scene, in its own layer over the (paused) building
   const soulBoxRef = useRef(null);
   const soulTimers = useRef([]);
@@ -127,8 +139,19 @@ export default function BuildingLanding() {
         fontsReady: ensureFonts(),
         startRoom: window.location.hash.replace("#", ""),
         debug: params.has("debug"),
+        socials: CONTACT_INFO.socials,
         on: {
           ready: () => setReady(true),
+          contactWall: (transform, opacity, layout) => {
+            const el = cwRef.current;
+            if (!el) return;
+            const on = !!transform && opacity > 0;
+            if (on) el.style.transform = transform;
+            el.style.opacity = on ? String(opacity) : "0";
+            el.classList.toggle("is-on", on && opacity > 0.6);
+            el.classList.toggle("is-shown", on);
+            if (layout && layout !== cwLayoutRef.current) { cwLayoutRef.current = layout; setCwLayout(layout); }
+          },
           active: (i) => {
             setActive(i);
             const z = apiRef.current?.zones[i];
@@ -148,9 +171,14 @@ export default function BuildingLanding() {
           fade: (v) => setFade(v),
           tour: (mode) => setTouring(mode),
           hall: (h) => setHall(h),
-          lightbox: (url, caption = "") => setLightbox({ url, caption }),
+          lightbox: (url, caption = "", mark = null) => setLightbox({ url, caption, mark }),
+          vault: () => { setVaultWrong(false); setVaultCode(""); },
+          vaultOpened: () => { setReelErr(false); setReel(true); },
+          gallery: (g) => setGal(g),
           toast: (title, text = "") => setToast({ title, text, id: Date.now() }),
-          enterSet: () => window.location.assign(SET_URL),
+          enterSet: () => navigateRef.current(THEATRE_PATH),
+          // the studio is a static page in public/, so it is a full page load rather than a router route
+          studio: () => window.location.assign(STUDIO_URL),
           soul: () => setSoul(true),
         },
       });
@@ -162,6 +190,10 @@ export default function BuildingLanding() {
     }
     apiRef.current = api;
     setZones(api.zones);
+    if (cwCarveRef.current && api.setContactCarve(cwCarveRef.current.canvas, cwCarveRef.current.layout)) setCwCarved(true);
+    // the Gallery's BTS images come from the published films; it shows the bundled stills until (unless) they arrive
+    let live = true;
+    loadGalleryImages().then((list) => { if (live && list.length) apiRef.current?.setGallery(list); });
     if (api.startZone > 0) {
       // coming back from the set: the scene skips the galaxy intro and lands in that room
       setActive(api.startZone);
@@ -170,6 +202,7 @@ export default function BuildingLanding() {
     }
     const lit = requestAnimationFrame(() => requestAnimationFrame(() => setLit(true)));
     return () => {
+      live = false;
       cancelAnimationFrame(lit);
       apiRef.current?.dispose();
       apiRef.current = null;
@@ -209,9 +242,44 @@ export default function BuildingLanding() {
     return () => clearTimeout(id);
   }, [toast]);
 
-  // lightbox blocks walking input and closes on Escape
+  // the vault keypad: a right code closes it (the door swings open, then the reel plays); a wrong one flashes and clears
+  const submitVault = useCallback((code) => {
+    if (code.length !== VAULT_DIGITS) return;
+    if (apiRef.current?.tryVault(code)) { setVaultCode(null); return; }
+    setVaultWrong(true);
+    setVaultCode("");
+  }, []);
+  const pressVault = useCallback((key) => {
+    if (key === "clear") { setVaultCode(""); return; }
+    if (key === "back") { setVaultCode((c) => (c ? c.slice(0, -1) : c)); return; }
+    if (key === "enter") { submitVault(vaultCode || ""); return; }
+    setVaultWrong(false);
+    setVaultCode((c) => (c !== null && c.length < VAULT_DIGITS ? c + key : c));
+  }, [submitVault, vaultCode]);
+  const padOpen = vaultCode !== null;
   useEffect(() => {
-    apiRef.current?.setModal(!!lightbox);
+    if (!padOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setVaultCode(null);
+      else if (/^[0-9]$/.test(e.key)) pressVault(e.key);
+      else if (e.key === "Backspace") pressVault("back");
+      else if (e.key === "Enter") { e.preventDefault(); pressVault("enter"); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [padOpen, pressVault]);
+  useEffect(() => {
+    if (!reel) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setReel(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reel]);
+
+  // lightbox, vault keypad and reel block walking input; the lightbox closes on Escape
+  useEffect(() => {
+    apiRef.current?.setModal(!!lightbox || padOpen || reel);
+  }, [lightbox, padOpen, reel]);
+  useEffect(() => {
     if (!lightbox) return undefined;
     const onKey = (e) => { if (e.key === "Escape") setLightbox(null); };
     window.addEventListener("keydown", onKey);
@@ -226,6 +294,19 @@ export default function BuildingLanding() {
     return () => clearTimeout(id);
   }, [entered, hintGone, instant]);
 
+  // the room menu closes on Escape or a press outside it
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setNavOpen(false); };
+    const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setNavOpen(false); };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [navOpen]);
+
   const enter = useCallback(() => {
     if (!ready || !counted || entered) return;
     apiRef.current?.enter();
@@ -233,6 +314,19 @@ export default function BuildingLanding() {
   }, [ready, counted, entered]);
 
   const go = (i) => (soul ? leaveSoul(i) : apiRef.current?.goTo(i));
+  // top nav: cut straight to the room, no walk
+  const jump = (i) => {
+    setNavOpen(false);
+    if (soul) leaveSoul(i);
+    else apiRef.current?.jumpTo(i);
+  };
+  // bottom track: always walk / run the whole way (a dot = that room, the line = any point on it)
+  const walk = (i) => (soul ? leaveSoul(i) : apiRef.current?.walkTo(i));
+  const walkToPoint = (e) => {
+    if (soul) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width > 0) apiRef.current?.walkToPct((e.clientX - r.left) / r.width);
+  };
   const zone = zones[shown];
 
   // one button switches the tour pace; its label is the current mode
@@ -298,18 +392,29 @@ export default function BuildingLanding() {
       </button>
 
       <div className={`vdb-ui${entered ? " is-in" : ""}${instant ? " is-instant" : ""}`}>
+        {/* Contact: the get-in-touch panel, pinned onto the wall by the scene */}
+        <ContactWall ref={cwRef} layout={cwLayout} carved={cwCarved} onCarve={onCarve} />
+
         <header className="vdb-head">
-          <button type="button" className="vdb-logo vdb-display" onClick={() => go(0)}>
+          <button type="button" className="vdb-logo vdb-display" onClick={() => jump(0)}>
             Vision Division<small className="vdb-mono">Studios · Music video production</small>
           </button>
           <div className="vdb-right">
-            <nav className="vdb-nav vdb-mono" aria-label="Rooms">
-              {zones.map((z, i) => (
-                <button type="button" key={z.id} className={`vdb-mono${i === active ? " is-on" : ""}`} onClick={() => go(i)}>
-                  {z.name}
-                </button>
-              ))}
-            </nav>
+            <div className={`vdb-menu${navOpen ? " is-open" : ""}`} ref={menuRef}>
+              <button type="button" className="vdb-pill vdb-mono vdb-menu-btn" aria-expanded={navOpen} aria-controls="vdb-rooms"
+                aria-label={`Rooms menu, current room: ${zones[active]?.name || ""}`} onClick={() => setNavOpen((v) => !v)}>
+                <span>{zones[active]?.name || "Rooms"}</span>
+                <span className="vdb-menu-ico" aria-hidden="true" />
+              </button>
+              <nav id="vdb-rooms" className="vdb-nav vdb-mono" aria-label="Rooms" hidden={!navOpen}>
+                {zones.map((z, i) => (
+                  <button type="button" key={z.id} className={`vdb-mono${i === active ? " is-on" : ""}`}
+                    aria-current={i === active ? "location" : undefined} onClick={() => jump(i)}>
+                    <b>{pad(i + 1)}</b> {z.name}
+                  </button>
+                ))}
+              </nav>
+            </div>
             {touring && zone?.id !== "home" && paceToggle}
             {touring && (
               <button type="button" className="vdb-pill vdb-mono" onClick={() => apiRef.current?.stopTour()}>
@@ -321,7 +426,7 @@ export default function BuildingLanding() {
         </header>
 
         {zone && (
-          <section className={`vdb-sec${secIn && !hall ? " is-in" : ""}`} aria-live="polite" aria-hidden={!!hall}>
+          <section className={`vdb-sec${secIn && !hall && !gal ? " is-in" : ""}${zone.contact ? " is-contact" : ""}`} aria-live="polite" aria-hidden={!!hall || !!gal}>
             <div className="vdb-k vdb-mono">{zone.k}</div>
             <h2 className="vdb-display"><Rich text={zone.h} /></h2>
             <p>{zone.p}</p>
@@ -340,7 +445,12 @@ export default function BuildingLanding() {
             )}
             {zone.set && (
               <div className="vdb-row">
-                <button type="button" className="vdb-pill is-solid vdb-mono" onClick={() => apiRef.current?.enterSet()}>Enter the set →</button>
+                <button type="button" className="vdb-pill is-solid vdb-mono" onClick={() => apiRef.current?.enterSet()}>Enter the theatre →</button>
+              </div>
+            )}
+            {zone.gallery && (
+              <div className="vdb-row">
+                <button type="button" className="vdb-pill is-solid vdb-mono" tabIndex={gal ? -1 : 0} onClick={() => apiRef.current?.galleryEnter()}>Walk the gallery →</button>
               </div>
             )}
             {zone.contact && (
@@ -431,20 +541,133 @@ export default function BuildingLanding() {
           Skip <span aria-hidden="true">⏭</span>
         </button>
 
-        <div className="vdb-foot vdb-mono">
+        {/* Gallery walk: where you are round the room, and a frame's card once you fly up to it */}
+        <div className={`vdb-gal${gal ? " is-on" : ""}`} aria-hidden={!gal}>
+          {gal && (
+            <>
+              <div className="vdb-gal-where vdb-mono">
+                <svg viewBox="0 0 40 40" aria-hidden="true">
+                  <circle cx="20" cy="20" r="16" />
+                  <circle cx="20" cy="20" r="16" className="is-done" style={{ strokeDashoffset: `${(1 - gal.progress) * 100.5}` }} />
+                </svg>
+                <span aria-live="polite">
+                  {gal.kind === "frame" ? <><b>{pad(gal.at + 1)}</b> / {pad(gal.n)}</> : gal.kind === "vault" ? "The vault" : "The Studio"}
+                </span>
+              </div>
+              {/* the vault code, collected digit by digit as the frames that hide one are looked at up close */}
+              {gal.code && (() => {
+                const found = gal.code.filter((d) => d !== null).length, done = found === gal.code.length;
+                return (
+                  <div className={`vdb-gal-code vdb-mono${done ? " is-done" : ""}`}>
+                    <span className="vdb-gal-code-k">Vault code</span>
+                    <span className="vdb-gal-code-slots" aria-hidden="true">
+                      {gal.code.map((d, i) => (
+                        // (the key changes when a digit is found, so its slot remounts and plays the reveal)
+                        <i key={d === null ? `e${i}` : `f${i}`} className={d === null ? "" : "is-found"}>{d ?? ""}</i>
+                      ))}
+                    </span>
+                    <span className="vdb-sr" aria-live="polite">
+                      {done ? `Vault code complete: ${gal.code.join(" ")}` : `Vault code: ${found} of ${gal.code.length} digits found`}
+                    </span>
+                    {gal.vaultOpen ? <span className="vdb-gal-code-s">Vault open</span>
+                      : done && gal.kind !== "vault" && gal.detail?.kind !== "vault" ? (
+                        <button type="button" className="vdb-gal-code-go" onClick={() => apiRef.current?.galleryVault()}>To the vault →</button>
+                      ) : <span className="vdb-gal-code-s">{done ? "Code complete" : `${found} / ${gal.code.length} found`}</span>}
+                  </div>
+                );
+              })()}
+              <div className="vdb-gal-hint vdb-mono" aria-hidden="true">
+                {gal.detail ? "← → previous / next · Esc to step back" : "Scroll to walk the room · Click a frame"}
+              </div>
+              <button type="button" className="vdb-pill vdb-mono vdb-gal-leave" onClick={() => apiRef.current?.galleryLeave()}>Leave the gallery</button>
+            </>
+          )}
+        </div>
+        <aside className={`vdb-gal-card${gal?.detail ? " is-on" : ""}`} aria-label={gal?.detail?.kind === "vault" ? "The vault" : gal?.detail?.kind === "studio" ? "The Studio" : "Frame details"} aria-hidden={!gal?.detail}>
+          {gal?.detail?.kind === "vault" && (() => {
+            // the vault is its own stop in the card sequence: the code so far and the way in
+            const found = gal.code ? gal.code.filter((d) => d !== null).length : 0, len = gal.code?.length || 4, done = found === len;
+            return (
+              <>
+                <button type="button" className="vdb-gal-x" aria-label="Close" onClick={() => apiRef.current?.galleryClose()}>×</button>
+                <div className="vdb-k vdb-mono">Sealed · Exclusive</div>
+                <h3 className="vdb-display">The vault</h3>
+                <p className="vdb-gal-vtxt">
+                  {gal.vaultOpen ? "The vault is open. The unreleased reel is inside."
+                    : done ? "You have the full code. Enter it on the keypad to open the vault."
+                      : `An unreleased reel is locked inside. Four frames in this room each hide one digit of the code; look at them up close to collect it. ${found} of ${len} found so far.`}
+                </p>
+                {gal.code && (
+                  <div className="vdb-gal-code-slots vdb-gal-vslots vdb-mono" aria-label={`Code: ${gal.code.map((d) => d ?? "blank").join(" ")}`}>
+                    {gal.code.map((d, i) => <i key={i} className={d === null ? "" : "is-found"}>{d ?? ""}</i>)}
+                  </div>
+                )}
+                <div className="vdb-row">
+                  <button type="button" className="vdb-pill is-solid vdb-mono" onClick={() => apiRef.current?.galleryVaultUse()}>
+                    {gal.vaultOpen ? "Play the reel" : "Enter the code"}
+                  </button>
+                </div>
+                <div className="vdb-gal-nav vdb-mono">
+                  <button type="button" onClick={() => apiRef.current?.galleryStep(-1)}>← Previous</button>
+                  <button type="button" onClick={() => apiRef.current?.galleryStep(1)}>Next →</button>
+                </div>
+              </>
+            );
+          })()}
+          {gal?.detail?.kind === "studio" && (
+            // the Studio door is the last stop in the card sequence: a way into the studio experience
+            <>
+              <button type="button" className="vdb-gal-x" aria-label="Close" onClick={() => apiRef.current?.galleryClose()}>×</button>
+              <div className="vdb-k vdb-mono">On air · Interactive</div>
+              <h3 className="vdb-display">The Studio</h3>
+              <p className="vdb-gal-vtxt">Step through the door and try a shoot yourself.</p>
+              <div className="vdb-row">
+                <button type="button" className="vdb-pill is-solid vdb-mono" onClick={() => apiRef.current?.galleryStudio()}>Enter the studio</button>
+              </div>
+              <div className="vdb-gal-nav vdb-mono">
+                <button type="button" onClick={() => apiRef.current?.galleryStep(-1)}>← Previous</button>
+                <button type="button" onClick={() => apiRef.current?.galleryStep(1)}>Next →</button>
+              </div>
+            </>
+          )}
+          {gal?.detail?.kind === "frame" && (
+            <>
+              <button type="button" className="vdb-gal-x" aria-label="Close" onClick={() => apiRef.current?.galleryClose()}>×</button>
+              <div className="vdb-k vdb-mono">No. {pad(gal.detail.i + 1)} of {pad(gal.n)}</div>
+              <h3 className="vdb-display">{gal.detail.title}</h3>
+              <dl className="vdb-mono">
+                {gal.detail.film && <><dt>Film</dt><dd>{gal.detail.film}</dd></>}
+                {gal.detail.artist && <><dt>Artist</dt><dd>{gal.detail.artist}</dd></>}
+                <dt>Frame</dt><dd>Behind the scenes</dd>
+                {gal.detail.caption && gal.detail.caption !== gal.detail.title && <><dt>Note</dt><dd>{gal.detail.caption}</dd></>}
+              </dl>
+              <div className="vdb-row">
+                <button type="button" className="vdb-pill is-solid vdb-mono" onClick={() => apiRef.current?.galleryFull()}>Full screen</button>
+              </div>
+              <div className="vdb-gal-nav vdb-mono">
+                <button type="button" onClick={() => apiRef.current?.galleryStep(-1)}>← Previous</button>
+                <button type="button" onClick={() => apiRef.current?.galleryStep(1)}>Next →</button>
+              </div>
+            </>
+          )}
+        </aside>
+
+        <div className={`vdb-foot vdb-mono${gal ? " is-hidden" : ""}`}>
           <span><b>{pad(active + 1)}</b> / {pad(zones.length || 7)} · {zones[active]?.name}</span>
-          <div className="vdb-track">
+          {/* the walking path: click a dot to walk to that room, or anywhere on the line to walk there and stay */}
+          <div className="vdb-track" onClick={walkToPoint} title="Walk here">
             {zones.map((z, i) => (
-              <i key={z.id} role="button" tabIndex={0} aria-label={`Go to ${z.name}`} title={z.name}
+              <i key={z.id} role="button" tabIndex={0} aria-label={`Walk to ${z.name}`} title={z.name}
                 className={i === active ? "is-on" : ""} style={{ left: `${(z.at * 100).toFixed(2)}%` }}
-                onClick={() => go(i)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") go(i); }} />
+                onClick={(e) => { e.stopPropagation(); walk(i); }}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); walk(i); } }} />
             ))}
             <u ref={meRef} />
           </div>
           <span aria-hidden="true" />
         </div>
 
-        <div className={`vdb-hint-c vdb-mono${hintGone || hall ? " is-gone" : ""}`} aria-hidden={hintGone || !!hall}>
+        <div className={`vdb-hint-c vdb-mono${hintGone || hall || gal ? " is-gone" : ""}`} aria-hidden={hintGone || !!hall || !!gal}>
           Scroll to walk · scroll fast to run · hold &amp; point to lead him
         </div>
       </div>
@@ -454,12 +677,66 @@ export default function BuildingLanding() {
       <div className={`vdb-lb${lightbox ? " is-on" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) setLightbox(null); }}>
         {lightbox && (
           <figure className="vdb-lb-fig">
-            <img src={lightbox.url} alt={lightbox.caption || "Still from a Vision Division shoot"} />
+            <div className="vdb-lb-img">
+              <img src={lightbox.url} alt={lightbox.caption || "Still from a Vision Division shoot"} />
+              {/* a vault digit, stamped faintly into one corner of the frame like a timecode burn-in */}
+              {lightbox.mark && (
+                <span className={`vdb-lb-mark vdb-mono is-${lightbox.mark.corner}`}
+                  aria-label={`Vault code, digit ${lightbox.mark.n} of ${lightbox.mark.of}: ${lightbox.mark.d}`}>
+                  {lightbox.mark.n}/{lightbox.mark.of} · <b>{lightbox.mark.d}</b>
+                </span>
+              )}
+            </div>
             {lightbox.caption && <figcaption className="vdb-mono">{lightbox.caption}</figcaption>}
           </figure>
         )}
         <button type="button" className="vdb-pill vdb-mono" onClick={() => setLightbox(null)}>Close</button>
       </div>
+
+      {/* Gallery vault: the keypad */}
+      {padOpen && (
+        <div className="vdb-vault" role="dialog" aria-modal="true" aria-labelledby="vdb-vault-t"
+          onClick={(e) => { if (e.target === e.currentTarget) setVaultCode(null); }}>
+          <div className={`vdb-vault-pad${vaultWrong ? " is-wrong" : ""}`}>
+            <div id="vdb-vault-t" className="vdb-k vdb-mono">The vault</div>
+            <p className="vdb-vault-hint">Four frames in the gallery each hide one digit. Look closer.</p>
+            <div className="vdb-vault-read vdb-mono" aria-live="polite">
+              {Array.from({ length: VAULT_DIGITS }, (_, i) => <span key={i}>{vaultCode[i] ?? "_"}</span>)}
+              <span className="vdb-sr">{vaultWrong ? "Wrong code." : `${vaultCode.length} of ${VAULT_DIGITS} digits entered`}</span>
+            </div>
+            <div className="vdb-vault-keys">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "enter"].map((k) => (
+                <button type="button" key={k} className={`vdb-mono${k === "enter" ? " is-go" : ""}`}
+                  disabled={k === "enter" && vaultCode.length !== VAULT_DIGITS} onClick={() => pressVault(k)}
+                  aria-label={k === "clear" ? "Clear" : k === "enter" ? "Open the vault" : k}>
+                  {k === "clear" ? "C" : k === "enter" ? "↵" : k}
+                </button>
+              ))}
+            </div>
+            <p className="vdb-vault-msg vdb-mono" aria-hidden="true">{vaultWrong ? "Wrong code" : " "}</p>
+            <button type="button" className="vdb-pill vdb-mono" onClick={() => setVaultCode(null)}>Close</button>
+          </div>
+        </div>
+      )}
+
+      {/* Gallery vault: the reel inside */}
+      {reel && (
+        <div className="vdb-reel" role="dialog" aria-modal="true" aria-label="Exclusive unreleased reel">
+          <div className="vdb-k vdb-mono">From the vault · unreleased</div>
+          {reelErr ? (
+            <p className="vdb-reel-err">The reel is still in the edit. Check back soon.</p>
+          ) : (
+            // AV1 WebM first, H.264 MP4 for devices without AV1 decode; a failed source fires its own error,
+            // so the last one (both unplayable) shows the fallback message
+            // eslint-disable-next-line jsx-a11y/media-has-caption
+            <video controls autoPlay playsInline>
+              <source src={`${VAULT_REEL}.webm`} type='video/webm; codecs="av01.0.05M.08"' />
+              <source src={`${VAULT_REEL}.mp4`} type="video/mp4" onError={() => setReelErr(true)} />
+            </video>
+          )}
+          <button type="button" className="vdb-pill vdb-mono" onClick={() => setReel(false)}>Close the vault</button>
+        </div>
+      )}
 
       <div className={`vdb-fade${fade ? " is-on" : ""}`} />
     </div>

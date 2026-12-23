@@ -1,6 +1,30 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { Toaster, toast } from "react-hot-toast";
-import Toast from "./Toast";
+
+// Toast pulls in framer-motion (~50 KB compressed). Keep it out of the main bundle so the first
+// paint is lighter on slow networks, and prefetch it once the browser is idle so toasts stay instant.
+const loadToast = () => import("./Toast");
+
+// If the chunk can't be fetched (flaky/offline connection) still show the message instead of crashing
+// the app root, which has no error boundary above the toaster.
+const PlainToast = ({ title, description, icon }) => (
+  <div className="toast__card" role="status" aria-live="polite">
+    {icon ? <span className="toast__icon" aria-hidden="true">{icon}</span> : null}
+    <span className="toast__body">
+      <span className="toast__title">{title}</span>
+      {description ? <span className="toast__desc">{description}</span> : null}
+    </span>
+  </div>
+);
+
+const Toast = lazy(() => loadToast().catch(() => ({ default: PlainToast })));
+
+if (typeof window !== "undefined") {
+  const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1500));
+  idle(() => {
+    loadToast().catch(() => {});
+  });
+}
 
 export const SuccessIcon = ({ color = "#10b981", ...props }) => (
   <svg
@@ -94,17 +118,19 @@ const GlobalToaster = ({ defaultDuration = 10000 }) => {
           : theme.Icon ? <theme.Icon /> : null;
 
         return (
-          <Toast
-            open={t.visible}
-            onClose={() => toast.dismiss(t.id)}
-            title={title}
-            description={t.description || ""}
-            icon={icon}
-            fuseColor={t.fuseColor || theme.color}
-            duration={t.duration || defaultDuration}
-            closeButton={true}
-            inline={true}
-          />
+          <Suspense fallback={null}>
+            <Toast
+              open={t.visible}
+              onClose={() => toast.dismiss(t.id)}
+              title={title}
+              description={t.description || ""}
+              icon={icon}
+              fuseColor={t.fuseColor || theme.color}
+              duration={t.duration || defaultDuration}
+              closeButton={true}
+              inline={true}
+            />
+          </Suspense>
         );
       }}
     </Toaster>

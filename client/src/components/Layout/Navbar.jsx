@@ -43,7 +43,7 @@ const Navbar = () => {
           <span className="logo-text">VISION DIVISION</span>
         </div>
         <div className="logo-img-wrapper">
-          <img src="/logo.png" alt="VISION DIVISION" className="logo-img" />
+          <img src="/logo.avif" alt="VISION DIVISION" className="logo-img" />
         </div>
       </Link>
 
@@ -113,6 +113,15 @@ const Navbar = () => {
             <Link to="/schedule" onClick={() => setIsMobileMenuOpen(false)}>
               <Icon name="calendar_month" modifiers="md" />
               <span>Schedule</span>
+            </Link>
+          </li>
+        )}
+
+        {user && hasPermission("showcase.manage") && (
+          <li>
+            <Link to="/admin/showcase" onClick={() => setIsMobileMenuOpen(false)}>
+              <Icon name="movie" modifiers="md" />
+              <span>Showcase</span>
             </Link>
           </li>
         )}

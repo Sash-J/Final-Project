@@ -1,0 +1,102 @@
+take the logo light little bit upper.
+
+Take The Crew to the About us and remove the current the crew board totally
+Keep one theme for the boards in everywhere (Ex: About Us page VDV board for Vison, Mission, etc.)
+
+Add holographic sculptures in the path to the lounge (in the hallway) for the Directors and Co-Directors, etc.
+
+Add Clean images within the lounge for the Crew Files
+
+Reduce lights in the hallway to the lounge
+
+Switch Places of Mission and Vision (Vision First)
+
+In Vision remove the tubes and create a spiral like a path to go to the top (just a view)
+
+In Vision 3D letter shuffled randomly and when the user walks into the platform the vision 
+sentence must be created from those letters and it must be shown to the user live.
+
+
+collapse the top navbar
+clicking on next item skip the walking/running animation to the Page only in the top navbar
+
+Bottom navigation line (walking path) can not skip running animation by clicking.
+End the beginning the and end lines from a point
+NPC can be stayed at any point.
+
+In Projects Page increase the height of the ceiling.
+Preview Videos must be removed and add testimonies as quality holograms (Reference: Avengers Endgame)
+While the user coming to the our projects page the door will blink progressively as a beacon
+(it will blink fast when the user arrives so the user can see the it is clickable without us the need to tell the user directly)
+
+When the user clicks on the door on Our Projects it will take the user to a Movie theatre
+It will show the First Person View of the Remote on the hand and show button play, previous, next buttons on the remote
+when the user select play button it will remove the remote and show the Video on a Curved Large Screen
+When the user wants to explore the individual project it must also have another page including BTS, paragraphs, etc.
+There must be a UI to add those whenever the admins want (give 3 templates)
+
+gallery should be in a dome shaped circular space and should display all the key bts images. Keep hidden code inside 4 random images for a final secret vault which
+is also located inside the gallery embedded in the wall
+In the vault 
+Studio view has a seperate door to enter. 
+
+In the Studio our current view must be a larger director screen and show the studio from far in the corner.
+So the user can scroll the BTS Videos when clicked the camera view goes to studio environment.
+In the studio Add a green screen behind. 
+User can try out our predesigned 3 presets and view output and also there is a custom preset user can try out lighting, gib camera angle(jimme jib [crane]), etc.
+
+    Studio Try it yourself
+        1. Getting Ready (Pre-Production)
+            select the scene
+            NPC reads a script
+            Green Screen Comes down
+            Lights Adjusting
+            Camera position changes according to the scene
+
+        2. Ready to Shoot (Production)
+            Click button
+            Show Standby
+            Show Ready
+            Camera Rolling
+            Clapper board Action
+            Camera Jib Movement
+            Cut
+        3. Final Touches (Post-Production)
+            Click Button
+            Goes to PC at the side
+            Show preview of the video
+            Editing
+            VFX
+            Color Grading
+            Click Button Export
+            Exporting (0 - 100%)
+            Play the video
+        Give 3 buttons
+            BTS Video
+            Try Another Scene
+            Exit
+                To the Gallery
+                To the Complex
+
+
+Contact Us
+    make the wall taller till the end of browser view
+    Embed the given reference view to the wall
+        get in touch form 
+        mobile icon (when clicked show 3 numbers)
+        email icon (when clicked goes to the email/ gmail app)
+        whatsapp icon (when clicked show 3 numbers)
+        our office icon (when clicked goes to the google maps)
+
+    Add holograms of social media images when clicked goes to the site
+        Youtube
+        Facebook
+        Instagram
+        TikTok
+
+
+Extra: 
+    Add some trees in some places to create a calm vibe.
+    Add the logo hologram of the VDV already in studio.
+    Increase the moving speed of the character.
+    
