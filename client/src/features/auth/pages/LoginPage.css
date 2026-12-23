@@ -103,16 +103,6 @@ body.light-theme .error-msg {
   color: #cf222e;
 }
 
-.login-hint {
-  margin-top: 25px;
-  font-size: 0.8rem;
-  color: #555;
-}
-
-.login-hint code {
-  color: var(--accent-color);
-}
-
 /* Footer - Matches modal subtexts */
 .login-footer {
   margin-top: 40px;

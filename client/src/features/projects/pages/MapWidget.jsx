@@ -773,7 +773,7 @@ const MapWidget = ({
                                       <img
                                         className="vehicle-icon-animate"
                                         src={require(
-                                          `../../../assets/images/${route.vehicleType}.png`,
+                                          `../../../assets/images/${route.vehicleType}.avif`,
                                         )}
                                         alt={route.vehicleType}
                                         style={{

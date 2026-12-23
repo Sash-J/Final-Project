@@ -32,20 +32,29 @@ const ProjectDetailDashboard = lazy(() => import("./features/projects/pages/Proj
 const RegisterPage = lazy(() => import("./features/auth/pages/RegisterPage"));
 const Schedule = lazy(() => import("./features/schedule/pages/Schedule"));
 const UserManagement = lazy(() => import("./features/users/pages/UserManagement"));
+const Theatre = lazy(() => import("./features/showcase/Theatre"));
+const FilmPage = lazy(() => import("./features/showcase/FilmPage"));
+const AdminShowcase = lazy(() => import("./features/showcase/AdminShowcase"));
+
+// public pages that draw their own full-screen world: no app navbar, background canvas or footer
+const isImmersive = (path) => path === "/" || path === "/theatre" || path.startsWith("/films/");
 
 //RootLayout handles the persistent UI elements and layout
 //Code helping from OpenAI and Google
 function RootLayout() {
   const location = useLocation();
   const { isTransiting } = useAuth();
-  const hideFooter = ["/login", "/register", "/"].includes(location.pathname);
+  const immersive = isImmersive(location.pathname);
+  const hideFooter = immersive || ["/login", "/register"].includes(location.pathname);
+
+  const showcasePage = location.pathname === "/theatre" || location.pathname.startsWith("/films/");
 
   return (
-    <div className="App">
-      {/* the landing page renders its own 3D scene; skip the background canvas there */}
-      {location.pathname !== "/" && <Starfield />}
+    <div className={`App${showcasePage ? " App--showcase" : ""}`}>
+      {/* the landing page, theatre and film pages render their own scenes; skip the background canvas there */}
+      {!immersive && <Starfield />}
       <div className={`transition-overlay ${isTransiting ? "active" : ""}`} />
-      {location.pathname !== "/" && <Navbar />}
+      {!immersive && <Navbar />}
       <div className={`main-content ${isTransiting ? "fading-out" : ""}`}>
         <Suspense
           fallback={
@@ -85,6 +94,16 @@ const router = createBrowserRouter([
       { path: "", element: <Home /> },
       { path: "login", element: <LoginPage /> },
       { path: "register", element: <RegisterPage /> },
+      { path: "theatre", element: <Theatre /> },
+      { path: "films/:slug", element: <FilmPage /> },
+      {
+        path: "admin/showcase",
+        element: (
+          <ProtectedRoute permissions={["showcase.manage"]}>
+            <AdminShowcase />
+          </ProtectedRoute>
+        ),
+      },
       {
         path: "dashboard",
         element: (

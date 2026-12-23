@@ -10,7 +10,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { createRenderer } from './webgl';
+import { createRenderer, loadGLB } from './webgl';
 
 const LOW = (() => {
   const n = window.navigator;
@@ -183,7 +183,7 @@ export function createSoulScene(container, { assetBase = '/building', debug = fa
   const glowMat = pointMat({ size: 2.5, max: 2.6, tw: .5, op: 0, color: [1, .93, .8] });
   let manPts = null, soulPts = null, glowPts = null, figXM = 1;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  loader.loadAsync(`${assetBase}/Xbot.glb`).then(G => {
+  loadGLB(loader, `${assetBase}/Xbot.glb`).then(G => {
     if (disposed) return;
     const root = G.scene;
     const clip = re => G.animations.find(a => re.test(a.name));

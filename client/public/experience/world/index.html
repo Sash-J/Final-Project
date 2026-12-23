@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vision Division · The Set</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500;700&family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="preload" href="../fonts/unbounded-normal-300.woff2" as="font" type="font/woff2" crossorigin>
+<link href="../fonts/fonts.css" rel="stylesheet">
 <style>
 :root{--fg:#F2EFE8;--dim:rgba(242,239,232,.55);--warm:#FFD9A0;--rec:#ff3b30}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--fg);font-family:"Inter Tight",sans-serif;-webkit-font-smoothing:antialiased}
-body,a,button,canvas{cursor:none}
+body,a,button,canvas,input,label{cursor:none}
+html,body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+input,textarea,select{-webkit-user-select:text;user-select:text}
 a,button{color:inherit;font:inherit;text-decoration:none}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .mono{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
@@ -24,13 +26,106 @@ header nav a,header nav button{background:none;border:0;padding:4px 0;position:r
 header nav a::after,header nav button.t::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .6s cubic-bezier(.16,.84,.24,1)}
 header nav a:hover::after,header nav button.t:hover::after{transform:scaleX(1);transform-origin:left}
 
-/* hero: editorial lock-up over the water */
-.hero{position:absolute;left:50%;bottom:clamp(92px,13vh,140px);transform:translateX(-50%);text-align:center;width:min(92vw,960px);transition:opacity .7s,transform .9s cubic-bezier(.16,.84,.24,1)}
-.hero .kick{color:var(--dim);margin-bottom:16px}
-.hero h1{margin:0;line-height:.88;letter-spacing:-.04em;text-shadow:0 10px 60px rgba(0,0,0,.6)}
-.hero h1 em{display:block;font-family:"Instrument Serif",serif;font-style:italic;font-weight:400;font-size:clamp(52px,7vw,122px);letter-spacing:-.025em}
-.hero h1 span{display:block;font-family:"Unbounded",sans-serif;font-weight:300;font-size:clamp(34px,4.7vw,82px)}
-.hero .row{display:flex;gap:10px;justify-content:center;margin-top:26px}
+/* BTS: the director's monitor in the corner (the screen is on the left, this copy sits over the studio to its right) */
+.bts{position:absolute;right:clamp(20px,3vw,44px);bottom:clamp(92px,12vh,128px);width:min(400px,36vw);text-shadow:0 6px 40px rgba(0,0,0,.7)}
+.bts .kick{color:var(--dim);margin-bottom:14px}
+.bts h2{margin:0;font-family:"Unbounded",sans-serif;font-weight:300;font-size:clamp(30px,3.4vw,58px);letter-spacing:-.045em;line-height:.95}
+.bts .sk{color:var(--warm);margin-top:12px}
+.bts p{color:var(--dim);margin:12px 0 0;max-width:40ch;line-height:1.5}
+.dots{display:flex;gap:8px;margin-top:18px}
+.dots button{width:26px;height:3px;padding:0;border:0;border-radius:2px;background:rgba(242,239,232,.25);transition:background .3s,width .3s}
+.dots button[aria-current="true"]{background:var(--warm);width:42px}
+.bts .row,.studioBar{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.pill.sq{width:42px;padding:0;justify-content:center}
+.studioBar{position:absolute;left:50%;bottom:clamp(84px,11vh,120px);transform:translateX(-50%);margin:0}
+/* one set of controls per mode */
+.bts,.studioBar,.try,#sub{visibility:hidden;opacity:0;transition:opacity .6s,visibility 0s .6s}
+body.m-bts .bts,body.m-studio .studioBar,body.m-try .try,#sub.on{visibility:visible;opacity:1;transition:opacity .6s .15s,visibility 0s}
+body.focusing .studioBar,body.pov .studioBar{opacity:0;visibility:hidden}
+body.m-try #playBtn{visibility:hidden}
+
+/* try it yourself */
+.ui .try{position:absolute;right:clamp(14px,2.2vw,32px);top:86px;bottom:84px;width:min(380px,calc(100vw - 28px));display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:20px;background:rgba(8,8,10,.68);backdrop-filter:blur(14px);border:1px solid rgba(242,239,232,.14);overflow:auto;overscroll-behavior:contain;pointer-events:auto}
+.ui input{pointer-events:auto}
+.try .kick{color:var(--warm)}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.steps li{padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(242,239,232,.14);color:var(--dim);font-size:10px;line-height:1.35;letter-spacing:.08em;transition:border-color .4s,background .4s,color .4s}
+.steps li b{display:block;font:300 18px "Unbounded",sans-serif;letter-spacing:-.04em;color:var(--fg);margin-bottom:4px}
+.steps li small{display:block;font-size:9px;opacity:.7;margin-top:2px}
+.steps li.on{border-color:var(--warm);color:var(--fg);background:rgba(255,217,160,.08)}
+.steps li.on b{color:var(--warm)}
+.steps li.done b::after{content:" ✓";font-size:12px;color:var(--warm)}
+.try h3{margin:0;font-family:"Unbounded",sans-serif;font-weight:300;font-size:24px;letter-spacing:-.04em}
+.try .note{margin:-6px 0 0;color:var(--dim);line-height:1.5;font-size:14px}
+.chk{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:10.5px;color:var(--dim)}
+.chk:empty,.tbody:empty,.acts:empty{display:none}
+.chk li{display:flex;gap:10px;align-items:center}
+.chk li::before{content:"";width:9px;height:9px;border-radius:50%;border:1px solid rgba(242,239,232,.4);flex:none}
+.chk li.on,.chk li.done{color:var(--fg)}
+.chk li.on::before{border-color:var(--warm);animation:pulse 1s ease-in-out infinite}
+.chk li.done::before{background:var(--warm);border-color:var(--warm)}
+@keyframes pulse{50%{box-shadow:0 0 0 4px rgba(255,217,160,.25)}}
+.cards{display:grid;gap:8px}
+.card{display:grid;grid-template-columns:54px 1fr;column-gap:14px;text-align:left;padding:10px;border-radius:14px;border:1px solid rgba(242,239,232,.14);background:rgba(255,255,255,.03);transition:border-color .3s,background .3s}
+.card:hover,.card:focus-visible{border-color:var(--warm);background:rgba(255,217,160,.07);outline:none}
+.card i{grid-row:1/4;border-radius:9px;min-height:64px}
+.card b{font:500 15px "Unbounded",sans-serif;letter-spacing:-.03em}
+.card span{color:var(--warm);font-size:9.5px;margin-top:4px}
+.card p{margin:6px 0 0;color:var(--dim);font-size:12.5px;line-height:1.45}
+.custom{display:grid;gap:14px}
+.ctl{display:grid;gap:8px;padding-top:12px;border-top:1px solid rgba(242,239,232,.1)}
+.ctl .lbl{color:var(--warm);font-size:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:30px;padding:0 12px;border-radius:999px;border:1px solid rgba(242,239,232,.22);background:transparent;font-size:10px;transition:background .25s,color .25s,border-color .25s}
+.chip:hover{border-color:var(--warm)}
+.chip[aria-pressed="true"]{background:var(--fg);color:#000;border-color:var(--fg)}
+.rng{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:10px;font-size:10px;color:var(--dim)}
+.rng input{width:100%;accent-color:#FFD9A0}
+.sum{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:10.5px}
+.sum dt{color:var(--dim)}.sum dd{margin:0;color:var(--fg)}
+/* the camera report: one row per take; the circled take goes to the edit */
+.log{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px;font-size:10px}
+.log li{display:grid;grid-template-columns:52px 96px 1fr;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid rgba(242,239,232,.12);color:var(--dim)}
+.log li b{color:var(--fg);font-weight:500}
+.log li.good{color:var(--fg)}
+.log li.print{border-color:var(--warm);color:var(--fg)}
+.log li.print b{border:1px solid var(--warm);border-radius:999px;padding:2px 6px;margin:-3px -7px}
+.tbody>.lbl{color:var(--warm);font-size:10px}
+.prog{height:4px;border-radius:2px;background:rgba(242,239,232,.14);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--warm);transition:width .07s linear}
+.pct{margin-top:8px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:6px}
+.endExit{display:flex;gap:8px;flex-wrap:wrap;width:100%}
+.ui .try.wrap{top:auto;gap:10px}
+.try.wrap .steps,.try.wrap .chk,.try.wrap .tbody{display:none}
+/* learn: guided lessons on the live set */
+.try.learn .steps{display:none}
+.tip{display:grid;gap:8px;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,217,160,.35);background:rgba(255,217,160,.06)}
+.tip b{color:var(--warm);font-size:10px;font-weight:500}
+.tip p{margin:0;font-size:13.5px;line-height:1.5}
+.tip .chip{justify-self:start}
+.tip.bad{border-color:rgba(255,99,88,.6);background:rgba(255,99,88,.08)}
+.card.done span::after{content:" · done ✓"}
+.rng output{grid-column:2;margin-top:-6px;color:var(--fg);font-size:10px}
+.calls{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.calls .chip{height:auto;min-height:34px;padding:7px 10px;text-align:left;line-height:1.3}
+.calls .chip small{display:block;color:var(--dim);font-size:9px}
+.calls .chip:disabled{opacity:.5}
+.calls .chip[aria-pressed="true"] small{color:#333}
+
+/* the director reading the script */
+#sub{position:fixed;left:50%;bottom:clamp(100px,15vh,150px);transform:translateX(-50%);z-index:11;width:min(720px,86vw);text-align:center;pointer-events:none}
+#sub span{color:var(--warm)}
+#sub p{margin:10px 0 0;min-height:1.2em;font-family:"Instrument Serif",serif;font-style:italic;font-size:clamp(22px,2.4vw,34px);line-height:1.2;text-shadow:0 4px 30px rgba(0,0,0,.95)}
+@media (min-width:900px){ body.m-try #sub{left:calc(50% - 200px);width:min(640px,calc(100vw - 480px))} }
+
+/* exit menu */
+.exit{position:relative}
+.exitMenu{position:absolute;right:0;top:calc(100% + 12px);display:grid;gap:2px;min-width:200px;padding:6px;border-radius:14px;background:rgba(10,10,12,.86);backdrop-filter:blur(12px);border:1px solid rgba(242,239,232,.16)}
+.exitMenu[hidden]{display:none}
+header nav .exitMenu a{padding:11px 12px;border-radius:9px}
+header nav .exitMenu a::after{display:none}
+.exitMenu a:hover,.exitMenu a:focus-visible{background:var(--warm);color:#000}
 
 .pill{display:inline-flex;align-items:center;gap:10px;height:42px;padding:0 20px;border-radius:999px;border:1px solid rgba(242,239,232,.3);background:rgba(0,0,0,.35);backdrop-filter:blur(10px);transition:background .3s,color .3s,border-color .3s}
 .pill.solid{background:var(--fg);color:#000;border-color:var(--fg)}
@@ -46,8 +141,7 @@ body.sound .snd i{animation:eq 1s ease-in-out infinite}
 @keyframes eq{0%,100%{height:3px}50%{height:14px}}
 .hints{position:absolute;right:clamp(20px,3vw,44px);top:50%;transform:translateY(-50%);display:grid;gap:10px;text-align:right;color:var(--dim);transition:opacity .6s}
 .hints b{color:var(--fg);font-weight:500}
-body.focusing .hero,body.focusing .hints,body.pov .hero,body.pov .hints,body.pov .bar{opacity:0!important;pointer-events:none}
-body.focusing .hero{transform:translateX(-50%) translateY(20px)}
+body.focusing .hints,body.pov .hints,body.pov .bar{opacity:0!important;pointer-events:none}
 
 .tag,.lab{position:fixed;left:0;top:0;z-index:9;pointer-events:none;white-space:nowrap;transition:opacity .4s}
 .tag .n,.lab .n{color:var(--warm)}
@@ -121,9 +215,17 @@ body.pov .vf{opacity:1}
 .cur.down b{width:30px;height:30px;margin:-15px}
 .cur em{position:absolute;left:30px;top:16px;font:500 10px "IBM Plex Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:#fff;white-space:nowrap}
 @media (pointer:coarse){ .cur{display:none} body,a,button,canvas{cursor:auto} }
-@media (max-width:760px){ .hints{display:none} header nav a{display:none} .bar .r{display:none} }
+@media (max-width:760px){
+  .hints{display:none} header nav .opt{display:none} .bar .r{display:none}
+  .bts{left:16px;right:16px;width:auto;bottom:76px}
+  .ui .try{top:auto;left:12px;right:12px;width:auto;bottom:70px;max-height:52vh}
+  .studioBar{bottom:72px}
+  #sub{bottom:auto;top:84px}
+  #rec{top:84px;gap:12px;padding:7px 14px;white-space:nowrap;font-size:10px}
+  body.rolling #sub{top:124px}
+}
 </style>
-<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -138,19 +240,53 @@ body.pov .vf{opacity:1}
 <div class="ui">
   <header>
     <span class="logo">VISION DIVISION<small>Music video production studio</small></span>
-    <nav class="mono"><a href="/#projects">← Building</a></nav>
+    <nav class="mono" aria-label="Studio">
+      <button type="button" class="t" id="navBts">BTS</button>
+      <button type="button" class="t opt" id="navStudio">The set</button>
+      <button type="button" class="t" id="navTry">Try it yourself</button>
+      <button type="button" class="t" id="navLearn">Learn</button>
+      <div class="exit">
+        <button type="button" class="t" id="exitBtn" aria-haspopup="true" aria-expanded="false" aria-controls="exitMenu">Exit ▾</button>
+        <div class="exitMenu" id="exitMenu" hidden><a href="/#gallery">To the Gallery</a><a href="/">To the Complex</a></div>
+      </div>
+    </nav>
   </header>
-  <div class="hero" id="hero">
-    <div class="kick mono">Music videos · Direction · Production · VFX · Live visuals</div>
-    <h1><em>Every track</em><span>deserves a world.</span></h1>
-    <div class="row"><button class="pill solid mono" id="heroReel">View the work ↘</button><button class="pill mono" id="heroRoll"><span class="dot"></span>Roll camera</button></div>
-  </div>
+  <!-- the director's monitor in the corner: the BTS reel -->
+  <section class="bts" id="bts" aria-live="polite">
+    <div class="kick mono"><span id="btsN">01</span> / <span id="btsC">04</span> · Director's monitor · Behind the scenes</div>
+    <h2 id="btsT"></h2>
+    <div class="sk mono" id="btsK"></div>
+    <p id="btsP"></p>
+    <div class="dots" id="btsDots"></div>
+    <div class="row">
+      <button type="button" class="pill mono sq" id="btsPrev" aria-label="Previous BTS video">↑</button>
+      <button type="button" class="pill mono sq" id="btsNext" aria-label="Next BTS video">↓</button>
+      <button type="button" class="pill solid mono" id="btsEnter">Step onto the set ↘</button>
+      <button type="button" class="pill mono" id="btsTry">Try it yourself</button>
+    </div>
+  </section>
+  <div class="studioBar" id="studioBar"><button type="button" class="pill solid mono" id="sbTry">Try it yourself</button><button type="button" class="pill mono" id="sbLearn">Learn the basics</button><button type="button" class="pill mono" id="sbBts">BTS videos</button></div>
+  <!-- try it yourself: pre-production → production → post-production -->
+  <aside class="try" id="try" aria-label="Try it yourself">
+    <div class="kick mono" id="tryK">Try it yourself</div>
+    <ol class="steps mono" id="steps">
+      <li><b>1</b>Getting ready<small>Pre-production</small></li>
+      <li><b>2</b>Ready to shoot<small>Production</small></li>
+      <li><b>3</b>Final touches<small>Post-production</small></li>
+    </ol>
+    <h3 id="tryT"></h3>
+    <p class="note" id="tryN" aria-live="polite"></p>
+    <ul class="chk mono" id="chk" aria-live="polite"></ul>
+    <div class="tbody" id="tbody"></div>
+    <div class="acts" id="acts"></div>
+  </aside>
   <div class="bar mono">
     <div class="l"><button class="pill" id="snd" aria-label="Toggle sound"><span class="snd"><i></i><i></i><i></i><i></i></span><span id="sndL">Sound off</span></button></div>
     <button class="pill" id="playBtn"><span class="dot" id="beatDot"></span><span id="playL">Playback · 96 BPM</span></button>
-    <div class="r">Drag to walk the set · <b>Space</b> to roll<br>TC <b id="tc">00:00:00:00</b> · ©2026</div>
+    <div class="r"><span id="hintR">Scroll for more BTS · <b>Click</b> the screen to step in</span><br>TC <b id="tc">00:00:00:00</b> · ©2026</div>
   </div>
 </div>
+<div id="sub" aria-live="polite"><span class="mono" id="subWho">Director</span><p id="subTxt"></p></div>
 <div id="tags"></div>
 
 <div id="rec" class="mono"><span class="r"><i></i>REC</span><span id="recInfo">SC 07 · TK 01</span><b id="recTc">00:00:00:00</b></div>
@@ -159,8 +295,8 @@ body.pov .vf{opacity:1}
 <div class="vf mono" id="vf">
   <div class="lb t"></div><div class="lb b"></div>
   <div class="c c1"></div><div class="c c2"></div><div class="c c3"></div><div class="c c4"></div><div class="x"></div>
-  <div class="i i1"><span>A-CAM</span><span>4.5K · 2.39:1</span><span>35MM T1.8</span></div>
-  <div class="i i2"><span>ISO 800</span><span>180°</span><span>24 FPS</span><span>5600K</span></div>
+  <div class="i i1"><span>A-CAM</span><span>4.6K · 2.39:1</span><span id="vfLens">35MM T2.8</span></div>
+  <div class="i i2"><span>ISO 800</span><span>180°</span><span>24 FPS</span><span id="vfWB">5600K</span></div>
   <div class="i i3"><span class="rd" id="vfRec">STBY</span><span id="vfTc">00:00:00:00</span></div>
   <div class="i i4"><span id="vfTake">SC 07 · TK 01</span></div>
   <button class="pill mono out" id="povOut">Step off the dolly</button>
@@ -179,6 +315,10 @@ body.pov .vf{opacity:1}
 import { THREE, createApp, loadTex, GLSL, FS_VERT, fsQuad, coverScale, clamp, easeIO, damp, lerp, LOW } from '../sites/core.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+// WebM (AV1) where the browser plays it, the H.264 MP4 next to it otherwise (devices without AV1 decode)
+const VIDEO_EXT=document.createElement('video').canPlayType('video/webm; codecs="av01.0.05M.08"')?'.webm':'.mp4';
 
 const app = createApp({ fov:50, bloom:[.5,.55,.9], grain:.05, vignette:.7 });
 const OFF=LOW?6:2;     // frames between off-screen renders (A-cam feed)
@@ -226,20 +366,21 @@ const countEl=document.getElementById('count'); let loaded=0; const total=WORK.l
 const dl=new THREE.TextureLoader();
 const ld=u=>new Promise((r,j)=>dl.load(u,t=>{ t.colorSpace=THREE.NoColorSpace; t.minFilter=t.magFilter=THREE.LinearFilter; t.generateMipmaps=false; loaded++; r(t); },undefined,j));
 let shown=0; const ctr=setInterval(()=>{ const tg=Math.round(loaded/total*100); shown+=Math.max(0,Math.ceil((tg-shown)*.2)); countEl.textContent=String(Math.min(100,shown)).padStart(3,'0'); },40);
-const imgs=await Promise.all(WORK.map(w=>loadTex(`../sites/img/${w.img}.jpg`).then(t=>{ loaded++; return t; })));
-const deps=await Promise.all(WORK.map(w=>ld(`../sites/depth/${w.img}.png`)));
+const imgs=await Promise.all(WORK.map(w=>loadTex(`../sites/img/${w.img}.avif`).then(t=>{ loaded++; return t; })));
+const deps=await Promise.all(WORK.map(w=>ld(`../sites/depth/${w.img}.avif`)));
 
 /* ---------------- sound: ambience + a 96 BPM playback track ---------------- */
 const BPM=96, SPB=60/BPM;
 const S={ ctx:null,on:false,
   init(){ const C=this.ctx=new (window.AudioContext||window.webkitAudioContext)(); const m=this.m=C.createGain(); m.gain.value=0;
-    const comp=C.createDynamicsCompressor(); m.connect(comp).connect(C.destination);
+    const comp=this.out=C.createDynamicsCompressor(); m.connect(comp).connect(C.destination);   // out: tapped by the export
     const dly=this.fx=C.createDelay(1); dly.delayTime.value=SPB*.75; const fb=C.createGain(); fb.gain.value=.35; dly.connect(fb).connect(dly); const wet=C.createGain(); wet.gain.value=.45; dly.connect(wet).connect(m);
     const lp=this.lp=C.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=300; lp.Q.value=4; lp.connect(m);
     [[55,'sawtooth',.12],[55.3,'sawtooth',.12],[82.4,'triangle',.08],[110,'sine',.06],[27.5,'sine',.3],[164.8,'sine',.02]].forEach(([f,t,g])=>{ const o=C.createOscillator(); o.type=t; o.frequency.value=f; const G=C.createGain(); G.gain.value=g; o.connect(G).connect(lp); o.start(); });
     const lfo=C.createOscillator(); lfo.frequency.value=.05; const lg=C.createGain(); lg.gain.value=120; lfo.connect(lg).connect(lp.frequency); lfo.start();
     const buf=this.nb=C.createBuffer(1,C.sampleRate*2,C.sampleRate), d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; },
   set(on){ if(on&&!this.ctx) this.init(); if(!this.ctx) return; this.on=on; this.ctx.resume(); this.m.gain.setTargetAtTime(on?.6:0,this.ctx.currentTime,.4);
+    if(on) VO.warm(); else VO.stop();
     document.body.classList.toggle('sound',on); document.getElementById('sndL').textContent=on?'Sound on':'Sound off'; },
   open(o){ if(this.ctx) this.lp.frequency.setTargetAtTime(o?950:300,this.ctx.currentTime,.6); },
   tone(f0,f1,dur,v,type='sine',wet=true,at=0){ if(!this.on) return; const C=this.ctx,t=Math.max(at,C.currentTime),o=C.createOscillator(),g=C.createGain(); o.type=type; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f1,t+dur); g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(.0001,t+dur); o.connect(g); g.connect(this.m); if(wet) g.connect(this.fx); o.start(t); o.stop(t+dur+.05); },
@@ -294,7 +435,7 @@ function stepWater(){
   renderer.setRenderTarget(null);
 }
 
-/* ---------------- the water floor: reflections, ripples and light pools from the rig ---------------- */
+/* ---------------- the floor: the main pages' polished concrete, with reflections, touch ripples and light pools from the rig ---------------- */
 const NF=6;
 const FloorShader={
   uniforms:{ color:{value:null}, tDiffuse:{value:null}, textureMatrix:{value:null}, tRip:{value:null}, uTex:{value:new THREE.Vector2(1/RS,1/RS)},
@@ -310,28 +451,33 @@ const FloorShader={
       vec2 r=vec2(vW.x/${RIP.toFixed(1)}+.5,-vW.z/${RIP.toFixed(1)}+.5);
       float hl=texture2D(tRip,r-vec2(uTex.x,0.)).r, hr=texture2D(tRip,r+vec2(uTex.x,0.)).r, hd=texture2D(tRip,r-vec2(0.,uTex.y)).r, hu=texture2D(tRip,r+vec2(0.,uTex.y)).r;
       float micro=noise(vW.xz*3.+uTime*.3)-.5;
-      vec3 N=normalize(vec3((hl-hr)*9.+micro*.02,1.,-(hd-hu)*9.+micro*.02));
+      vec3 N=normalize(vec3((hl-hr)*4.+micro*.02,1.,-(hd-hu)*4.+micro*.02));
       vec3 V=normalize(cameraPosition-vW);
-      vec4 p=vUv; p.xy+=N.xz*p.w*.09;
+      vec4 p=vUv; p.xy+=N.xz*p.w*.05;
       vec3 refl=texture2DProj(tDiffuse,p).rgb;
       float fr=.06+.94*pow(clamp(1.-dot(V,N),0.,1.),4.);
       vec3 L=uLight-vW; float ld=max(length(L),.001); L/=ld;
-      float sp=pow(max(dot(reflect(-L,N),V),0.),90.)*uLightAmt*8./(1.+ld*ld*.15);
-      float dif=max(dot(N,L),0.)*uLightAmt*.05/(1.+ld*ld*.3);
       float dist=length(vW.xz);
-      vec3 c=vec3(.006,.007,.009)+refl*(.32+.68*fr)*.9+vec3(1.,.86,.66)*(sp+dif);
-      // pools of light where the moving heads land
+      // the landing page's polished concrete (buildingScene.js concreteMat, floor): broad mottling, 4 m pour seams,
+      // and a partly see-through skin over the mirror, so reflections come through in the smoother patches
+      float n=fbm(vW.xz*.9)*.7+noise(vW.xz*3.1)*.3;
+      vec2 cg=fract(vW.xz/4.), dd=min(cg,1.-cg)*4.; float seam=1.-smoothstep(0.,.02,min(dd.x,dd.y));
+      vec3 alb=vec3(.125,.12,.11)*(.74+n*.4)*(1.-seam*.45);
+      float cover=clamp(.66+n*.34-seam*.2,0.,1.);
+      float lit=.55*exp(-dist*.07)+max(dot(N,L),0.)*uLightAmt*1.2/(1.+ld*ld*.3);
+      float sp=pow(max(dot(reflect(-L,N),V),0.),24.)*uLightAmt*1.4/(1.+ld*ld*.15)*(1.-cover*.6);
+      vec3 c=mix(refl*.56*(.35+.65*fr),alb*lit,cover)+vec3(1.,.86,.66)*sp;
+      // pools of light where the moving heads land: a broad diffuse spot plus a soft sheen
       for(int i=0;i<${NF};i++){
         vec3 d=vW-uSP[i]; float dl=max(length(d),.001); vec3 dn=d/dl;
         float cone=smoothstep(.983,.997,dot(dn,uSD[i]));
-        float g=pow(max(dot(reflect(dn,N),V),0.),40.);
-        c+=uSC[i]*cone*(.04+g*.8)*(22./(dl*dl));
+        float g=pow(max(dot(reflect(dn,N),V),0.),16.);
+        c+=uSC[i]*cone*(alb*.9+g*.18)*(22./(dl*dl));
       }
-      vec2 gg=abs(fract(vW.xz*.5)-.5); float grid=smoothstep(.49,.5,max(gg.x,gg.y))*.02*exp(-dist*.08);
-      c+=vec3(.7,.75,.8)*grid;
       float ring=exp(-pow((dist-uPulse*30.)*.8,2.))*(1.-uPulse)*step(.001,uPulse); c+=vec3(1.,.85,.6)*ring*.8;
       c*=1.-smoothstep(13.,19.,dist);
-      c=clamp(c,0.,8.); if(any(isnan(c))) c=vec3(0.);
+      if(!(abs(c.r+c.g+c.b)<1e20)) c=vec3(0.);   // NaN or inf fails the compare (no isnan: D3D drops it)
+      c=clamp(c,0.,8.);
       gl_FragColor=vec4(c,1.);
     }`
 };
@@ -407,7 +553,7 @@ fixDef.forEach(([x,z,hex],i)=>{
    That volume is sampled into tens of thousands of lit beads (front, back and the edge wall). It gathers out of dust as
    you fly in, breathes, sways, parts and ripples where you touch it, swells on the beat and sheds a few loose motes. */
 const MARK_H=2.6, MARK_N=LOW?24000:56000;
-const logoImg=await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src='../../logo.png'; });
+const logoImg=await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src='../../logo.avif'; });
 function buildMark(img,N){
   const W=img.naturalWidth, H=img.naturalHeight, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
   const c2=cv.getContext('2d',{ willReadFrequently:true }); c2.drawImage(img,0,0);
@@ -461,9 +607,9 @@ function buildMark(img,N){
   return { geo, w:hw*2, h:hh*2, surfAt };
 }
 const MARK=buildMark(logoImg,MARK_N);
-const BU={ uTime:{value:0}, uHit:{value:new V3(0,0,9)}, uAmt:{value:0}, uHover:{value:0}, uBeat:{value:0}, uForm:{value:0}, uScale:{value:500}, uSize:{value:LOW?.036:.027} };
+const BU={ uTime:{value:0}, uHit:{value:new V3(0,0,9)}, uAmt:{value:0}, uHover:{value:0}, uBeat:{value:0}, uForm:{value:0}, uScale:{value:500}, uSize:{value:LOW?.036:.027}, uVis:{value:1} };
 const markMat=new THREE.ShaderMaterial({ uniforms:BU,
-  vertexShader:`uniform float uTime,uAmt,uHover,uBeat,uForm,uScale,uSize; uniform vec3 uHit;
+  vertexShader:`uniform float uTime,uAmt,uHover,uBeat,uForm,uScale,uSize,uVis; uniform vec3 uHit;
     attribute vec3 aN; attribute vec4 aR; attribute float aO;
     varying vec3 vN; varying float vO,vGlow;
     ${SNOISE}
@@ -489,7 +635,7 @@ const markMat=new THREE.ShaderMaterial({ uniforms:BU,
       vec4 mv=modelViewMatrix*vec4(p,1.);
       gl_Position=projectionMatrix*mv;
       float sz=uSize*(.75+aR.w*.5)*(1.-loose*smoothstep(.5,1.,lt))*(1.+uBeat*.25)*mix(.6,1.,f);
-      gl_PointSize=max(sz*projectionMatrix[1][1]*uScale/-mv.z,1.);
+      gl_PointSize=max(sz*projectionMatrix[1][1]*uScale/-mv.z,1.)*uVis;   // uVis: fades the mark away for a shoot
       vN=normalize(normalMatrix*n); vO=aO;
     }`,
   fragmentShader:`uniform float uBeat; varying vec3 vN; varying float vO,vGlow;
@@ -583,74 +729,284 @@ const speakers=[];
   speakers.push({ g,cones });
 });
 
-/* ---------------- A-camera on a dolly track ---------------- */
-const TR=6.1, TA0=.28, TA1=1.12;
-{ const arc=(r)=>{ const pts=[]; for(let i=0;i<=40;i++){ const a=TA0-.06+(TA1-TA0+.12)*i/40; pts.push(new V3(Math.sin(a)*r,.07,Math.cos(a)*r)); } return new THREE.CatmullRomCurve3(pts); };
-  [TR-.26,TR+.26].forEach(r=>scene.add(new THREE.Mesh(new THREE.TubeGeometry(arc(r),80,.025,8,false),M.metal)));
-  const n=22, im=new THREE.InstancedMesh(new THREE.BoxGeometry(.7,.05,.1),M.wood,n), m4=new THREE.Matrix4(), q=new THREE.Quaternion();
-  for(let i=0;i<n;i++){ const a=TA0-.05+(TA1-TA0+.1)*i/(n-1); q.setFromAxisAngle(new V3(0,1,0),a); m4.compose(new V3(Math.sin(a)*TR,.025,Math.cos(a)*TR),q,new V3(1,1,1)); im.setMatrixAt(i,m4); }
-  scene.add(im); }
-const rig=new THREE.Group(); scene.add(rig);
-box(.95,.14,.72,M.black,0,.24,0,rig);
-[[-.36,-.28],[.36,-.28],[-.36,.28],[.36,.28]].forEach(([x,z])=>{ const w=cyl(.09,.09,.06,M.rubber,16,rig); w.rotation.z=Math.PI/2; w.position.set(x,.1,z); });
-const col1=cyl(.06,.08,1.05,M.metal,12,rig); col1.position.y=.82;
-const rigHead=new THREE.Group(); rigHead.position.y=1.42; rig.add(rigHead);
-box(.26,.06,.26,M.black,0,-.06,0,rigHead);
-const camBody=new THREE.Group(); rigHead.add(camBody);
+/* ---------------- the A-cam on a jimmy jib (crane) ----------------
+   A column on a wheeled tripod, a lattice arm with counterweights at the back and an under-slung camera head at
+   the front that stays level while the arm booms. The head pans and tilts to keep the talent in frame. */
+const UPY=new V3(0,1,0);
+function strut(a,b,r,m,parent=scene){ const d=b.clone().sub(a), o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,1,8),m); o.scale.y=d.length(); o.position.copy(a).add(b).multiplyScalar(.5); o.quaternion.setFromUnitVectors(UPY,d.normalize()); parent.add(o); return o; }
+const TALENT=new V3(0,.236,.2);   // the mark on the riser
+const JIB={ base:new V3(1.2,0,6.4), h:1.62, L:3.4, B:1.55 };
+JIB.yawC=Math.atan2(TALENT.x-JIB.base.x,TALENT.z-JIB.base.z);
+const rig=new THREE.Group(); rig.position.copy(JIB.base); scene.add(rig);
+for(let k=0;k<3;k++){ const a=k*2.094+.4, p=new V3(Math.sin(a)*.95,.14,Math.cos(a)*.95);
+  strut(p,new V3(0,.95,0),.03,M.metal,rig);
+  const w=cyl(.08,.08,.06,M.rubber,16,rig); w.rotation.z=Math.PI/2; w.position.set(p.x,.08,p.z); }
+const col1=cyl(.07,.09,JIB.h,M.black,16,rig); col1.position.y=JIB.h/2;
+const jibYaw=new THREE.Group(); jibYaw.position.y=JIB.h; rig.add(jibYaw);
+box(.24,.2,.3,M.black,0,0,0,jibYaw);
+const jibArm=new THREE.Group(); jibYaw.add(jibArm);
+{ const len=JIB.L+JIB.B, zc=(JIB.L-JIB.B)/2, n=14;
+  [[-.07,.09],[.07,.09],[-.07,-.09],[.07,-.09]].forEach(([x,y])=>box(.03,.03,len,M.metal,x,y,zc,jibArm));
+  for(let i=0;i<n;i++){ const z0=-JIB.B+len*i/n, z1=-JIB.B+len*(i+1)/n, y=i%2?.09:-.09;
+    [-.07,.07].forEach(x=>strut(new V3(x,y,z0),new V3(x,-y,z1),.009,M.metal,jibArm)); }
+  for(let i=0;i<4;i++){ const w=cyl(.17,.17,.05,M.black,24,jibArm); w.rotation.x=Math.PI/2; w.position.set(0,0,-JIB.B+.1+i*.06); } }
+const jibHead=new THREE.Group(); jibHead.position.z=JIB.L; jibArm.add(jibHead);
+box(.16,.06,.16,M.black,0,0,0,jibHead); box(.04,.36,.04,M.black,0,-.2,0,jibHead);
+const camBody=new THREE.Group(); camBody.position.y=-.46; jibHead.add(camBody);
 box(.3,.28,.56,M.black,0,.12,0,camBody); box(.05,.05,.4,M.black,0,.3,-.02,camBody); box(.08,.03,.3,M.metal,0,.34,-.02,camBody);
 const lensM=cyl(.085,.085,.34,M.black,24,camBody); lensM.rotation.x=Math.PI/2; lensM.position.set(0,.1,.45);
 const lensR=cyl(.1,.1,.04,M.metal,24,camBody); lensR.rotation.x=Math.PI/2; lensR.position.set(0,.1,.5);
-const mbox=new THREE.Mesh(new THREE.CylinderGeometry(.2,.11,.2,4,1,true),M.black); mbox.material=M.black; mbox.rotation.set(Math.PI/2,Math.PI/4,0); mbox.position.set(0,.1,.72); camBody.add(mbox);
+const mbox=new THREE.Mesh(new THREE.CylinderGeometry(.2,.11,.2,4,1,true),M.black); mbox.rotation.set(Math.PI/2,Math.PI/4,0); mbox.position.set(0,.1,.72); camBody.add(mbox);
 const tally=new THREE.Mesh(new THREE.SphereGeometry(.025,12,8),new THREE.MeshBasicMaterial({ color:0x330000 })); tally.position.set(0,.29,.2); camBody.add(tally);
 const cineCam=new THREE.PerspectiveCamera(44,16/9,.1,90); cineCam.position.set(0,.1,.85); cineCam.rotation.y=Math.PI; camBody.add(cineCam);
-const rigHit=box(1,2,1,new THREE.MeshBasicMaterial({ visible:false }),0,1,0,rig); rigHit.userData.kind='rig';
+const rigHit=box(.6,.6,1.2,new THREE.MeshBasicMaterial({ visible:false }),0,.12,.15,camBody); rigHit.userData.kind='rig';
+const jib={ yaw:0, boom:.2, fov:40, ly:2.1 }, jibTo={ ...jib }, jibAim=new V3();
+const aimXZ=new THREE.Vector2(TALENT.x,TALENT.z);   // where the operator keeps the shot: the mark, or the talent on the move
+function poseJib(){
+  jibYaw.rotation.y=JIB.yawC+jib.yaw; jibArm.rotation.x=-jib.boom; jibHead.rotation.x=jib.boom;
+  rig.updateMatrixWorld(true); camBody.lookAt(jibAim.set(aimXZ.x,jib.ly,aimXZ.y));
+  if(Math.abs(cineCam.fov-jib.fov)>.01){ cineCam.fov=jib.fov; cineCam.updateProjectionMatrix(); } }
+function lerpJib(dt,l){ for(const k in jib) jib[k]=damp(jib[k],jibTo[k],l,dt); }
 
 /* live feed render target + overlay canvas */
-const feedRT=new THREE.WebGLRenderTarget(640,360,{ type:THREE.HalfFloatType });
+const FW=LOW?640:960;
+const feedRT=new THREE.WebGLRenderTarget(FW,FW*9/16,{ type:THREE.HalfFloatType });
 const ovC=document.createElement('canvas'); ovC.width=640; ovC.height=360; const ov=ovC.getContext('2d');
 const ovT=new THREE.CanvasTexture(ovC); ovT.colorSpace=THREE.NoColorSpace;
 const feedU={ tFeed:{value:feedRT.texture}, tOv:{value:ovT}, uTime:{value:0}, uHover:{value:0} };
-const feedMat=new THREE.ShaderMaterial({ uniforms:feedU,
-  vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+const SCREEN_VS=`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+const feedMat=new THREE.ShaderMaterial({ uniforms:feedU, vertexShader:SCREEN_VS,
   fragmentShader:`uniform sampler2D tFeed,tOv; uniform float uTime,uHover; varying vec2 vUv;
     void main(){ vec3 c=texture2D(tFeed,vUv).rgb; c=c/(1.+c*.6);
       c*=.92+.08*sin(vUv.y*700.+uTime*30.); vec2 q=vUv-.5; c*=1.-dot(q,q)*.9;
       vec4 o=texture2D(tOv,vUv); c=mix(c,o.rgb,o.a);
       c*=1.+uHover*.35; gl_FragColor=vec4(c*1.15,1.); }` });
-function drawOverlay(tc,rolling,take){
-  ov.clearRect(0,0,640,360); ov.font='500 15px "IBM Plex Mono", monospace'; ov.textBaseline='top';
-  ov.strokeStyle='rgba(255,255,255,.55)'; ov.lineWidth=1.5; ov.setLineDash([7,6]); const fh=640/2.39; ov.strokeRect(14,(360-fh)/2,612,fh); ov.setLineDash([]);
-  ov.beginPath(); ov.moveTo(310,180); ov.lineTo(330,180); ov.moveTo(320,170); ov.lineTo(320,190); ov.stroke();
-  ov.fillStyle='rgba(255,255,255,.92)'; ov.fillText('A-CAM  4.5K  24P',22,18); ov.textAlign='right'; ov.fillText('ISO 800  180°  T1.8',618,18);
-  ov.textBaseline='bottom'; ov.fillText(`SC 07  TK ${String(take).padStart(2,'0')}`,618,342); ov.textAlign='left'; ov.fillText(tc,22,342);
-  if(rolling){ ov.fillStyle='#ff3b30'; if((performance.now()/500|0)%2===0){ ov.beginPath(); ov.arc(250,331,7,0,7); ov.fill(); } ov.fillText('REC',264,342); }
-  else { ov.fillStyle='rgba(255,255,255,.6)'; ov.fillText('STBY',250,342); }
-  ovT.needsUpdate=true; }
 const sideMon=new THREE.Mesh(new THREE.PlaneGeometry(.3,.17),feedMat); sideMon.position.set(-.21,.2,-.05); sideMon.rotation.y=-Math.PI/2-.5; camBody.add(sideMon);
 
-/* video village: a big monitor on a C-stand */
-const village=new THREE.Group(); village.position.set(-4.7,0,3.3); scene.add(village); village.lookAt(1.8,0,12);
-{ const p=cyl(.025,.025,1.72,M.metal,8,village); p.position.y=.86; for(let k=0;k<3;k++){ const l=cyl(.015,.015,.75,M.metal,6,village); const a=k*2.094; l.position.set(Math.sin(a)*.3,.15,Math.cos(a)*.3); l.rotation.set(Math.cos(a)*1.1,0,-Math.sin(a)*1.1); } }
-box(2.02,1.18,.09,M.black,0,1.95,-.02,village);
-const monScreen=new THREE.Mesh(new THREE.PlaneGeometry(1.92,1.08),feedMat); monScreen.position.set(0,1.95,.03); monScreen.userData.kind='monitor'; village.add(monScreen);
-const hood=box(2.06,.04,.3,M.black,0,2.56,.12,village);
+/* ---------------- compositing: the green screen keyed out and a world put in behind ----------------
+   Shared by the director's monitor (on-set comp) and the edit bay (edit → VFX → grade, staged by uniforms).
+   The plates are real footage (plates/, see plates/CREDITS.md): framed a little wider than the shot so the crane
+   move slides them (parallax), and softened by the lens the way a real background is: longer lens, wider stop,
+   more blur. The camera's white balance tints the raw picture. Plate index: 0 ocean, 1 city, 2 desert, 3 space. */
+const COMP=`
+uniform sampler2D tFeed,tPlate; uniform float uT,uTake,uKey,uFx,uGrade,uEdit,uBg,uSat,uCon,uBlur; uniform vec3 uLift,uGain,uWB; uniform vec2 uPar,uPS,uPin;
+float h21(vec2 p){ return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5453); }
+float keyA(vec3 c){ return smoothstep(.035,.14,c.g-max(c.r,c.b)); }
+vec3 fx(vec2 uv){
+  vec2 p=(uv-.5)*vec2(1.7778,1.); float t=uT; vec3 c=vec3(0.);
+  if(uBg<.5){ vec2 g=p*14.+vec2(t*.15,-t*.35); c+=vec3(.5,.75,.8)*step(.93,h21(floor(g)))*smoothstep(.2,0.,length(fract(g)-.5))*.35;
+    c+=vec3(.05,.2,.25)*pow(noise(vec2(p.x*3.+t*.1,p.y*.6)),4.)*2.; }
+  else if(uBg<1.5){ float row=floor(p.y*90.); c+=vec3(.3,.9,1.)*step(.965,h21(vec2(row,floor(t*8.))))*smoothstep(.2,1.,fract(p.x*.7+t*3.+h21(vec2(row,1.))))*.18; }
+  else if(uBg<2.5){ vec2 d=p-vec2(.38,.12); c+=vec3(1.,.6,.3)*(exp(-abs(d.y)*40.)*exp(-abs(d.x)*1.5)*.3+exp(-length(d)*2.)*.1);
+    vec2 g=p*20.+vec2(t*.5,sin(t)*.2); c+=vec3(1.,.8,.5)*step(.95,h21(floor(g)))*smoothstep(.2,0.,length(fract(g)-.5))*.2; }
+  else { c+=vec3(.6,.7,1.)*step(.99,h21(floor(p*30.)))*.2; }
+  return c;
+}
+vec3 comp(vec2 uv){
+  // edit: a punch-in on the middle of the take
+  float pin=uEdit*smoothstep(.40,.42,uTake)*(1.-smoothstep(.70,.72,uTake));
+  vec2 su=(uv-uPin)/mix(1.,1.32,pin)+uPin;   // centred on her head (uPin), so the punch-in keeps her face
+  vec3 raw=texture2D(tFeed,su).rgb;
+  float a=keyA(raw)*uKey;
+  vec3 fg=raw; fg.g=mix(fg.g,min(fg.g,max(fg.r,fg.b)),uKey);   // spill suppression
+  fg*=uWB;                                                     // the camera's white balance
+  // the plate, with the lens blur (16 taps on a golden-angle disc)
+  vec2 q=cover((su-.5)/1.12+.5-uPar*vec2(.24,.16),uPS); vec3 bg=vec3(0.);
+  for(int i=0;i<16;i++){ float fi=float(i), ga=fi*2.39996, r=sqrt((fi+.5)/16.); bg+=texture2D(tPlate,q+vec2(cos(ga),sin(ga)*1.7778)*r*uBlur).rgb; }
+  bg/=16.;
+  vec3 c=mix(fg,bg,a);
+  if(uFx>.001){
+    vec2 px=vec2(4./640.,4./360.);
+    float w=(keyA(texture2D(tFeed,su+vec2(px.x,0.)).rgb)+keyA(texture2D(tFeed,su-vec2(px.x,0.)).rgb)+keyA(texture2D(tFeed,su+vec2(0.,px.y)).rgb)+keyA(texture2D(tFeed,su-vec2(0.,px.y)).rgb))*.25;
+    c+=bg*w*(1.-a)*.7*uFx*uKey;   // light wrap
+    c+=fx(uv)*uFx;
+  }
+  vec3 g=max(c,0.); g=g/(1.+g*.35);
+  float l=dot(g,vec3(.2126,.7152,.0722)); g=mix(vec3(l),g,uSat); g=max((g-.2)*uCon+.2,0.); g=g*uGain+uLift*(1.-g);
+  c=mix(c,g,uGrade);
+  c+=(h21(uv*vec2(1531.,977.)+fract(uT*24.)*37.)-.5)*.035*(1.-clamp(dot(c,vec3(.33)),0.,1.));   // sensor grain
+  c*=mix(1.,step(abs(uv.y-.5),.5*1.7778/2.39),uEdit);   // 2.39:1
+  return c;
+}`;
+const compU=()=>({ tFeed:{value:feedRT.texture}, tPlate:{value:null}, uT:{value:0}, uTake:{value:0}, uKey:{value:0}, uFx:{value:0}, uGrade:{value:0}, uEdit:{value:0}, uBg:{value:0},
+  uLift:{value:new V3()}, uGain:{value:new V3(1,1,1)}, uWB:{value:new V3(1,1,1)}, uSat:{value:1}, uCon:{value:1}, uBlur:{value:0}, uPar:{value:new THREE.Vector2()}, uPS:{value:new THREE.Vector2(1,1)}, uPin:{value:new THREE.Vector2(.5,.58)} });
+
+/* ---------------- the director's monitor: a big screen in the far corner of the studio ----------------
+   The page opens behind it, looking across the floor. It plays the BTS reel (scroll for the next one) and,
+   once a scene is set up, the live feed from the jib. It is laid out from the corner camera on every resize. */
+// aimed ~12° left of the set's centre, so the set sits in the open right half of the frame beside the monitor
+const VCAM=new V3(-8.4,2.1,9.2), VTGT=new V3(-2.1,1.55,-1.55);
+const dirU={ tVid:{value:null}, tOv:{value:ovT}, uVS:{value:new THREE.Vector2(1,1)}, uMode:{value:0}, uFade:{value:0}, uHover:{value:0}, ...compU() };
+const dirMat=new THREE.ShaderMaterial({ uniforms:dirU, vertexShader:SCREEN_VS,
+  fragmentShader:`uniform sampler2D tVid,tOv; uniform vec2 uVS; uniform float uMode,uFade,uHover; varying vec2 vUv;
+    ${GLSL.noise} ${GLSL.util} ${COMP}
+    void main(){ vec3 c;
+      if(uMode<.5) c=texture2D(tVid,cover(vUv,uVS)).rgb;
+      else { c=comp(vUv); c=c/(1.+c*.5); }
+      c*=uFade; c*=.95+.05*sin(vUv.y*900.); vec2 q=vUv-.5; c*=1.-dot(q,q)*.45;
+      vec4 o=texture2D(tOv,vUv); c=mix(c,o.rgb,o.a*.9);
+      c*=1.+uHover*.12; gl_FragColor=vec4(c,1.); }` });
+const village=new THREE.Group(); scene.add(village);
+const monScreen=new THREE.Mesh(new THREE.PlaneGeometry(1,1),dirMat); monScreen.userData.kind='monitor'; village.add(monScreen);
+const monFrame=box(1,1,1,M.black,0,0,-.05,village), monHood=box(1,1,1,M.black,0,0,0,village);
+const monPole=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,1,8),M.metal); scene.add(monPole);
+const monFoot=new THREE.Mesh(new THREE.CylinderGeometry(.32,.36,.04,24),M.black); scene.add(monFoot);
+const villageSize={ w:2, h:1.125 };
+function layoutVillage(){
+  const dir=VTGT.clone().sub(VCAM).normalize(), right=new V3().crossVectors(dir,UPY).normalize(), up=new V3().crossVectors(right,dir);
+  const D=2.4, hh=D*Math.tan(THREE.MathUtils.degToRad(25)), asp=innerWidth/innerHeight, hw=hh*asp;
+  let w, ox, oy;
+  if(asp>1.15){ w=Math.min(hw*2*.56,hh*2*.66*16/9); ox=-hw+w/2+hw*.07; oy=-hh*.05; }   // left of frame, the studio to its right
+  else { w=hw*2*.9; ox=0; oy=hh*.34; }                                                   // portrait: across the top
+  const h=w*9/16; villageSize.w=w; villageSize.h=h;
+  village.position.copy(VCAM).addScaledVector(dir,D).addScaledVector(right,ox).addScaledVector(up,oy);
+  village.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,dir.clone().negate()));
+  monScreen.scale.set(w,h,1); monFrame.scale.set(w+.07,h+.07,.07); monFrame.position.set(0,0,-.045);
+  monHood.scale.set(w+.1,.03,.26); monHood.position.set(0,h/2+.05,.09);
+  village.updateMatrixWorld(true);
+  const bottom=village.localToWorld(new V3(0,-h/2-.03,-.06));
+  monPole.scale.y=Math.max(.1,bottom.y); monPole.position.set(bottom.x,bottom.y/2,bottom.z); monFoot.position.set(bottom.x,.02,bottom.z);
+}
+layoutVillage(); app.onResize(layoutVillage);
+
+/* the BTS reel (muted, looping; one plays at a time) */
+const BTS=[
+  { src:'/building/videos/led-left-outer', t:'Arrival', k:'Lighting the rotunda', p:'Eleven hours of moving light in one concrete room: the rig, the cues and the last pass at dusk.' },
+  { src:'/building/videos/led-left', t:'Event Horizon', k:'Building the VFX plate', p:'Shooting the hand element on the stage, then timing the star trails to 96 BPM.' },
+  { src:'/building/videos/led-right', t:'Low Tide', k:'On the floor', p:'A ring of white light, a slow crane and the single take we kept.' },
+  { src:'/building/videos/led-right-outer', t:'Monolith', k:'The staircase build', p:'Fourteen metres of steps built in-house, every one lit from the stems.' },
+];
+let btsI=0, dirPending=null;
+const vids=BTS.map((b,i)=>{
+  const v=document.createElement('video'); v.muted=true; v.loop=true; v.playsInline=true; v.setAttribute('playsinline',''); v.preload=i===0?'auto':'metadata'; v.src=b.src+VIDEO_EXT;
+  const tx=new THREE.VideoTexture(v); tx.colorSpace=THREE.SRGBColorSpace;
+  v.addEventListener('loadedmetadata',()=>{ b.asp=v.videoWidth/v.videoHeight; if(i===btsI) coverScale(b.asp,16/9,dirU.uVS.value); });
+  return { v, tx };
+});
+dirU.tVid.value=vids[0].tx;
+
+/* ---------------- the edit bay: a desk and a big monitor at the side of the studio ---------------- */
+const PCW=1280, PCH=720, VP={ x:292, y:58, w:696, h:392 };
+const pcC=document.createElement('canvas'); pcC.width=PCW; pcC.height=PCH; const pc=pcC.getContext('2d');
+const pcT=new THREE.CanvasTexture(pcC); pcT.colorSpace=THREE.SRGBColorSpace;
+const VP_UV=new THREE.Vector4(VP.x/PCW,1-(VP.y+VP.h)/PCH,VP.w/PCW,VP.h/PCH), VP_FULL=new THREE.Vector4(0,0,1,1);
+const pcU={ tUI:{value:pcT}, uVP:{value:VP_UV.clone()}, ...compU() };
+const pcMat=new THREE.ShaderMaterial({ uniforms:pcU, vertexShader:SCREEN_VS,
+  fragmentShader:`uniform sampler2D tUI; uniform vec4 uVP; varying vec2 vUv;
+    ${GLSL.noise} ${GLSL.util} ${COMP}
+    void main(){ vec4 ui=texture2D(tUI,vUv); vec3 c=ui.rgb; vec2 q=(vUv-uVP.xy)/uVP.zw;
+      if(q.x>=0.&&q.x<=1.&&q.y>=0.&&q.y<=1.){ vec3 v=comp(q); v=v/(1.+v*.5); c=mix(v,ui.rgb,ui.a); }
+      gl_FragColor=vec4(c*.96,1.); }` });
+const pcG=new THREE.Group(); pcG.position.set(7.4,0,3.6); pcG.rotation.y=Math.PI/2; scene.add(pcG);   // local +z faces into the room
+{ const deskM=new THREE.MeshStandardMaterial({ color:0x1a1a1c, metalness:.3, roughness:.5 });
+  box(2,.05,.85,deskM,0,.75,0,pcG);
+  [[-.95,-.38],[.95,-.38],[-.95,.38],[.95,.38]].forEach(([x,z])=>box(.04,.75,.04,M.metal,x,.375,z,pcG));
+  box(1.3,.76,.05,M.black,0,1.29,-.25,pcG); box(.06,.32,.06,M.black,0,.92,-.28,pcG); box(.36,.02,.22,M.black,0,.785,-.28,pcG);
+  box(.52,.02,.17,M.black,-.05,.785,.12,pcG); box(.07,.02,.11,M.black,.42,.785,.14,pcG);
+  box(.22,.48,.46,M.cab,.8,.24,-.1,pcG);
+  [-.82,.82].forEach(x=>box(.16,.26,.2,M.cab,x,.905,-.2,pcG));
+  const chair=new THREE.Group(); chair.position.set(-.75,0,.8); chair.rotation.y=.5; pcG.add(chair);
+  box(.5,.06,.5,M.black,0,.48,0,chair); box(.5,.55,.06,M.black,0,.8,.24,chair); cyl(.03,.03,.45,M.metal,8,chair).position.y=.24; }
+const pcScreen=new THREE.Mesh(new THREE.PlaneGeometry(1.24,.7),pcMat); pcScreen.position.set(0,1.29,-.222); pcG.add(pcScreen);
+const pcHit=box(1.4,.9,.2,new THREE.MeshBasicMaterial({ visible:false }),0,1.29,-.2,pcG); pcHit.userData.kind='pc';
+const deskLamp=new THREE.PointLight(0xffd9a0,3,3.5,2); deskLamp.position.set(8.1,2.1,3.6); scene.add(deskLamp);
+pcG.updateMatrixWorld(true);
+const PC_C=pcScreen.getWorldPosition(new V3()), PC_N=new V3(1,0,0);
+
+/* ---------------- green screen: rolls down from the truss, then a floor sweep slides out ---------------- */
+// H runs the drop a little past the floor sweep so no seam shows between them
+const GS={ W:14, H:6.73, D:7.4, z:-4, top:7.05, k:0, want:0, floorK:0, lit:0, litWant:0 };
+const GREEN=new THREE.Color(.014,.3,.07);
+const greenMat=new THREE.MeshBasicMaterial({ color:GREEN.clone().multiplyScalar(.4) });
+const gsG=new THREE.Group(); gsG.position.set(0,GS.top,GS.z); scene.add(gsG);
+{ const r=cyl(.13,.13,GS.W+.3,M.black,24,gsG); r.rotation.z=Math.PI/2;
+  [-1,1].forEach(s=>box(.06,.3,.06,M.metal,s*(GS.W/2+.2),.18,0,gsG)); }
+const gsGeo=new THREE.PlaneGeometry(GS.W,1); gsGeo.translate(0,-.5,0);
+const gsWall=new THREE.Mesh(gsGeo,greenMat); gsWall.position.y=-.12; gsG.add(gsWall);
+const gsBar=box(GS.W+.1,.05,.05,greenMat,0,-.12,.02,gsG);   // the weight bar sits in a pocket of the same cloth
+const gsFloor=new THREE.Mesh(gsGeo.clone(),greenMat); gsFloor.rotation.x=-Math.PI/2; gsFloor.position.set(0,.236,GS.z); scene.add(gsFloor);
+// screen lights: a row of soft strips on the truss in front of the drop, so the green is lit flat and even
+// (lit apart from the talent, the way a key is pulled cleanly)
+const screenStrips=[]; { const stripMat=()=>new THREE.MeshBasicMaterial({ color:0x050505 });
+  for(let i=0;i<5;i++){ const g=new THREE.Group(); g.position.set(-5.6+i*2.8,6.55,GS.z+1.25); g.rotation.x=.75; scene.add(g);
+    box(1.9,.1,.3,M.black,0,0,0,g); const face=box(1.82,.02,.24,stripMat(),0,-.055,0,g); screenStrips.push(face); } }
+function floorY(x,z){
+  if(GS.floorK>.02 && Math.abs(x)<GS.W/2 && z>GS.z && z<GS.z+GS.D*GS.floorK) return .236;
+  return x*x+z*z<2.15*2.15?.22:0; }
+
+/* ---------------- studio lights: key + fill on stands, two rims hung from the truss ---------------- */
+// light colour from a colour temperature (Tanner Helland's fit of the blackbody curve), 0..1 per channel
+function kelvinRGB(K){ const t=K/100;
+  const r=t<=66?255:329.698727446*Math.pow(t-60,-.1332047592);
+  const g=t<=66?99.4708025861*Math.log(t)-161.1195681661:288.1221695283*Math.pow(t-60,-.0755148492);
+  const b=t>=66?255:t<=19?0:138.5177312231*Math.log(t-10)-305.0447927307;
+  return [r,g,b].map(v=>clamp(v,0,255)/255); }
+// fixtures are balanced to tungsten or daylight; the rest are gels on them
+const LC={ tungsten:kelvinRGB(3200), daylight:kelvinRGB(5600), cool:[.58,.76,1], magenta:[1,.28,.76], cyan:[.28,.88,1], amber:[1,.52,.18] };
+const LCN={ tungsten:'Tungsten 3200K', daylight:'Daylight 5600K', cool:'Blue gel · CTB', magenta:'Magenta gel', cyan:'Cyan gel', amber:'Amber gel · CTO' };
+function makeLight(kind){
+  const g=new THREE.Group(); scene.add(g);
+  const rim=kind==='rim', geo=new THREE.CylinderGeometry(rim?.02:.025,rim?.02:.03,1,8); geo.translate(0,rim?-.5:.5,0);
+  const pole=new THREE.Mesh(geo,M.metal); g.add(pole);
+  if(!rim) for(let k=0;k<3;k++){ const a=k*2.094; strut(new V3(Math.sin(a)*.42,0,Math.cos(a)*.42),new V3(0,.62,0),.015,M.metal,g); }
+  const head=new THREE.Group(); g.add(head);
+  const face=new THREE.Mesh(rim?new THREE.CircleGeometry(.12,24):new THREE.PlaneGeometry(.74,.5),new THREE.MeshBasicMaterial({ color:0x000000 }));
+  if(rim){ const b=cyl(.14,.17,.34,M.black,20,head); b.rotation.x=Math.PI/2; face.position.z=.175; }
+  else { box(.78,.55,.34,M.black,0,0,-.175,head); face.position.z=.003; }
+  head.add(face);
+  const spot=new THREE.SpotLight(0xffffff,0,16,rim?.32:.62,.8,1.4); scene.add(spot,spot.target);
+  return { kind, g, pole, head, face, spot, pos:new V3(), h:1, int:0, col:new THREE.Color(1,1,1), wPos:new V3(), wH:1, wInt:0, wCol:new THREE.Color(1,1,1), flick:0 };
+}
+const KEY=makeLight('key'), FILL=makeLight('fill'), RIMS=[makeLight('rim'),makeLight('rim')], LIGHTS=[KEY,FILL,...RIMS];
+function lightsPark(){
+  KEY.wPos.set(-5.4,0,-2.6); KEY.wH=1.2; KEY.wInt=0;   // back-left, clear of the director's corner view
+  FILL.wPos.set(5.4,0,7.6); FILL.wH=1.2; FILL.wInt=0;
+  RIMS.forEach((R,i)=>{ R.wPos.set(i?2:-2,7.25,-3.55); R.wH=.2; R.wInt=0; });
+}
+function lightsFor(P,flicker){
+  const T=TALENT, k=P.key, f=P.fill;
+  KEY.wPos.set(T.x+Math.sin(k.az)*3.3,0,T.z+Math.cos(k.az)*3.3); KEY.wH=k.h; KEY.wInt=k.int; KEY.wCol.fromArray(LC[k.col]);
+  FILL.wPos.set(T.x+Math.sin(f.az)*3.4,0,T.z+Math.cos(f.az)*3.4); FILL.wH=1.7; FILL.wInt=f.int; FILL.wCol.fromArray(LC[f.col]);
+  RIMS.forEach((R,i)=>{ R.wPos.set(i?1.9:-1.9,7.25,-3.5); R.wH=.85; R.wInt=P.rim.int; R.wCol.fromArray(LC[P.rim.col]); });
+  if(flicker) LIGHTS.forEach(L=>L.flick=.7+Math.random()*.7);
+}
+lightsPark(); LIGHTS.forEach(L=>{ L.pos.copy(L.wPos); L.h=L.wH; });
+const LIGHT_AIM=new V3(TALENT.x,1.35,TALENT.z), lightTmp=new V3();
+function updateLights(dt){
+  LIGHTS.forEach(L=>{
+    L.pos.lerp(L.wPos,1-Math.exp(-2*dt)); L.h=damp(L.h,L.wH,2,dt); L.int=damp(L.int,L.wInt,3,dt); L.col.lerp(L.wCol,1-Math.exp(-3*dt));
+    L.g.position.copy(L.pos); L.pole.scale.y=L.h;
+    L.head.position.set(0,L.kind==='rim'?-L.h-.12:L.h+.12,0);
+    L.head.lookAt(LIGHT_AIM); L.head.getWorldPosition(lightTmp);
+    let I=L.int; if(L.flick>0){ L.flick-=dt; I*=Math.random()<.45?.1:1; }
+    L.spot.color.copy(L.col); L.spot.intensity=I*(L.kind==='rim'?55:L.kind==='key'?34:16);
+    L.spot.position.copy(lightTmp); L.spot.target.position.copy(LIGHT_AIM);
+    L.face.material.color.copy(L.col).multiplyScalar(I>.01?.25+I*2:.03);
+  });
+}
 
 /* slate on an apple box */
-const slateG=new THREE.Group(); slateG.position.set(-2.9,0,5.1); scene.add(slateG); slateG.lookAt(0,0,12);
+const slateG=new THREE.Group(); slateG.position.set(-2.1,0,5.9); scene.add(slateG); slateG.lookAt(0,0,12);
 box(.62,.3,.4,M.wood,0,.15,0,slateG);
-const slateBoard=new THREE.Group(); slateBoard.position.set(0,.3,0); slateBoard.rotation.x=-.18; slateG.add(slateBoard);
+// built at 0.62 m wide, shown at a real clapperboard's size (about 38 cm), narrow enough to be held by its side edges
+const SLATE_S=.62, SLATE_H=.59*SLATE_S, SLATE_DROP=SLATE_H*.55;   // its height with the sticks; held with the hands at its middle
+const slateBoard=new THREE.Group(); slateBoard.position.set(0,.3,0); slateBoard.rotation.x=-.18; slateBoard.scale.setScalar(SLATE_S); slateG.add(slateBoard);
 const sbC=document.createElement('canvas'); sbC.width=512; sbC.height=400; const sb=sbC.getContext('2d'); const sbT=new THREE.CanvasTexture(sbC);
 const stC=document.createElement('canvas'); stC.width=256; stC.height=32; { const x=stC.getContext('2d'); x.fillStyle='#f2efe8'; x.fillRect(0,0,256,32); x.fillStyle='#0b0b0c'; for(let i=-1;i<9;i++){ x.beginPath(); x.moveTo(i*32,32); x.lineTo(i*32+16,0); x.lineTo(i*32+32,0); x.lineTo(i*32+16,32); x.fill(); } }
 const stT=new THREE.CanvasTexture(stC); stT.colorSpace=THREE.SRGBColorSpace; sbT.colorSpace=THREE.SRGBColorSpace;
 function drawSlate(take){
+  const prod=tryOn&&P?`"${P.name.toUpperCase()}"`:'"NIGHT SWIM"', scn=tryOn&&P?P.sc:'07';
   sb.fillStyle='#0b0b0c'; sb.fillRect(0,0,512,400); sb.strokeStyle='rgba(242,239,232,.85)'; sb.lineWidth=3;
   [[0,120],[0,250],[0,325]].forEach(([x,y])=>{ sb.beginPath(); sb.moveTo(14,y); sb.lineTo(498,y); sb.stroke(); });
   [[170,120,250],[340,120,250],[256,250,325]].forEach(([x,a,b])=>{ sb.beginPath(); sb.moveTo(x,a); sb.lineTo(x,b); sb.stroke(); });
   sb.fillStyle='#f2efe8'; sb.textBaseline='top';
-  sb.font='700 34px Unbounded, sans-serif'; sb.fillText('VISION DIVISION',24,28); sb.font='500 17px "IBM Plex Mono", monospace'; sb.fillStyle='rgba(242,239,232,.6)'; sb.fillText('PROD.  MUSIC VIDEO · "NIGHT SWIM"',26,80);
+  sb.font='700 34px Unbounded, sans-serif'; sb.fillText('VISION DIVISION',24,28); sb.font='500 17px "IBM Plex Mono", monospace'; sb.fillStyle='rgba(242,239,232,.6)'; sb.fillText(`PROD.  MUSIC VIDEO · ${prod}`,26,80);
   sb.fillText('ROLL',26,132); sb.fillText('SCENE',184,132); sb.fillText('TAKE',354,132); sb.fillText('DIRECTOR',26,262); sb.fillText('CAMERA',270,262); sb.fillText('DATE  21.12.26   INT · NIGHT · SYNC',26,342);
-  sb.fillStyle='#f2efe8'; sb.font='300 58px Unbounded, sans-serif'; sb.fillText('A042',24,160); sb.fillText('07',190,160); sb.fillStyle='#FFD9A0'; sb.fillText(String(take).padStart(2,'0'),356,160);
-  sb.fillStyle='#f2efe8'; sb.font='500 22px "IBM Plex Mono", monospace'; sb.fillText('V. DIVISION',26,288); sb.fillText('A-CAM',270,288);
+  // each value is shrunk to fit its own cell, so nothing runs over a divider into the next one
+  const fit=(txt,x,y,w,px,font)=>{ let s=px; do { sb.font=font(s); } while(sb.measureText(txt).width>w && --s>10); sb.fillText(txt,x,y+(px-s)*.5); };
+  const big=s=>`300 ${s}px Unbounded, sans-serif`, mono=s=>`500 ${s}px "IBM Plex Mono", monospace`;
+  sb.fillStyle='#f2efe8'; fit('A042',24,160,134,58,big); fit(scn,184,160,144,58,big); sb.fillStyle='#FFD9A0'; fit(String(take).padStart(2,'0'),354,160,138,58,big);
+  sb.fillStyle='#f2efe8'; fit('V. DIVISION',26,288,220,22,mono); fit('A-CAM · JIB',270,288,222,22,mono);
   sbT.needsUpdate=true; }
 const boardMats=[M.black,M.black,M.black,M.black,new THREE.MeshBasicMaterial({ map:sbT, color:new THREE.Color(.62,.62,.62) }),M.black];
 const board=new THREE.Mesh(new THREE.BoxGeometry(.62,.48,.02),boardMats); board.position.y=.24; slateBoard.add(board);
@@ -658,20 +1014,248 @@ const stickMat=[M.black,M.black,M.black,M.black,new THREE.MeshBasicMaterial({ ma
 const lowStick=new THREE.Mesh(new THREE.BoxGeometry(.62,.07,.025),stickMat); lowStick.position.y=.515; slateBoard.add(lowStick);
 const clapPivot=new THREE.Group(); clapPivot.position.set(-.31,.555,0); slateBoard.add(clapPivot);
 const clapStick=new THREE.Mesh(new THREE.BoxGeometry(.62,.07,.025),stickMat); clapStick.position.set(.31,.035,0); clapPivot.add(clapStick);
+// where the 2nd AC's wrist sits on the clapstick: at its free end, just above and behind it (stick space, before the slate's scale)
+// and his other wrist on the board's side edge, a little above the middle (board space). The board is held SLATE_REACH
+// in front of his feet, its top SLATE_TOP below his shoulders.
+const STICK_GRIP_L=new V3(.22,.12,-.07), STICK_GRIP=new V3(), EDGE_GRIP_L=new V3(-.36,.18,-.06), EDGE_GRIP=new V3(), ARM_POLE=new V3();
+// which way each hand's fingers point (stick / board axes): over the top of the stick toward the lens; up the back of the board
+const STICK_AIM=new V3(0,-.35,.9), EDGE_AIM=new V3(.35,.9,-.1);
+const BZ=new V3(), BX=new V3(), HAND_DIR=new V3();
+const SLATE_REACH=.4, SLATE_TOP=.1;
+const SLATE_FROM={ p:new V3(), q:new THREE.Quaternion() }; let slateCarry=true, slateBlend=1;
 const slateHit=box(.75,.95,.5,new THREE.MeshBasicMaterial({ visible:false }),0,.5,0,slateG); slateHit.userData.kind='slate';
+const SLATE_HOME={ p:slateBoard.position.clone(), q:slateBoard.quaternion.clone() };   // where it rests on the apple box
 
 /* ---------------- base lights ---------------- */
 scene.add(new THREE.AmbientLight(0xffffff,.06));
 const curLight=new THREE.PointLight(0xffd6a0,12,14,2); scene.add(curLight);
 const rimL=new THREE.PointLight(0x9fc8ff,30,16,2); rimL.position.set(-6,5,-4); scene.add(rimL);
+const DIR_SPOT=new V3(-3.4,0,4.4);
+const scriptLamp=new THREE.PointLight(0xffe2b8,7,5,2); scriptLamp.position.set(DIR_SPOT.x+.6,2.6,DIR_SPOT.z+.8); scene.add(scriptLamp);
 
 /* ---------------- labels for set pieces ---------------- */
+const tagsEl=document.getElementById('tags');
 const labs=[
-  { o:village, off:new V3(-1,2.75,0), kind:'monitor', html:'<span class="n">Video village</span> · Live feed' },
+  { o:village, off:new V3(0,.95,0), kind:'monitor', html:'<span class="n">Director\'s monitor</span> · BTS reel' },
   { o:slateG, off:new V3(-.3,1.1,0), kind:'slate', html:'<span class="n">Slate</span> · Hit to roll' },
-  { o:rig, off:new V3(0,2.2,0), kind:'rig', html:'<span class="n">A-Cam</span> · Dolly' },
+  { o:rig, off:new V3(0,2.4,0), kind:'rig', html:'<span class="n">A-Cam</span> · Jimmy jib' },
+  { o:pcG, off:new V3(0,2.05,-.2), kind:'pc', html:'<span class="n">Edit bay</span> · Final touches' },
   { o:speakers[1].g, off:new V3(0,3.25,0), kind:'speaker', html:'<span class="n">Playback</span> · 96 BPM' },
-].map(l=>{ const el=document.createElement('div'); el.className='lab mono'; el.innerHTML=l.html; tags.appendChild(el); return { ...l, el, h:0 }; });
+].map(l=>{ const el=document.createElement('div'); el.className='lab mono'; el.innerHTML=l.html; tagsEl.appendChild(el); return { ...l, el, h:0 }; });
+
+/* ---------------- the cast: the actor, the director with the script, and the 2nd AC on the slate ----------------
+   Realistic rigged people from Microsoft's Rocketbox library (MIT, see cast/CREDITS.md) with its motion-captured
+   clips. Walks play in place (the pelvis' forward drift is taken out) and the code moves the body at the clip's own
+   measured speed, so the feet don't slide. Mouths move with the face shapes while someone speaks or sings. */
+const CAST_URL='/experience/world/cast/';
+const CAST={
+  actor:{ id:'Female_Adult_07', clips:'female', pos:new V3(3.3,0,2.4), face:-1.2 },
+  dir:{ id:'Male_Adult_07', clips:'male', pos:new V3(-3.4,0,4.4), face:Math.atan2(0- -3.4,.2-4.4) },
+  ac:{ id:'Male_Adult_10', clips:'male', pos:new V3(-2.9,0,6.6), face:2.3 },
+};
+// walking speeds (m/s at 1x) of the clips, from the clip index of rocketbox-threejs
+const WALK_V={ female:{ walk:1.214, stroll:.926 }, male:{ walk:1.012, stroll:.693 } };
+const CLIP_NAMES=['idle','idle_breathe','idle_look_around','walk','stroll','talk','listen'];
+const NPC={ actor:null, dir:null, ac:null };
+const ACTOR_REST=CAST.actor.pos, ACTOR_REST_FACE=CAST.actor.face;
+const _a=new V3(), _b=new V3(), _c=new V3();
+const dampAngle=(a,b,l,dt)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*(1-Math.exp(-l*dt));
+function legLen(root){
+  root.updateMatrixWorld(true); const t=root.getObjectByName('Bip01_L_Thigh'), f=root.getObjectByName('Bip01_L_Foot');
+  return t&&f?t.getWorldPosition(_a).distanceTo(f.getWorldPosition(_b)):0; }
+// one body's copy of the clips: walks made to play in place, the hip track scaled to its legs
+function fitClips(set,root){
+  const leg=legLen(root), k=set.leg&&leg?leg/set.leg:1, out={};
+  for(const name of CLIP_NAMES){ const src=set.clips[name]; if(!src) continue; const c=src.clone();
+    const tr=c.tracks.find(t=>t.name==='Bip01_Pelvis.position');
+    if(tr){ const v=tr.values, T=tr.times, n=T.length, span=(T[n-1]-T[0])||1;
+      if(name==='walk'||name==='stroll') for(let ax=0;ax<3;ax++){ const d=v[(n-1)*3+ax]-v[ax];
+        if(Math.abs(d)>.05) for(let i=0;i<n;i++) v[i*3+ax]-=d*(T[i]-T[0])/span; }
+      if(Math.abs(k-1)>.01) for(let i=0;i<v.length;i++) v[i]*=k; }
+    out[name]=c; }
+  return out;
+}
+function makePerson(spec,G,set){
+  const root=G.scene; root.traverse(o=>{ if(o.isMesh) o.frustumCulled=false; });
+  const g=new THREE.Group(); g.position.copy(spec.pos); g.rotation.y=spec.face; g.add(root); scene.add(g);
+  const mixer=new THREE.AnimationMixer(root), act={}, clips=fitClips(set,root);
+  for(const n in clips){ const a=mixer.clipAction(clips[n]); a.play(); a.setEffectiveWeight(n==='idle'?1:0); act[n]=a; }
+  const mouth=[]; root.traverse(o=>{ const d=o.morphTargetDictionary;
+    if(d&&d.AK_25_JawOpen!=null) mouth.push({ o, jaw:d.AK_25_JawOpen, v:['AA_VI_10_aa','AA_VI_11_E','AA_VI_13_O','AA_VI_12_I','AA_VI_01_PP'].map(k=>d[k]).filter(i=>i!=null) }); });
+  const B=n=>root.getObjectByName(n);
+  return { g, root, mixer, act, w:Object.fromEntries(Object.keys(act).map(k=>[k,k==='idle'?1:0])), clip:'idle', gait:'walk',
+    goal:null, face:spec.face, yaw:spec.face, vel:WALK_V[spec.clips], mouth, talk:0, talkK:0, sing:0, hold:null, holdK:0,
+    bones:{ lh:B('Bip01_L_Hand'), rh:B('Bip01_R_Hand'), head:B('Bip01_Head') },
+    arms:{ ru:B('Bip01_R_UpperArm'), rf:B('Bip01_R_Forearm'), rh:B('Bip01_R_Hand'), lu:B('Bip01_L_UpperArm'), lf:B('Bip01_L_Forearm'), lh:B('Bip01_L_Hand') } };
+}
+// free movement: walk to a goal at the clip's speed, then settle into the person's current clip
+function updatePerson(n,dt,t){
+  let moving=false;
+  if(n.goal){ _a.set(n.goal.x-n.g.position.x,0,n.goal.z-n.g.position.z); const d=_a.length();
+    if(d>.06){ moving=true; const want=Math.atan2(_a.x,_a.z); n.yaw=dampAngle(n.yaw,want,5,dt);
+      const turned=Math.max(0,Math.cos(Math.atan2(Math.sin(want-n.yaw),Math.cos(want-n.yaw))));
+      n.g.position.addScaledVector(_a.normalize(),Math.min(d,n.vel[n.gait]*n.w[n.gait]*turned*dt)); }
+    else n.goal=null; }
+  if(!moving) n.yaw=dampAngle(n.yaw,n.face,3,dt);
+  n.g.rotation.set(0,n.yaw,0);
+  n.g.position.y=damp(n.g.position.y,floorY(n.g.position.x,n.g.position.z),10,dt);
+  const want=moving?n.gait:n.clip;
+  for(const k in n.act){ n.w[k]=damp(n.w[k],k===want?1:0,5,dt); n.act[k].setEffectiveWeight(n.w[k]); }
+  n.mixer.update(dt); holdPose(n,dt); mouthMove(n,dt,t);
+}
+// a fixed pose from clip times (a take replays exactly in the edit bay): [[clip,seconds,weight],…]
+function posePerson(n,layers){
+  for(const k in n.act){ n.w[k]=0; n.act[k].setEffectiveWeight(0); }
+  for(const [k,s,w] of layers){ const a=n.act[k]; if(!a||w<=0) continue; n.w[k]=w; a.setEffectiveWeight(w); a.time=((s%a.getClip().duration)+a.getClip().duration)%a.getClip().duration; }
+  n.mixer.update(0);
+}
+// speech and singing: the jaw and a few vowel shapes, opening on syllables
+function mouthMove(n,dt,t){
+  n.talkK=damp(n.talkK,n.talk,12,dt);
+  const k=Math.max(n.talkK,n.sing);
+  const syl=k>.01?clamp(Math.sin(t*(n.sing?BPM/60*Math.PI*2:11.5))*.55+Math.sin(t*7.3+1.7)*.45+.2):0;
+  const vi=Math.floor(t*(n.sing?BPM/30:6.5))%5;
+  for(const m of n.mouth){ const I=m.o.morphTargetInfluences; I[m.jaw]=k*syl*.55;
+    m.v.forEach((idx,j)=>{ I[idx]=j===vi%m.v.length?k*syl*.85:0; }); }
+}
+// holding something in both hands in front of them (the clips have no such pose): after the clip has posed the
+// body, each arm is turned so the upper arm hangs forward and the forearm reaches in, blended by n.holdK.
+// 'board': the slate at chest height, facing out; 'read': the script up near the face.
+const _q=new THREE.Quaternion(), _q2=new THREE.Quaternion(), _q3=new THREE.Quaternion(), _f=new V3(), _r=new V3(), _w=new V3(), _u=new V3();
+function aimBone(b,c,want,k){
+  b.getWorldPosition(_u); c.getWorldPosition(_w); _w.sub(_u).normalize();
+  _q.setFromUnitVectors(_w,want); b.getWorldQuaternion(_q2); _q2.premultiply(_q);
+  b.parent.getWorldQuaternion(_q3).invert().multiply(_q2);
+  b.quaternion.slerp(_q3,k); b.updateMatrixWorld(true);
+}
+function holdPose(n,dt){
+  n.holdK=damp(n.holdK,n.hold&&!n.goal?1:0,4,dt); const k=n.holdK, A=n.arms; if(k<.01||!A) return;
+  n.root.updateMatrixWorld(true);
+  _f.set(Math.sin(n.yaw),0,Math.cos(n.yaw)); _r.set(-Math.cos(n.yaw),0,Math.sin(n.yaw));   // their forward and their right
+  const read=n.hold==='read';
+  for(const [s,ua,fa,hd] of [[1,A.ru,A.rf,A.rh],[-1,A.lu,A.lf,A.lh]]){ if(!ua||!fa||!hd) continue;
+    aimBone(ua,fa,_c.set(0,-1,0).addScaledVector(_f,read?.45:.5).addScaledVector(_r,s*.12).normalize(),k);
+    aimBone(fa,hd,_c.set(0,read?.75:-.05,0).addScaledVector(_f,.8).addScaledVector(_r,-s*(read?.5:.04)).normalize(),k); }   // the slate is gripped by its side edges
+}
+// two-bone arm IK: puts the wrist on a point (the elbow bends out and down, toward `pole`), blended by k
+const _ik={ s:new V3(), e:new V3(), h:new V3(), d:new V3(), p:new V3(), el:new V3(), w:new V3() };
+function armTo(ua,fa,hd,target,pole,k){
+  const I=_ik; ua.getWorldPosition(I.s); fa.getWorldPosition(I.e); hd.getWorldPosition(I.h);
+  const a=I.s.distanceTo(I.e), b=I.e.distanceTo(I.h);
+  I.d.copy(target).sub(I.s); const L=clamp(I.d.length(),Math.abs(a-b)+1e-3,a+b-1e-3); I.d.normalize();
+  const ca=(a*a+L*L-b*b)/(2*L), hh=Math.sqrt(Math.max(a*a-ca*ca,0));
+  I.p.copy(pole).addScaledVector(I.d,-pole.dot(I.d)).normalize();
+  I.el.copy(I.s).addScaledVector(I.d,ca).addScaledVector(I.p,hh);
+  aimBone(ua,fa,I.w.copy(I.el).sub(I.s).normalize(),k);
+  fa.getWorldPosition(I.e); aimBone(fa,hd,I.w.copy(target).sub(I.e).normalize(),k);
+}
+function walkTo(n,pos,face,gait='walk'){ if(!n) return; n.goal=pos.clone(); n.face=face; n.gait=gait; }
+function actorTo(pos,face){ walkTo(NPC.actor,pos,face); }
+// a prop held in both hands (the script, the slate): between the hands, turned toward a point
+function holdProp(n,prop,toward,drop=0,ahead=0){
+  const { lh, rh }=n.bones; if(!lh||!rh) return false;
+  n.root.updateMatrixWorld(true); lh.getWorldPosition(_a); rh.getWorldPosition(_b);
+  prop.position.copy(_a).add(_b).multiplyScalar(.5); prop.position.y-=drop; prop.lookAt(toward);
+  if(ahead) prop.translateZ(ahead);   // in front of the palms, so the hands hold it from behind instead of poking through
+  return true;
+}
+const scC=document.createElement('canvas'); scC.width=128; scC.height=176;
+{ const x=scC.getContext('2d'); x.fillStyle='#f4f1ea'; x.fillRect(0,0,128,176); x.fillStyle='#2a2a2a'; x.font='700 11px monospace'; x.fillText('SCENE',14,20);
+  for(let i=0;i<12;i++) x.fillRect(14+(i%4===0?18:0),32+i*11,(i%4===0?60:96)-(i*37%23),3); }
+const scT=new THREE.CanvasTexture(scC); scT.colorSpace=THREE.SRGBColorSpace;
+const script=new THREE.Mesh(new THREE.PlaneGeometry(.21,.29),new THREE.MeshBasicMaterial({ map:scT, color:new THREE.Color(.75,.75,.75), side:THREE.DoubleSide })); script.visible=false; scene.add(script);
+const castLoader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), clipSets={};
+const loadClips=k=>clipSets[k]||(clipSets[k]=castLoader.loadAsync(`${CAST_URL}rocketbox-anims-${k}.glb`)
+  .then(G=>({ clips:Object.fromEntries(G.animations.map(c=>[c.name,c])), leg:legLen(G.scene) })));
+for(const role in CAST){ const spec=CAST[role];
+  Promise.all([castLoader.loadAsync(`${CAST_URL}${spec.id}.mid.glb`),loadClips(spec.clips)])
+    .then(([G,set])=>{ NPC[role]=makePerson(spec,G,set); })
+    .catch(e=>console.warn(`Studio cast (${role}) unavailable:`,e)); }
+
+/* ---------------- scenes to try ---------------- */
+// background plates: real footage, loaded when a scene first needs one
+const PLATES=[
+  { n:'Ocean floor', src:'/experience/world/plates/ocean' },
+  { n:'Tokyo at night', src:'/experience/world/plates/neon-city' },
+  { n:'Sahara dunes', src:'/experience/world/plates/desert' },
+  { n:'Deep space', src:'/experience/world/plates/space' },
+];
+const BGN=PLATES.map(p=>p.n);
+const FXN=['Marine snow · caustics','Light streaks','Sun flare · dust','Starfield'];
+const plateVids=PLATES.map(p=>{
+  const v=document.createElement('video'); v.muted=true; v.loop=true; v.playsInline=true; v.setAttribute('playsinline',''); v.preload='none'; v.src=p.src+VIDEO_EXT;
+  const tx=new THREE.VideoTexture(v); tx.colorSpace=THREE.SRGBColorSpace;
+  v.addEventListener('loadedmetadata',()=>{ p.asp=v.videoWidth/v.videoHeight; });
+  return { v, tx };
+});
+let plateI=-1;
+function usePlate(i){
+  if(plateI!==i){ plateVids.forEach((x,j)=>{ if(j!==i) x.v.pause(); }); plateI=i; plateVids[i].v.preload='auto'; }
+  plateVids[i].v.play().catch(()=>{});
+}
+// every take starts its plate from the top, so the edit bay replays the same frames
+function plateRestart(){ const x=plateVids[plateI]; if(!x) return; try{ x.v.currentTime=0; }catch(e){} x.v.play().catch(()=>{}); }
+function platesOff(){ plateVids.forEach(x=>x.v.pause()); }
+const GRADES={
+  natural:{ n:'Natural', lift:[0,0,0], gain:[1,1,1], sat:1, con:1.05 },
+  teal:{ n:'Teal & orange', lift:[0,.02,.04], gain:[1.15,.98,.8], sat:1.15, con:1.15 },
+  cold:{ n:'Cold', lift:[0,.02,.05], gain:[.78,.95,1.18], sat:.85, con:1.15 },
+  warm:{ n:'Warm film', lift:[.03,.015,0], gain:[1.18,1,.75], sat:1.1, con:1.08 },
+  neon:{ n:'Neon', lift:[.03,0,.04], gain:[1.15,.85,1.2], sat:1.35, con:1.2 },
+  noir:{ n:'Noir', lift:[.01,.01,.01], gain:[1.1,1.1,1.1], sat:0, con:1.35 },
+};
+// what the talent does in the take. sing: lip-sync to the playback track; walk: a line across the screen
+const ACTN={ sing:'Lip-syncs to playback', walk:'Walks the line', look:'Looks around', hold:'Holds the mark' };
+// the walk: from her first mark, back left, across the green floor toward camera right
+const WALK={ a:new V3(-2.5,0,-1.2), b:new V3(1.6,0,-.25), s0:.13 };
+WALK.len=Math.hypot(WALK.b.x-WALK.a.x,WALK.b.z-WALK.a.z); WALK.yaw=Math.atan2(WALK.b.x-WALK.a.x,WALK.b.z-WALK.a.z);
+const firstMark=P=>P.act==='walk'?WALK.a:TALENT;
+const firstFace=P=>P.act==='walk'?WALK.yaw:P.face;
+// A-cam: a Super 35 sensor (16:9, 14 mm tall) on primes, so a lens is a fixed field of view, not a zoom
+const SENSOR_H=14, LENSES=[24,35,50,85], TSTOPS=[1.8,2.8,4,8], WBS=[3200,4300,5600];
+const vfov=mm=>THREE.MathUtils.radToDeg(2*Math.atan(SENSOR_H/2/mm));
+// how soft the plate goes: a real background behind the talent is out of focus by the lens and the stop
+const plateBlur=C=>clamp(.0042*Math.pow(C.mm/35,1.4)*(2.8/C.t),0,.022);
+function wbGain(K,out){ const a=kelvinRGB(5600), b=kelvinRGB(K); return out.set(a[0]/b[0],a[1]/b[1],a[2]/b[2]).multiplyScalar(1/Math.max(a[0]/b[0],a[1]/b[1],a[2]/b[2])); }
+const PRESETS=[
+  { name:'Night Swim', sc:'04', k:'Underwater · cold top light', d:'Cold light from above and a slow crane down as she looks for the surface.', sw:'linear-gradient(135deg,#02101f,#0d4a6b 60%,#7fd3e6)',
+    bg:0, grade:'cold', act:'look', face:0, move:'Crane down · push in',
+    key:{ az:-.85, h:3.3, int:.9, col:'cool' }, fill:{ az:1.1, int:.22, col:'cool' }, rim:{ int:1.2, col:'cyan' }, heads:['cool','cyan'],
+    cam:{ mm:35, t:2.8, wb:5600 }, jib:{ b0:.52, b1:.02, y0:-.26, y1:.1, ly0:1.7, ly1:1.55 },
+    script:['Scene four, Night Swim. Interior, the ocean floor, night.','She is alone down there. The only light falls from the surface, far above her.','Crane down slowly, and find her face as the chorus lands.'] },
+  { name:'Neon Nights', sc:'09', k:'Tokyo at night · hard colour', d:'Magenta key, cyan back light, and the crane tracks her as she walks the street.', sw:'linear-gradient(135deg,#14021f,#b0157a 55%,#27d7ff)',
+    bg:1, grade:'neon', act:'walk', face:WALK.yaw, move:'Low tracking swing',
+    key:{ az:-.8, h:2.2, int:1, col:'magenta' }, fill:{ az:1.2, int:.25, col:'magenta' }, rim:{ int:1.5, col:'cyan' }, heads:['magenta','cyan'],
+    cam:{ mm:35, t:1.8, wb:4300 }, jib:{ b0:-.12, b1:-.04, y0:.5, y1:.1, ly0:1.35, ly1:1.35 },   // starts left of her and swings right with her, so the frame stays on the green
+    script:['Scene nine, Neon Nights. Exterior, a street in Tokyo, late.','She walks the line from her mark toward us. Magenta on her face, cyan on her back.','Keep the crane low and swing with her the whole way.'] },
+  { name:'Golden Hour', sc:'12', k:'Sahara dunes · warm', d:'A low warm key, and she sings to camera as the crane rises over the dunes.', sw:'linear-gradient(135deg,#3a1d3d,#d9692b 55%,#ffd27a)',
+    bg:2, grade:'warm', act:'sing', face:.3, move:'Rising reveal',
+    key:{ az:.9, h:1.9, int:1, col:'amber' }, fill:{ az:-1.1, int:.2, col:'tungsten' }, rim:{ int:1.3, col:'amber' }, heads:['amber','tungsten'],
+    cam:{ mm:50, t:2.8, wb:5600 }, jib:{ b0:-.2, b1:.42, y0:.2, y1:-.12, ly0:1.6, ly1:1.6 },
+    script:['Scene twelve, Golden Hour. Exterior, the dunes, the last light of the day.','She sings it straight down the lens. Warm, low sun on her.','Start low on her, then rise, and let the desert open up behind.'] },
+];
+const CUSTOM={ name:'Your scene', sc:'01', custom:true, k:'Custom · your call', d:'Your lights, lens, crane move, world and grade.', sw:'conic-gradient(from 200deg,#ff4fb0,#ffd27a,#27d7ff,#7a5cff,#ff4fb0)',
+  bg:3, grade:'natural', act:'hold', face:0, move:'Your move',
+  key:{ az:-.7, h:2.6, int:.9, col:'daylight' }, fill:{ az:1.1, int:.3, col:'daylight' }, rim:{ int:1, col:'cool' }, heads:['cool','magenta'],
+  cam:{ mm:35, t:2.8, wb:5600 }, jib:{ b0:.3, b1:-.05, y0:-.2, y1:.2, ly0:1.5, ly1:1.5 },
+  script:['Scene one, and it is yours. Interior, anywhere you like.','Light it, pick a lens and a world, and set the crane. You have the chair today.','When it looks right on the monitor, we roll.'] };
+const shotAt=(P,s)=>{ const j=P.jib, e=easeIO(s); return { yaw:lerp(j.y0,j.y1,e), boom:lerp(j.b0,j.b1,e), fov:vfov(P.cam.mm), ly:lerp(j.ly0,j.ly1,e) }; };
+// where the talent is at a moment of the take (the walk is linear, with short blends in and out of the stride)
+function walkAt(P,s){
+  const v=(NPC.actor?NPC.actor.vel.stroll:.926), s1=WALK.s0+WALK.len/v/TAKE_DUR, k=clamp((s-WALK.s0)/(s1-WALK.s0));
+  const blend=clamp(Math.min(s-WALK.s0,s1-s)*TAKE_DUR/.35);
+  return { k, blend, s1, x:lerp(WALK.a.x,WALK.b.x,k), z:lerp(WALK.a.z,WALK.b.z,k) };
+}
+// the talent in a take: posed straight from the take clock, so the edit bay's replay is the same performance
+const PERF_CLIP={ sing:'talk', look:'idle_look_around', hold:'idle_breathe' };
+function perfActor(A,P,s){
+  const tt=s*TAKE_DUR; let x=TALENT.x, z=TALENT.z, yaw=P.face;
+  if(P.act==='walk'){ const w=walkAt(P,s); x=w.x; z=w.z; yaw=WALK.yaw;
+    posePerson(A,[['idle',tt,1-w.blend],['stroll',(s-WALK.s0)*TAKE_DUR,w.blend]]); }
+  else posePerson(A,[[PERF_CLIP[P.act]||'idle',tt,1]]);
+  A.g.position.set(x,floorY(x,z),z); A.yaw=A.face=yaw; A.g.rotation.set(0,yaw,0); A.goal=null;
+  A.sing=P.act==='sing'?1:0; A.talk=0; mouthMove(A,0,tt);
+}
 
 /* ---------------- state ---------------- */
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2(), fp=new V3(), floorPlane=new THREE.Plane(new V3(0,1,0),0);
@@ -680,55 +1264,811 @@ let cx=innerWidth/2, cy=innerHeight/2, rx=cx, ry=cy, live=false, focus=-1, hover
 let lastFloor=new V3(), moved=0, blobSpin=new THREE.Vector2(), amt=0, amtV=0, pulse=0, ringPulse=0, lastHoverPanel=-1, lastKind='';
 const attract=new V3(0,3,0);
 let playback=false, rolling=false, rollT=0, take=1, energy=0, beatPulse=0, lastBeat=-1, nextBeatAt=0, beatIdx=0;
-let povOn=false, povK=0, clapAng=0, clapT=0, wantClap=false, tcStart=0;
+let povOn=false, povK=0, clapAng=0, clapT=0, wantClap=false, tcStart=0, slateOpen=false, clapClose=false;
 const basePos=new V3(), baseQ=new THREE.Quaternion(); let hasBase=false;
-const par=new THREE.Vector2();
-const ROLL_BEATS=16;
+const par=new THREE.Vector2(); let parAk=0;
+const ROLL_BEATS=16, TAKE_DUR=8;
+// studio modes: intro → bts (director's monitor) ⇄ studio (free look) ⇄ try (the guided shoot)
+let mode='intro', tryOn=false, stage=0, P=null, flow=0, fast=false;
+let takeT=0, takePlay=false, takeLoop=false, takeGap=0, tallyAmber=false, markWant=1, markForm=0;
+const camTgt=new V3(0,2.2,0), ORIGIN_T=new V3(0,2.2,0); let camFov=50, shot=null;
+const pcK={ key:0, fx:0, grade:0, edit:0 }, pcKT={ key:0, fx:0, grade:0, edit:0 }; let pcFullK=0;
+const post={ stage:0, exp:null, full:false, ingest:null, synced:false, printed:1 };
 const clock=()=>S.ctx?S.ctx.currentTime:performance.now()/1000;
 const tcStr=s=>{ const f=Math.floor(s*24); const ff=f%24, ss=Math.floor(f/24)%60, mm=Math.floor(f/1440)%60, hh=Math.floor(f/86400); return [hh,mm,ss,ff].map(n=>String(n).padStart(2,'0')).join(':'); };
+const pad2=n=>String(n).padStart(2,'0');
 drawSlate(take); document.fonts.ready.then(()=>drawSlate(take));
 
 const callEl=document.getElementById('call');
 function call(html){ callEl.innerHTML=html; callEl.classList.remove('go'); void callEl.offsetWidth; callEl.classList.add('go'); }
 function setPlayback(on){ playback=on; document.getElementById('playL').textContent=on?'Stop playback':'Playback · 96 BPM'; document.body.classList.toggle('beat',on||rolling); S.open(on||rolling); }
-function action(){ rolling=true; rollT=0; document.body.classList.add('rolling'); document.getElementById('recInfo').textContent=`SC 07 · TK ${String(take).padStart(2,'0')}`;
-  document.getElementById('vfTake').textContent=`SC 07 · TK ${String(take).padStart(2,'0')}`; document.getElementById('vfRec').textContent='● REC';
-  document.getElementById('heroRoll').lastChild.textContent='Cut';
+function takeLabel(){ return `SC ${tryOn&&P?P.sc:'07'} · TK ${pad2(take)}`; }
+function action(){ rolling=true; rollT=0; document.body.classList.add('rolling'); document.getElementById('recInfo').textContent=takeLabel();
+  document.getElementById('vfTake').textContent=takeLabel(); document.getElementById('vfRec').textContent='● REC';
   call('<em>Action.</em>'); app.flash(.25); S.open(true); ringPulse=1; pulse=.001; }
 function cut(){ if(!rolling) return; rolling=false; document.body.classList.remove('rolling'); document.getElementById('vfRec').textContent='STBY';
-  document.getElementById('heroRoll').lastChild.textContent='Roll camera';
   call(`Cut<em>.</em>`); take++; drawSlate(take); S.open(playback); }
-function slateHitNow(){ if(clapT>0) return; clapT=.16; wantClap=true; }
+function slateHitNow(){ if(clapT>0) return; clapClose=slateOpen; slateOpen=false; clapT=clapClose?.08:.16; wantClap=true; }
+
+/* the monitor overlay: BTS reel info, or the A-cam's frame lines and camera data */
+const camLine=()=>{ const C=P&&tryOn?P.cam:{ mm:35, t:2.8, wb:5600 }; return { lens:`${C.mm}MM  T${C.t}`, data:`ISO 800  180°  ${C.wb}K`, wb:`${C.wb}K` }; };
+const vfLensEl=document.getElementById('vfLens'), vfWBEl=document.getElementById('vfWB');
+function drawOverlay(tc){
+  { const L=camLine(); if(vfLensEl.textContent!==L.lens) vfLensEl.textContent=L.lens; if(vfWBEl.textContent!==L.wb) vfWBEl.textContent=L.wb; }
+  ov.clearRect(0,0,640,360); ov.font='500 15px "IBM Plex Mono", monospace'; ov.lineWidth=1.5; ov.textAlign='left';
+  if(dirU.uMode.value<.5){
+    const b=BTS[btsI], v=vids[btsI].v, d=v.duration||0;
+    ov.textBaseline='top'; ov.fillStyle='rgba(255,255,255,.92)';
+    ov.fillText(`BTS ${pad2(btsI+1)}/${pad2(BTS.length)} · ${b.t.toUpperCase()}`,22,18);
+    ov.textAlign='right'; ov.fillText(v.paused?'PAUSED':'▶ PLAY',618,18); ov.textAlign='left';
+    ov.fillStyle='rgba(255,255,255,.25)'; ov.fillRect(22,334,596,2); ov.fillStyle='#FFD9A0'; ov.fillRect(22,334,d?596*Math.min(1,v.currentTime/d):0,2);
+  } else {
+    const L=camLine();
+    ov.textBaseline='top'; ov.strokeStyle='rgba(255,255,255,.55)'; ov.setLineDash([7,6]); const fh=640/2.39; ov.strokeRect(14,(360-fh)/2,612,fh); ov.setLineDash([]);
+    ov.beginPath(); ov.moveTo(310,180); ov.lineTo(330,180); ov.moveTo(320,170); ov.lineTo(320,190); ov.stroke();
+    ov.fillStyle='rgba(255,255,255,.92)'; ov.fillText(`A-CAM · ${L.lens}`,22,18); ov.textAlign='right'; ov.fillText(L.data,618,18);
+    if(tryOn && dirU.uKey.value>.5){ ov.textAlign='center'; ov.fillStyle='#FFD9A0'; ov.fillText('ON-SET COMP',320,18); }
+    ov.textBaseline='bottom'; ov.textAlign='right'; ov.fillStyle='rgba(255,255,255,.92)'; ov.fillText(takeLabel().replace(' · ','  '),618,342); ov.textAlign='left'; ov.fillText(tc,22,342);
+    if(rolling){ ov.fillStyle='#ff3b30'; if((performance.now()/500|0)%2===0){ ov.beginPath(); ov.arc(250,331,7,0,7); ov.fill(); } ov.fillText('REC',264,342); }
+    else { ov.fillStyle=tallyAmber?'#FFB340':'rgba(255,255,255,.6)'; ov.fillText(tallyAmber?'STANDBY':rehearsing?'REHEARSAL':'STBY',250,342); }
+    if(playback && tryOn){ ov.textAlign='right'; ov.fillStyle='#FFD9A0'; ov.fillText('♪ PLAYBACK',618,300); }
+  }
+  ovT.needsUpdate=true; }
+
+/* scopes and thumbnails: the edit bay's picture rendered small and read back, so the parade and the timeline
+   thumbnails show the real frames (and the grade moving them) */
+const SC_W=96, SC_H=54, SC_ROWS=64;
+const scopeRT=new THREE.WebGLRenderTarget(SC_W,SC_H);
+const scopeScene=new THREE.Scene(), scopeCam=new THREE.Camera();
+scopeScene.add(fsQuad(new THREE.ShaderMaterial({ uniforms:pcU, vertexShader:FS_VERT,
+  fragmentShader:`varying vec2 vUv; ${GLSL.noise} ${GLSL.util} ${COMP}
+    void main(){ vec3 v=comp(vUv); v=v/(1.+v*.5); gl_FragColor=vec4(clamp(v*.96,0.,1.),1.); }` })));
+const scopePx=new Uint8Array(SC_W*SC_H*4);
+const parC=document.createElement('canvas'); parC.width=SC_W*3; parC.height=SC_ROWS; const parX=parC.getContext('2d'), parImg=parX.createImageData(SC_W*3,SC_ROWS);
+const parN=new Uint16Array(SC_W*3*SC_ROWS);
+const thumbs=[0,1,2].map(()=>{ const c=document.createElement('canvas'); c.width=SC_W; c.height=SC_H; return { c, x:c.getContext('2d'), ok:false }; });
+const thumbImg=new ImageData(SC_W,SC_H), THUMB_AT=[.1,.5,.86];
+let lastScopeT=-1;
+function renderScope(){
+  renderer.setRenderTarget(scopeRT); renderer.render(scopeScene,scopeCam); renderer.setRenderTarget(null);
+  renderer.readRenderTargetPixels(scopeRT,0,0,SC_W,SC_H,scopePx);
+  // RGB parade: for each column of each channel, a count of pixels per level
+  parN.fill(0);
+  for(let y=0;y<SC_H;y++) for(let x=0;x<SC_W;x++){ const i=(y*SC_W+x)*4;
+    for(let c=0;c<3;c++){ const row=SC_ROWS-1-Math.round(scopePx[i+c]/255*(SC_ROWS-1)); parN[row*SC_W*3+c*SC_W+x]++; } }
+  const D=parImg.data;
+  for(let i=0;i<parN.length;i++){ const n=parN[i], c=Math.floor((i%(SC_W*3))/SC_W), v=n?Math.min(255,70+n*45):0, o=i*4;
+    D[o]=c===0?v:v*.25; D[o+1]=c===1?v:v*.3; D[o+2]=c===2?v:v*.35; D[o+3]=n?255:0; }
+  parX.putImageData(parImg,0,0);
+  // thumbnails: as the take loops past each point, keep that frame (read back bottom-up, so flipped)
+  THUMB_AT.forEach((at,k)=>{ if(lastScopeT>=0 && lastScopeT<at && takeT>=at){ const D2=thumbImg.data;
+    for(let y=0;y<SC_H;y++) D2.set(scopePx.subarray((SC_H-1-y)*SC_W*4,(SC_H-y)*SC_W*4),y*SC_W*4);
+    thumbs[k].x.putImageData(thumbImg,0,0); thumbs[k].ok=true; } });
+  lastScopeT=takeT;
+}
+
+/* the edit bay screen: an NLE drawn on a canvas, the picture composited into its viewer by the shader.
+   Pages as in a real finishing app: media (offload + sync), edit, VFX, colour, deliver (render queue). */
+const TABS=['Media','Edit','VFX','Color','Deliver'];
+const clipName=()=>`A042_C${String(post.printed).padStart(3,'0')}`;
+const fileName=()=>P?`${P.name.toUpperCase().replace(/\s+/g,'_')}_v01.mov`:'';
+const FRAMES=TAKE_DUR*24;
+
+/* ---------------- the export: a real file ----------------
+   While the take plays once in real time, the finished picture (the cut, the key, the plate, the grade) is rendered
+   off-screen at 960×540, copied to a canvas and recorded with MediaRecorder, with the playback track if the sound is on. */
+const EXP_W=960, EXP_H=540;
+const expRT=new THREE.WebGLRenderTarget(EXP_W,EXP_H), expScene=new THREE.Scene();
+expScene.add(fsQuad(new THREE.ShaderMaterial({ uniforms:pcU, vertexShader:FS_VERT,
+  fragmentShader:`varying vec2 vUv; ${GLSL.noise} ${GLSL.util} ${COMP}
+    vec3 toSRGB(vec3 c){ return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); }   // as the screen shows it
+    void main(){ vec3 v=comp(vUv); v=v/(1.+v*.5); gl_FragColor=vec4(toSRGB(clamp(v*.96,0.,1.)),1.); }` })));
+const expC=document.createElement('canvas'); expC.width=EXP_W; expC.height=EXP_H;
+const expX=expC.getContext('2d'), expImg=expX.createImageData(EXP_W,EXP_H), expPx=new Uint8Array(EXP_W*EXP_H*4);
+const REC_TYPES=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+const recType=()=>window.MediaRecorder&&expC.captureStream?REC_TYPES.find(t=>MediaRecorder.isTypeSupported(t))||'':'';
+let rec=null, exportFile=null;   // rec: the recording in progress; exportFile: { url, name, size } of the last export
+function recFrame(now){
+  if(now-rec.last<1000/24-2) return; rec.last=now;   // 24 fps
+  renderer.setRenderTarget(expRT); renderer.render(expScene,scopeCam); renderer.setRenderTarget(null);
+  renderer.readRenderTargetPixels(expRT,0,0,EXP_W,EXP_H,expPx);
+  const row=EXP_W*4, D=expImg.data;
+  for(let y=0;y<EXP_H;y++) D.set(expPx.subarray((EXP_H-1-y)*row,(EXP_H-y)*row),y*row);   // GL rows run bottom-up
+  expX.putImageData(expImg,0,0); if(rec.manual) rec.track.requestFrame();
+}
+function recStart(){
+  const type=recType(); if(!type) return false;
+  // frames are pushed one at a time where the browser allows it, otherwise the canvas is sampled at 24 fps
+  let stream=expC.captureStream(0), track=stream.getVideoTracks()[0]; const manual=typeof track.requestFrame==='function';
+  if(!manual){ track.stop(); stream=expC.captureStream(24); track=stream.getVideoTracks()[0]; }
+  let tap=null;
+  if(S.ctx&&S.on){ tap=S.ctx.createMediaStreamDestination(); S.out.connect(tap); tap.stream.getAudioTracks().forEach(a=>stream.addTrack(a)); }
+  const mr=new MediaRecorder(stream,{ mimeType:type, videoBitsPerSecond:6e6 }), chunks=[];
+  mr.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  rec={ mr, track, tap, type, manual, last:0, done:new Promise(res=>{ mr.onstop=()=>res(new Blob(chunks,{ type:type.split(';')[0] })); }) };
+  mr.start(); return true;
+}
+async function recStop(){
+  const r=rec; rec=null; if(!r) return null;
+  r.mr.stop(); r.track.stop(); if(r.tap){ try{ S.out.disconnect(r.tap); }catch{ /* already gone */ } }
+  const blob=await r.done; if(exportFile) URL.revokeObjectURL(exportFile.url);
+  const ext=r.type.startsWith('video/mp4')?'mp4':'webm';
+  exportFile={ url:URL.createObjectURL(blob), name:`${(P?P.name:'scene').toUpperCase().replace(/\s+/g,'_')}_v01.${ext}`, size:blob.size };
+  return exportFile;
+}
+function downloadExport(){ if(!exportFile) return; const a=document.createElement('a'); a.href=exportFile.url; a.download=exportFile.name; document.body.appendChild(a); a.click(); a.remove(); }
+function inspector(){
+  if(!P||post.stage===0) return [['Status','Waiting for a take'],['Camera','A-cam · jimmy jib'],['Feed','Live']];
+  const G=GRADES[P.grade], C=P.cam;
+  return [null,
+    [['Clip',clipName()],['Codec','ProRes 4444 XQ'],['Format','4.6K · 24 fps'],['Lens',`${C.mm}mm · T${C.t}`],['WB',`${C.wb}K`]],
+    [['Cuts','2 · on the beat'],['Punch-in','132% · chorus'],['Aspect','2.39 : 1'],['Sync','Playback TC · 96 BPM']],
+    [['Key','Green · 0.92'],['Spill','70%'],['Light wrap','60%'],['Plate',BGN[P.bg]],['FX',FXN[P.bg]]],
+    [['Grade',G.n],['Saturation',G.sat.toFixed(2)],['Contrast',G.con.toFixed(2)]],
+    [['Preset','H.264 Master'],['Resolution','1920 × 1080'],['Frame rate','24p'],['File',fileName()]]][post.stage];
+}
+function drawPC(){
+  const g=pc, W=PCW, H=PCH, fg='#F2EFE8', dim='rgba(242,239,232,.5)', warm='#FFD9A0', mono=s=>`500 ${s}px "IBM Plex Mono", monospace`;
+  const tc=tcStr(takeT*TAKE_DUR+3600);
+  g.clearRect(0,0,W,H); g.textBaseline='middle'; g.textAlign='left';
+  if(post.full){
+    g.fillStyle='rgba(0,0,0,.55)'; g.fillRect(0,H-48,W,48);
+    g.fillStyle=fg; g.font=mono(15); g.fillText(`▶  ${fileName()}`,22,H-24); g.textAlign='right'; g.fillText(tcStr(takeT*TAKE_DUR),W-22,H-24); g.textAlign='left';
+    g.fillStyle='rgba(255,255,255,.2)'; g.fillRect(440,H-25,W-600,3); g.fillStyle=warm; g.fillRect(440,H-25,(W-600)*takeT,3);
+    pcT.needsUpdate=true; return; }
+  g.fillStyle='#0c0d10'; g.fillRect(0,0,W,H);
+  g.fillStyle='#16171b'; g.fillRect(0,0,W,40);
+  g.font='700 16px Unbounded, sans-serif'; g.fillStyle=fg; g.fillText('VD FINISH',18,21);
+  g.font=mono(13); TABS.forEach((t,i)=>{ const x=400+i*104, on=post.stage===i+1, T=t.toUpperCase(); g.fillStyle=on?warm:(post.stage>i+1?fg:dim); g.fillText(T,x,21); if(on) g.fillRect(x,33,g.measureText(T).width,2); });
+  g.textAlign='right'; g.fillStyle=dim; g.fillText(P?`PROJECT · ${P.name.toUpperCase()}`:'NO PROJECT',W-18,21); g.textAlign='left';
+  // viewer: a hole the shader fills with the picture
+  g.clearRect(VP.x,VP.y,VP.w,VP.h); g.strokeStyle='rgba(242,239,232,.18)'; g.lineWidth=1; g.strokeRect(VP.x-.5,VP.y-.5,VP.w+1,VP.h+1);
+  g.font=mono(12); g.fillStyle=dim; g.fillText(post.stage?[`SOURCE · ${clipName()}`,'TIMELINE 1 · CUT','TIMELINE 1 · COMP','TIMELINE 1 · GRADE','TIMELINE 1 · DELIVER'][post.stage-1]:'LIVE · A-CAM',VP.x,VP.y+VP.h+16);
+  g.textAlign='right'; g.fillStyle=fg; g.fillText(tc,VP.x+VP.w,VP.y+VP.h+16); g.textAlign='left';
+  const panel=(x,y,w,h,t)=>{ g.fillStyle='#121317'; g.fillRect(x,y,w,h); g.fillStyle=dim; g.font=mono(11); g.fillText(t,x+12,y+16); };
+  // media pool: the card's clips (the printed take first), the plate, the playback track
+  panel(16,58,262,392,'MEDIA POOL · A042');
+  const pool=[[clipName(),`RAW · TK ${pad2(post.printed)} · CIRCLED`,'#17a845',0],[`PLATE · ${P?BGN[P.bg].toUpperCase():'—'}`,'VFX PLATE · 24P','#5b3a8c',1],['TRACK_96BPM.WAV','PLAYBACK · 48K','#3d4048',2]];
+  pool.forEach(([n,s,col,k],i)=>{ const y=40+58+i*70; g.globalAlpha=k===1&&post.stage<3?.35:1;
+    if(k===0&&thumbs[1].ok) g.drawImage(thumbs[1].c,28,y,82,46); else { g.fillStyle=col; g.fillRect(28,y,82,46); }
+    g.globalAlpha=1; g.fillStyle=fg; g.font=mono(12); g.fillText(n,122,y+14); g.fillStyle=dim; g.font=mono(10); g.fillText(s,122,y+32); });
+  if(post.stage===1){ // the offload: copied off the camera card and checksum-verified before anyone touches it
+    const k=post.ingest==null?1:post.ingest, y=320;
+    g.fillStyle=dim; g.font=mono(10); g.fillText('OFFLOAD · A042 → RAID-01',28,y); g.fillText(k<1?`${(4.1*k).toFixed(1)} / 4.1 GB`:'4.1 GB · xxHash64 ✓ VERIFIED',28,y+40);
+    g.fillStyle='rgba(255,255,255,.12)'; g.fillRect(28,y+16,238,5); g.fillStyle=k<1?warm:'#17a845'; g.fillRect(28,y+16,238*k,5);
+    if(post.synced){ g.fillStyle=fg; g.fillText('SYNC · PLAYBACK TC ✓',28,y+70); } }
+  // inspector
+  panel(1002,58,262,392,post.stage===4?'COLOR · SCOPES':'INSPECTOR');
+  inspector().forEach(([a,b],i)=>{ const y=100+i*(post.stage===4?34:40); g.fillStyle=dim; g.font=mono(11); g.fillText(a.toUpperCase(),1016,y); g.fillStyle=fg; g.font=mono(13); g.fillText(b,1016,y+16); });
+  if(post.stage>=3){ // RGB parade of the picture in the viewer
+    const x=1014, y=post.stage===4?214:300, w=238, h=post.stage===4?128:132;
+    g.fillStyle='#08090b'; g.fillRect(x,y,w,h); g.strokeStyle='rgba(242,239,232,.1)';
+    for(let i=0;i<=4;i++){ const yy=y+h*i/4; g.beginPath(); g.moveTo(x,yy); g.lineTo(x+w,yy); g.stroke(); }
+    g.globalCompositeOperation='lighter'; g.drawImage(parC,x,y,w,h); g.globalCompositeOperation='source-over';
+    g.fillStyle=dim; g.font=mono(9); g.fillText('PARADE · RGB',x+6,y+10); }
+  if(P&&post.stage===4){ const G=GRADES[P.grade]; ['LIFT','GAMMA','GAIN'].forEach((n,i)=>{ const x=1050+i*82, y=386, v=i===0?G.lift:i===2?G.gain:[(G.lift[0]+G.gain[0])/2,(G.lift[1]+G.gain[1])/2,(G.lift[2]+G.gain[2])/2];
+    g.strokeStyle='rgba(242,239,232,.3)'; g.beginPath(); g.arc(x,y,24,0,7); g.stroke();
+    const dx=(v[0]-v[2])*(i===0?300:40), dy=(v[1]-(v[0]+v[2])/2)*(i===0?300:40);
+    g.fillStyle=warm; g.beginPath(); g.arc(x+clamp(dx,-19,19),y-clamp(dy,-19,19),4,0,7); g.fill();
+    g.fillStyle=dim; g.font=mono(10); g.textAlign='center'; g.fillText(n,x,y+36); g.textAlign='left'; }); }
+  // timeline: ruler, V2 plate, V1 picture with thumbnails, A1 playback, A2 scratch
+  const x0=70, x1=W-30, ph=x0+(x1-x0)*takeT;
+  g.fillStyle='#111216'; g.fillRect(16,474,W-32,230);
+  g.strokeStyle='rgba(242,239,232,.2)'; g.fillStyle=dim; g.font=mono(10);
+  for(let i=0;i<=TAKE_DUR;i++){ const x=x0+(x1-x0)*i/TAKE_DUR; g.beginPath(); g.moveTo(x,484); g.lineTo(x,496); g.stroke(); g.fillText(tcStr(3600+i).slice(3),x+4,490); }
+  const lane=(y,lab,h=40)=>{ g.fillStyle=dim; g.font=mono(11); g.fillText(lab,28,y+h/2); g.fillStyle='#17181d'; g.fillRect(x0,y,x1-x0,h); };
+  lane(502,'V2',36); lane(542,'V1',52); lane(598,'A1',44); lane(646,'A2',44);
+  if(post.stage>=3){ g.fillStyle='#5b3a8c'; g.fillRect(x0,503,x1-x0,34); g.fillStyle=fg; g.fillText(`PLATE · ${BGN[P.bg].toUpperCase()}`,x0+10,520); }
+  const filmstrip=(a,b,label,col)=>{ const xa=x0+(x1-x0)*a+1, w=(x1-x0)*(b-a)-2; g.fillStyle=col; g.fillRect(xa,544,w,48);
+    g.save(); g.beginPath(); g.rect(xa,544,w,48); g.clip();
+    for(let x=xa+2,k=0;x<xa+w;x+=80,k++){ const T=thumbs[Math.min(2,Math.floor((a+(b-a)*(x-xa)/w)*3))]; if(T.ok) g.drawImage(T.c,x,560,56,32); }
+    g.fillStyle='rgba(0,0,0,.55)'; g.fillRect(xa,544,w,14); g.fillStyle=fg; g.font=mono(10); g.fillText(label,xa+6,551); g.restore(); };
+  if(post.stage>=2) [[0,.41],[.41,.71],[.71,1]].forEach(([a,b],i)=>filmstrip(a,b,i===1?`${clipName()} · CU`:clipName(),i===1?'#1d8f45':'#17a845'));
+  else if(post.stage>=1) filmstrip(0,1,`${clipName()} · RAW`,'#17a845');
+  if(post.stage>=1){ g.fillStyle='#3d6a8a'; for(let x=x0;x<x1;x+=3){ const a=Math.abs(Math.sin(x*.37)*Math.sin(x*.051))*14+2+(Math.floor((x-x0)/(x1-x0)*TAKE_DUR*BPM/60)%2?0:5); g.fillRect(x,620-a,2,a*2); }
+    g.fillStyle=fg; g.font=mono(10); g.fillText('TRACK_96BPM · PLAYBACK',x0+8,606);
+    g.fillStyle='#3d4048'; for(let x=x0;x<x1;x+=3){ const a=Math.abs(Math.sin(x*.11)*Math.cos(x*.023))*6+1; g.fillRect(x,668-a,2,a*2); }
+    g.fillStyle=dim; g.fillText('A042 · SCRATCH (MUTED)',x0+8,654); }
+  g.fillStyle='#ff3b30'; g.fillRect(ph-1,480,2,214);
+  if(post.exp!=null){ // the render queue
+    const bx=W/2-300, by=H/2-110;
+    g.fillStyle='rgba(0,0,0,.6)'; g.fillRect(0,40,W,H-40);
+    g.fillStyle='#16171b'; g.fillRect(bx,by,600,220); g.strokeStyle='rgba(242,239,232,.2)'; g.strokeRect(bx,by,600,220);
+    g.fillStyle=dim; g.font=mono(11); g.fillText('RENDER QUEUE',bx+24,by+26);
+    g.fillStyle=fg; g.font=mono(14); g.fillText(`JOB 1 · ${fileName()}`,bx+24,by+62);
+    g.fillStyle=dim; g.font=mono(11); g.fillText('H.264 MASTER · 1920 × 1080 · 24P · REC.709 · 2.39 MATTE',bx+24,by+86);
+    g.fillStyle='rgba(255,255,255,.15)'; g.fillRect(bx+24,by+110,552,6); g.fillStyle=warm; g.fillRect(bx+24,by+110,552*post.exp,6);
+    const fr=Math.round(post.exp*FRAMES), left=Math.max(0,(1-post.exp)*TAKE_DUR*.6);
+    g.fillStyle=fg; g.font='300 30px Unbounded, sans-serif'; g.fillText(`${Math.round(post.exp*100)}%`,bx+24,by+152);
+    g.font=mono(11); g.fillStyle=dim; g.textAlign='right'; g.fillText(`FRAME ${fr} / ${FRAMES} · ${post.exp<1?'41':'—'} FPS · ETA 00:${String(Math.ceil(left)).padStart(2,'0')}`,bx+576,by+150);
+    g.textAlign='left'; g.fillText(post.exp<1?'RENDERING…':'COMPLETE · ADDED TO MEDIA POOL',bx+24,by+190);
+  }
+  pcT.needsUpdate=true;
+}
+
+/* ---------------- modes, camera moves and the BTS reel ---------------- */
+const hintR=document.getElementById('hintR');
+const SHOT={
+  bts:()=>({ pos:VCAM.clone(), tgt:VTGT.clone(), fov:50 }),
+  studio:()=>({ pos:new V3(0,3.7,11.6), tgt:new V3(0,2.2,0), fov:50 }),
+  wide:()=>({ pos:new V3(-1.2,4.3,13.2), tgt:new V3(.4,2.3,-.8), fov:50 }),
+  // on wide screens the try panel covers the right of the view, so the edit bay is framed in the part left of it
+  // (the camera's right is world -z here)
+  pc:()=>{ const side=innerWidth>760?-.26:0, d=innerWidth>760?1.36:1.1;
+    return { pos:PC_C.clone().addScaledVector(PC_N,d).add(new V3(0,.12,side)), tgt:PC_C.clone().add(new V3(0,-.06,side)), fov:50 }; },
+  pcFull:()=>{ const tn=Math.tan(THREE.MathUtils.degToRad(25)), d=Math.max(.35/tn,.62/(tn*cam.aspect))*1.03; return { pos:PC_C.clone().addScaledVector(PC_N,d), tgt:PC_C.clone(), fov:50 }; },
+};
+function goShot(to,dur=2.2,done){
+  controls.enabled=false;
+  const from={ pos:(hasBase?basePos:cam.position).clone(), tgt:camTgt.clone(), fov:camFov }, dist=from.pos.distanceTo(to.pos);
+  shot={ from, to, t:0, dur:dist<.05?.01:dur, done, lift:Math.min(1.2,dist*.06) };
+}
+function setMode(m){
+  mode=m; document.body.classList.remove('m-bts','m-studio','m-try'); document.body.classList.add('m-'+m);
+  hintR.innerHTML=m==='bts'?'Scroll for more BTS · <b>Click</b> the screen to step in':m==='studio'?'Drag to look round the set · <b>Space</b> to roll':'Try it yourself · follow the steps';
+  playVid();
+}
+function playVid(){ vids.forEach((x,i)=>{ if(i===btsI && mode==='bts' && dirU.uMode.value<.5) x.v.play().catch(()=>{}); else x.v.pause(); }); }
+const btsEls={ n:document.getElementById('btsN'), c:document.getElementById('btsC'), t:document.getElementById('btsT'), k:document.getElementById('btsK'), p:document.getElementById('btsP'), dots:document.getElementById('btsDots') };
+btsEls.c.textContent=pad2(BTS.length);
+BTS.forEach((b,i)=>{ const d=document.createElement('button'); d.type='button'; d.setAttribute('aria-label',`BTS ${i+1}: ${b.t}`); d.onclick=()=>showBTS(i); btsEls.dots.appendChild(d); });
+function showBTS(i,instant){
+  btsI=(i+BTS.length)%BTS.length; const b=BTS[btsI];
+  btsEls.n.textContent=pad2(btsI+1); btsEls.t.textContent=b.t; btsEls.k.textContent=b.k; btsEls.p.textContent=b.p;
+  [...btsEls.dots.children].forEach((d,j)=>d.setAttribute('aria-current',String(j===btsI)));
+  const apply=()=>{ dirU.uMode.value=0; dirU.tVid.value=vids[btsI].tx; coverScale(b.asp||16/9,16/9,dirU.uVS.value); try{ vids[btsI].v.currentTime=0; }catch(e){} playVid(); };
+  if(instant) apply(); else { dirPending=apply; S.whoosh(); }
+}
+const btsStep=d=>showBTS(btsI+d);
+function dirFeed(key){ dirPending=()=>{ dirU.uMode.value=1; dirU.uKey.value=key; dirU.uFx.value=0; dirU.uGrade.value=0; dirU.uEdit.value=0; playVid(); }; }
+showBTS(0,true);
+
+function goBTS(){
+  if(tryOn) endTry(); closePanel(); setPov(false); closeExit();
+  setMode('bts'); showBTS(btsI); goShot(SHOT.bts(),2.4);
+}
+function enterStudio(){
+  if(tryOn) endTry(); closePanel(); closeExit();
+  setMode('studio'); dirFeed(0);
+  goShot(SHOT.studio(),2.6,()=>{ controls.target.copy(camTgt); controls.update(); controls.enabled=true; });
+}
+
+/* exit: back into the building */
+const exitBtn=document.getElementById('exitBtn'), exitMenu=document.getElementById('exitMenu');
+function closeExit(){ exitMenu.hidden=true; exitBtn.setAttribute('aria-expanded','false'); }
+exitBtn.onclick=()=>{ const open=exitMenu.hidden; exitMenu.hidden=!open; exitBtn.setAttribute('aria-expanded',String(open)); };
+document.addEventListener('pointerdown',e=>{ if(!e.target.closest('.exit')) closeExit(); });
+
+/* ---------------- try it yourself: pre-production → production → post-production ---------------- */
+let learnOn=false;   // the try panel is running a lesson (Learn) instead of the shoot
+const tryEls={ root:document.getElementById('try'), k:document.getElementById('tryK'), steps:document.getElementById('steps'), t:document.getElementById('tryT'), n:document.getElementById('tryN'), chk:document.getElementById('chk'), body:document.getElementById('tbody'), acts:document.getElementById('acts') };
+const subEl=document.getElementById('sub'), subTxt=document.getElementById('subTxt'), subWho=document.getElementById('subWho');
+const CANCEL=Symbol('cancel');
+const wait=(s,id)=>new Promise((res,rej)=>setTimeout(()=>id===flow?res():rej(CANCEL),s*(fast?120:1000)));
+const guard=fn=>async(...a)=>{ try{ await fn(...a); }catch(e){ if(e!==CANCEL) console.error(e); } };
+const el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
+function setStage(n,title,note=''){
+  stage=n; tryEls.root.classList.remove('wrap'); [...tryEls.steps.children].forEach((e,i)=>{ e.classList.toggle('on',i===n-1); e.classList.toggle('done',i<n-1); });
+  tryEls.t.textContent=title; tryEls.n.textContent=note; }
+const note=t=>{ tryEls.n.textContent=t; };
+function checklist(items){ tryEls.chk.replaceChildren(...items.map(t=>el('li','',t))); }
+function chk(i,s='done'){ const li=tryEls.chk.children[i]; if(li) li.className=s; }
+function actions(list){
+  tryEls.acts.replaceChildren(...list.map(a=>{ const b=el('button','pill mono'+(a.solid?' solid':''),a.label); b.type='button'; b.onclick=a.fn; return b; })); }
+function speechCancel(){ VO.stop(); try{ if(window.speechSynthesis) speechSynthesis.cancel(); }catch(e){} }
+function stopTake(){ takePlay=false; takeLoop=false; takeGap=0; }
+function startTake(loop){ takeT=0; takeGap=0; takePlay=true; takeLoop=loop; lastScopeT=-1; plateRestart(); }
+function setPC(k){ for(const n in pcK){ pcK[n]=pcKT[n]=k; } }
+const faceTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+// wait for someone to reach their mark (Skip puts them there)
+async function arrive(n,id,max=9){
+  for(let i=0;n&&n.goal&&i<max*10;i++){
+    if(fast){ n.g.position.x=n.goal.x; n.g.position.z=n.goal.z; n.yaw=n.face; n.goal=null; break; }
+    await wait(.1,id); }
+}
+
+/* voices: each crew call is spoken by its role (with sound on) and captioned with who says it */
+const ROLE={ 'Director':{ who:()=>NPC.dir, pitch:.9, rate:1 }, '1st AD':{ pitch:1.05, rate:1.12 }, 'Camera':{ pitch:.8, rate:1.05 },
+  'Playback':{ pitch:1, rate:1.1 }, '2nd AC':{ who:()=>NPC.ac, pitch:1.12, rate:1.15 } };
+let voices=[];
+const loadVoices=()=>{ try{ voices=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)); }catch(e){ voices=[]; } };
+if(window.speechSynthesis){ loadVoices(); try{ speechSynthesis.addEventListener('voiceschanged',loadVoices); }catch(e){} }
+const roleVoice=r=>voices.length?voices[Object.keys(ROLE).indexOf(r)%voices.length]:null;
+/* recorded crew lines (voice/, see voice/CREDITS.md), played through the mix so they land in the export too;
+   the browser's speech voice only covers a line with no recording (takes past 9) */
+const VO={ map:null, src:null, buf:new Map(),
+  ext:'webm', // Opus in WebM; a line that fails to load or decode falls back to the speech voice
+  list(){ return this.map||(this.map=fetch('voice/lines.json').then(r=>r.ok?r.json():{}).catch(()=>({}))); },
+  get(role,line){ const key=role+'|'+line;
+    if(!this.buf.has(key)) this.buf.set(key,this.list().then(m=>m[key]&&S.ctx?fetch(`voice/${m[key]}.${this.ext}`):null)
+      .then(r=>r&&r.ok?r.arrayBuffer():null).then(a=>a?S.ctx.decodeAudioData(a):null).catch(()=>null));
+    return this.buf.get(key); },
+  warm(){ this.list().then(m=>Object.keys(m).forEach(k=>{ const i=k.indexOf('|'); this.get(k.slice(0,i),k.slice(i+1)); })); },
+  play(b){ const C=S.ctx, s=C.createBufferSource(); s.buffer=b; s.connect(S.out); this.stop(); this.src=s;
+    S.m.gain.setTargetAtTime(.32,C.currentTime,.08); s.start();   // duck the playback track under the line
+    return new Promise(r=>{ s.onended=()=>{ if(this.src===s){ this.src=null; if(S.on) S.m.gain.setTargetAtTime(.6,C.currentTime,.25); } r(); }; }); },
+  stop(){ const s=this.src; this.src=null; if(!s) return; try{ s.stop(); }catch{ /* already ended */ }
+    if(S.on) S.m.gain.setTargetAtTime(.6,S.ctx.currentTime,.25); },
+};
+async function say(role,line,id,{ label, hold=.55 }={}){
+  const R=ROLE[role]||{}, who=R.who?R.who():null;
+  subWho.textContent=label||role; subEl.classList.add('on'); if(who) who.talk=1;
+  try{
+    let spoken=null;
+    if(S.on && !fast){
+      const b=await Promise.race([VO.get(role,line),new Promise(r=>setTimeout(()=>r(null),1500))]);
+      if(id!==flow) throw CANCEL;
+      if(b) spoken=VO.play(b); }
+    if(!spoken && S.on && !fast && window.speechSynthesis && window.SpeechSynthesisUtterance){
+      try{ const u=new SpeechSynthesisUtterance(line); u.rate=R.rate||1; u.pitch=R.pitch||1; const v=roleVoice(role); if(v) u.voice=v;
+        spoken=new Promise(r=>{ u.onend=r; u.onerror=r; }); speechSynthesis.speak(u); }catch(e){ spoken=null; } }
+    for(let i=0;i<=line.length;i+=2){ subTxt.textContent=line.slice(0,i); await wait(.03,id); }
+    subTxt.textContent=line;
+    if(spoken) await Promise.race([spoken,new Promise(r=>setTimeout(r,8000))]);
+    if(id!==flow) throw CANCEL;
+    if(who) who.talk=0;
+    await wait(hold,id);
+  } finally { if(who) who.talk=0; }
+}
+const subOff=()=>subEl.classList.remove('on');
+
+/* the table read: the actor comes over to listen while the director reads the script */
+const LISTEN_SPOT=new V3(-2.2,0,3.3);
+async function readScript(lines,id){
+  const D=NPC.dir, A=NPC.actor;
+  if(A){ walkTo(A,LISTEN_SPOT,faceTo(LISTEN_SPOT,DIR_SPOT)); A.clip='listen'; }
+  if(D){ D.hold='read'; D.face=faceTo(DIR_SPOT,LISTEN_SPOT); }
+  try{ for(const line of lines) await say('Director',line,id,{ label:'Director · table read', hold:.7 }); }
+  finally { if(D){ D.hold=null; D.face=CAST.dir.face; } if(A) A.clip='idle'; subOff(); }
+}
+async function backToOne(id,call=true){
+  const A=NPC.actor; if(!A||!P) return; const m=firstMark(P);
+  if(Math.hypot(A.g.position.x-m.x,A.g.position.z-m.z)<.15 && !A.goal){ A.face=firstFace(P); return; }
+  if(call) await say('1st AD','Back to one, please.',id,{ hold:.2 });
+  walkTo(A,m,firstFace(P)); await arrive(A,id);
+}
+
+/* the 2nd AC: picks up the slate, holds it up in the shot for the mark, and gets out of frame */
+const AC_HOME=CAST.ac.pos;
+let acHold=false, acBack=false;
+// the crane slates low (camera at about eye height), then goes back to its first position for the take
+const SLATE_JIB={ boom:0, ly:1.32 };
+const slateJib=()=>({ ...shotAt(P,0), ...SLATE_JIB });
+function slateSpot(){
+  const keep={ ...jib }; Object.assign(jib,slateJib()); poseJib();   // measure from the slating position
+  cineCam.getWorldPosition(_a); _b.set(aimXZ.x,jib.ly,aimXZ.y).sub(_a);
+  // far enough that the whole slate, sticks included, fills about half the frame height on this lens; always well short of the talent
+  const d=Math.min(SLATE_H/(.5*2*Math.tan(THREE.MathUtils.degToRad(jib.fov)/2)),Math.hypot(_b.x,_b.z)*.8); _b.normalize();
+  Object.assign(jib,keep); poseJib();
+  const p=_a.clone().addScaledVector(_b,d); p.y=0; const face=Math.atan2(_a.x-p.x,_a.z-p.z);
+  return { p:p.addScaledVector(_c.set(Math.sin(face),0,Math.cos(face)),-SLATE_REACH), face };   // he stands behind the board, holding it out
+}
+function acIn(){ const A=NPC.ac; if(!A||!P) return; acHold=true; acBack=false; const s=slateSpot(); walkTo(A,s.p,s.face); A.hold='board';
+  if(fast){ A.g.position.x=s.p.x; A.g.position.z=s.p.z; A.yaw=s.face; A.goal=null; } }
+function acOut(){ slateOpen=false; const A=NPC.ac; if(!A) return; A.hold=null; walkTo(A,AC_HOME,CAST.ac.face); acBack=true; }
+
+/* the camera report: every take, its timecode and the director's note; the circled take goes to the edit */
+const takes=[];
+const NOTES=[
+  { say:'Good start. She was a beat late off the mark, and the crane caught up with her. Let\'s go again.', tag:'Late off the mark' },
+  { say:'That\'s the one. Lovely. Print that.', tag:'Good', good:true },
+  { say:'Beautiful. One more for safety, or we move on.', tag:'Good · safety', good:true },
+];
+function renderLog(){
+  const ul=el('ul','log mono');
+  takes.forEach(t=>{ const li=el('li',t.n===post.printed&&stage===3?'print':t.good?'good':''); li.append(el('b','',`TK ${pad2(t.n)}`),el('span','',t.tc),el('span','',t.tag)); ul.appendChild(li); });
+  tryEls.body.replaceChildren(el('div','lbl mono',`Camera report · roll A042 · scene ${P.sc}`),ul);
+}
+
+function startTry(){
+  if(!live) return;
+  closePanel(); setPov(false); closeExit();
+  flow++; fast=false; speechCancel(); subOff();
+  if(!tryOn){ tryOn=true; markWant=0; }
+  learnOn=false; tryEls.root.classList.remove('learn'); tryEls.k.textContent='Try it yourself'; tryEls.root.setAttribute('aria-label','Try it yourself');
+  setMode('try'); stopTake(); setPlayback(false); rolling=false; tallyAmber=false; rehearsing=false; document.body.classList.remove('rolling');
+  post.full=false; post.stage=0; post.exp=null; setPC(0);
+  if(acHold) acOut();
+  goShot(SHOT.wide(),2.4);
+  setStage(1,'Getting ready','Pick a scene. The crew gets the set ready for it.');
+  checklist([]); renderScenes(); actions([]);
+}
+function renderScenes(){
+  const wrap=el('div','cards');
+  [...PRESETS,CUSTOM].forEach((p,i)=>{ const b=el('button','card'); b.type='button';
+    const sw=el('i'); sw.style.background=p.sw; b.append(sw,el('b','',p.name),el('span','mono',p.k),el('p','',p.d));
+    b.onclick=()=>selectScene(i); wrap.appendChild(b); });
+  tryEls.body.replaceChildren(wrap);
+}
+function renderSummary(){
+  const dl=el('dl','sum mono'), G=GRADES[P.grade], C=P.cam;
+  [['Plate',BGN[P.bg]],['Lens',`${C.mm}mm · T${C.t} · ISO 800`],['White bal.',`${C.wb}K`],['Key',`${LCN[P.key.col]} · ${P.key.az<0?'left':'right'}`],['Back light',LCN[P.rim.col]],
+    ['Crane',P.move],['Grade',G.n],['Talent',ACTN[P.act]]].forEach(([a,b])=>dl.append(el('dt','',a),el('dd','',b)));
+  tryEls.body.replaceChildren(dl);
+}
+function applyCustom(){ lightsFor(P,false); usePlate(P.bg); if(!takePlay) Object.assign(jibTo,shotAt(P,0)); }
+function renderCustom(){
+  const root=el('div','custom');
+  const sec=label=>{ const d=el('div','ctl'); d.appendChild(el('div','lbl mono',label)); root.appendChild(d); return d; };
+  const chips=(parent,opts,get,set)=>{ const row=el('div','chips');
+    opts.forEach(([v,lab])=>{ const b=el('button','chip mono',lab); b.type='button'; b.setAttribute('aria-pressed',String(get()===v));
+      b.onclick=()=>{ set(v); [...row.children].forEach(c=>c.setAttribute('aria-pressed','false')); b.setAttribute('aria-pressed','true'); applyCustom(); };
+      row.appendChild(b); });
+    parent.appendChild(row); };
+  const range=(parent,label,min,max,step,get,set)=>{ const w=el('label','rng mono'), i=el('input');
+    i.type='range'; i.min=min; i.max=max; i.step=step; i.value=get(); i.oninput=()=>{ set(+i.value); applyCustom(); };
+    w.append(el('span','',label),i); parent.appendChild(w); };
+  const colours=Object.keys(LC).map(k=>[k,LCN[k]]);
+  let s=sec('Key light');
+  chips(s,colours,()=>P.key.col,v=>P.key.col=v);
+  range(s,'Intensity',0,1.5,.05,()=>P.key.int,v=>P.key.int=v);
+  range(s,'Angle',-1.4,1.4,.05,()=>P.key.az,v=>P.key.az=v);
+  range(s,'Height',1.4,3.6,.05,()=>P.key.h,v=>P.key.h=v);
+  s=sec('Fill + back light');
+  range(s,'Fill',0,1,.05,()=>P.fill.int,v=>P.fill.int=v);
+  chips(s,colours,()=>P.rim.col,v=>P.rim.col=v);
+  range(s,'Back light',0,2,.05,()=>P.rim.int,v=>P.rim.int=v);
+  s=sec('A-cam · lens and exposure');
+  chips(s,LENSES.map(mm=>[mm,`${mm}mm`]),()=>P.cam.mm,v=>P.cam.mm=v);
+  chips(s,TSTOPS.map(t=>[t,`T${t}`]),()=>P.cam.t,v=>P.cam.t=v);
+  chips(s,WBS.map(k=>[k,`${k}K`]),()=>P.cam.wb,v=>P.cam.wb=v);
+  s=sec('Jib (crane)');
+  range(s,'Start height',-.25,.6,.01,()=>P.jib.b0,v=>P.jib.b0=v);
+  range(s,'End height',-.25,.6,.01,()=>P.jib.b1,v=>P.jib.b1=v);
+  range(s,'Swing',0,.4,.01,()=>P.jib.y1,v=>{ P.jib.y0=-v; P.jib.y1=v; });
+  const pv=el('button','chip mono','▶ Preview the move'); pv.type='button'; pv.onclick=()=>{ if(!rolling) startTake(false); }; s.appendChild(pv);
+  s=sec('World + look');
+  chips(s,BGN.map((n,i)=>[i,n]),()=>P.bg,v=>P.bg=v);
+  chips(s,Object.keys(GRADES).map(k=>[k,GRADES[k].n]),()=>P.grade,v=>P.grade=v);
+  s=sec('Talent');
+  chips(s,Object.keys(ACTN).map(k=>[k,ACTN[k]]),()=>P.act,v=>{ P.act=v; P.face=v==='walk'?WALK.yaw:v==='sing'?.3:0; walkTo(NPC.actor,firstMark(P),firstFace(P)); });
+  tryEls.body.replaceChildren(root);
+}
+function readyCard(){
+  if(P.custom) renderCustom(); else renderSummary();
+  actions([{ label:'Ready to shoot →', solid:true, fn:roll },{ label:'Rehearse', fn:rehearse },{ label:'Another scene', fn:startTry }]);
+}
+const selectScene=guard(async i=>{
+  if(!tryOn) return; const id=++flow; fast=false; speechCancel();
+  P=JSON.parse(JSON.stringify(i<PRESETS.length?PRESETS[i]:CUSTOM));
+  take=1; takes.length=0; post.printed=1; drawSlate(take); stopTake(); post.stage=0; setPC(0); usePlate(P.bg);
+  setStage(1,'Getting ready',`Scene ${P.sc} · ${P.name}`);
+  checklist([`Scene selected · ${P.name}`,'Table read · the director reads the script','Green screen down · screen lights on','Lighting · key, fill and back light',
+    `Camera · ${P.cam.mm}mm at T${P.cam.t} · jib to its first position`,'Blocking · talent to her first mark']);
+  tryEls.body.replaceChildren(); chk(0);
+  actions([{ label:'Skip ⏭', fn:()=>{ fast=true; speechCancel(); } }]);
+  if(!shot && basePos.distanceTo(SHOT.wide().pos)>.5) goShot(SHOT.wide(),2.2);
+  chk(1,'on'); await readScript(P.script,id); chk(1);
+  chk(2,'on'); const ready=GS.want===1&&GS.k>.98; GS.want=1; await wait(ready?.5:3.4,id); GS.litWant=1; await wait(.9,id); chk(2);
+  chk(3,'on'); lightsFor(P,true); await wait(2.6,id); chk(3);
+  chk(4,'on'); Object.assign(jibTo,shotAt(P,0)); await wait(2.2,id); chk(4);
+  chk(5,'on'); walkTo(NPC.actor,firstMark(P),firstFace(P)); await arrive(NPC.actor,id); chk(5);
+  fast=false; dirFeed(1); goShot(SHOT.bts(),2.6);
+  note(P.custom?'Shape it yourself: the director\'s monitor shows the comp live.':'The set is ready. That\'s the frame on the director\'s monitor. Rehearse it first, or go for a take.');
+  readyCard();
+});
+let rehearsing=false;
+const rehearse=guard(async()=>{
+  if(!P||!tryOn) return; const id=++flow; fast=false; actions([]);
+  setStage(1,'Rehearsal','Not rolling: a run-through for the talent, the crane and focus.');
+  if(basePos.distanceTo(VCAM)>.3) goShot(SHOT.bts(),1.8);
+  try{
+    await backToOne(id);
+    rehearsing=true;
+    await say('1st AD','Rehearsal, everyone. We are not rolling.',id);
+    setPlayback(true); await say('Director','And… action.',id,{ hold:0 }); startTake(false); await wait(TAKE_DUR+.2,id);
+    setPlayback(false); stopTake(); rehearsing=false;
+    await say('Director','Good. Let\'s shoot one.',id);
+  } finally { rehearsing=false; subOff(); }
+  await backToOne(id,false);
+  setStage(1,'Getting ready','Rehearsed. Ready when you are.'); readyCard();
+});
+const roll=guard(async()=>{
+  if(!P||!tryOn) return; const id=++flow; fast=false;
+  setStage(2,'Ready to shoot',`Scene ${P.sc} · take ${take}. Watch the director's monitor.`);
+  checklist(['Quiet on set','Roll camera · rolling','Roll playback · speed','Mark it · the slate','Action','The take · crane move','Cut','The director\'s note']);
+  if(takes.length) renderLog(); else tryEls.body.replaceChildren();
+  actions([]); stopTake(); takeT=0; Object.assign(jibTo,shotAt(P,0)); dirFeed(1); drawSlate(take);
+  if(basePos.distanceTo(VCAM)>.3) goShot(SHOT.bts(),1.8);
+  await backToOne(id);
+  document.getElementById('recInfo').textContent=takeLabel(); document.getElementById('vfTake').textContent=takeLabel();
+  acIn();
+  chk(0,'on'); tallyAmber=true; await say('1st AD','Picture\'s up. Lock it up, quiet on set please.',id); chk(0);
+  chk(1,'on'); await say('1st AD','Roll camera.',id,{ hold:.2 });
+  tallyAmber=false; rolling=true; document.body.classList.add('rolling'); document.getElementById('vfRec').textContent='● REC'; S.tone(1000,1000,.18,.05,'sine',false);
+  const tcIn=tcStr(performance.now()/1000-tcStart+3600); await say('Camera','Rolling.',id); chk(1);
+  chk(2,'on'); Object.assign(jibTo,slateJib());
+  await say('1st AD','Roll playback.',id,{ hold:.2 }); setPlayback(true); await say('Playback','Speed.',id); chk(2);
+  chk(3,'on'); for(let i=0;NPC.ac&&NPC.ac.goal&&i<70;i++) await wait(.1,id); await wait(.4,id); slateOpen=true;
+  await say('2nd AC',`Scene ${parseInt(P.sc,10)}, take ${take}. Mark.`,id,{ hold:.1 }); slateHitNow(); await wait(.5,id);
+  acOut(); Object.assign(jibTo,shotAt(P,0)); await wait(1.9,id); chk(3);   // out of frame, and the crane back to one
+  chk(4,'on'); call('<em>Action.</em>'); app.flash(.15); say('Director','And… action!',id,{ hold:0 }).catch(()=>{}); chk(4);
+  chk(5,'on'); startTake(false); await wait(TAKE_DUR+.1,id); chk(5);
+  chk(6,'on'); call('Cut<em>.</em>'); S.clack(); rolling=false; document.body.classList.remove('rolling'); document.getElementById('vfRec').textContent='STBY';
+  setPlayback(false); stopTake(); await say('Director','Cut!',id,{ hold:.6 }); chk(6);
+  chk(7,'on'); const N=NOTES[Math.min(takes.length,NOTES.length-1)];
+  takes.push({ n:take, tc:tcIn, tag:N.tag, good:!!N.good }); renderLog();
+  await say('Director',N.say,id); subOff(); chk(7);
+  note(N.good?'A good take. Print it and take it to the edit, or go again.':'Not quite. Go again, or print it anyway.');
+  actions([{ label:`Print take ${take} →`, solid:!!N.good, fn:()=>{ post.printed=takes.at(-1).n; postFlow(); } },{ label:'Go again', solid:!N.good, fn:()=>{ take++; drawSlate(take); roll(); } }]);
+});
+const postFlow=guard(async()=>{
+  if(!P||!tryOn) return; const id=++flow; fast=false;
+  setStage(3,'Final touches',`Take ${post.printed} is circled. Over to the edit bay.`);
+  checklist(['To the edit bay','Offload · camera card, checksums verified','Sync · picture to the playback track','Editing','VFX · key and plate','Colour grading','Render queue · export','Play the video']);
+  tryEls.body.replaceChildren(); actions([]);
+  post.stage=0; post.full=false; post.exp=null; post.ingest=null; post.synced=false; setPC(0); thumbs.forEach(t=>t.ok=false);
+  chk(0,'on'); goShot(SHOT.pc(),2.8); await wait(2.9,id); chk(0);
+  chk(1,'on'); post.stage=1; startTake(true); note('The card is copied to the RAID and every file checked against its checksum before anyone touches it.');
+  for(let k=0;k<=1;k+=.04){ post.ingest=Math.min(1,k); await wait(.1,id); } post.ingest=1; chk(1);
+  chk(2,'on'); post.synced=true; note('The picture is synced to the playback track by timecode, so her lips land on the beat.'); await wait(2.4,id); chk(2);
+  chk(3,'on'); post.stage=2; pcKT.edit=1; note('Cut on the beat, a punch-in for the chorus, cropped to 2.39:1.'); await wait(4.2,id); chk(3);
+  chk(4,'on'); post.stage=3; pcKT.key=1; pcKT.fx=1; note(`The green is keyed out and the ${BGN[P.bg].toLowerCase()} plate goes in behind, with light wrap and atmosphere on top.`); await wait(4.6,id); chk(4);
+  chk(5,'on'); post.stage=4; pcKT.grade=1; note(`${GRADES[P.grade].n} grade: lift, gamma and gain, checked on the parade.`); await wait(4.6,id); chk(5);
+  chk(6,'on'); note('Looks good. Queue the render.'); actions([{ label:'Export', solid:true, fn:doExport }]);
+});
+const doExport=guard(async()=>{
+  const id=++flow; actions([]); post.stage=5; post.exp=0;
+  const bar=el('div','prog'), fill=el('i'), pct=el('div','pct mono','Rendering · frame 0 / '+FRAMES); bar.appendChild(fill); tryEls.body.replaceChildren(bar,pct);
+  const show=k=>{ post.exp=k; fill.style.width=(k*100).toFixed(1)+'%'; pct.textContent=`Rendering · frame ${Math.round(k*FRAMES)} / ${FRAMES}`; };
+  if(recStart()){   // a real render: the take plays once and the finished picture is recorded
+    try{ startTake(false); setPlayback(true); while(takePlay){ show(takeT); await wait(.05,id); } show(1); setPlayback(false); }
+    finally { const x=await recStop(); if(x) pct.textContent=`Done · ${x.name} · ${(x.size/1048576).toFixed(1)} MB`; }
+  } else {          // no MediaRecorder in this browser: the queue runs, but there is no file
+    let f=0; while(f<FRAMES){ f=Math.min(FRAMES,f+3+Math.floor(Math.random()*4)); show(f/FRAMES); await wait(.07,id); }
+    pct.textContent=`Done · ${fileName()}`;
+  }
+  await wait(.9,id);
+  chk(6); chk(7,'on');
+  post.exp=null; post.full=true; tryEls.body.replaceChildren();
+  note('Your video. Turn the sound on for the track.');
+  goShot(SHOT.pcFull(),1.8); startTake(true); setPlayback(true);
+  await wait(1.8,id); chk(7);
+  [...tryEls.steps.children].forEach(e=>{ e.classList.remove('on'); e.classList.add('done'); });
+  tryEls.t.textContent='That\'s a wrap.'; tryEls.root.classList.add('wrap');   // compact card, so the video has the screen
+  actions([exportFile&&{ label:`Download video · ${exportFile.name.split('.').pop().toUpperCase()}`, solid:true, fn:downloadExport },{ label:'BTS video', solid:!exportFile, fn:goBTS },{ label:'Try another scene', fn:startTry },{ label:'Exit ▾', fn:toggleEndExit }].filter(Boolean));
+});
+function toggleEndExit(){
+  const old=tryEls.acts.querySelector('.endExit'); if(old){ old.remove(); return; }
+  const row=el('div','endExit');
+  [['/#gallery','To the Gallery'],['/','To the Complex']].forEach(([h,t])=>{ const a=el('a','pill mono',t); a.href=h; row.appendChild(a); });
+  tryEls.acts.appendChild(row);
+}
+function endTry(){
+  flow++; tryOn=false; learnOn=false; tryEls.root.classList.remove('learn'); stage=0; fast=false; rehearsing=false; speechCancel(); subOff();
+  GS.want=0; GS.litWant=0; lightsPark(); actorTo(ACTOR_REST,ACTOR_REST_FACE);
+  if(NPC.dir){ NPC.dir.hold=null; NPC.dir.face=CAST.dir.face; } if(NPC.actor) NPC.actor.clip='idle'; if(acHold) acOut();
+  markWant=1; stopTake(); rolling=false; tallyAmber=false; document.body.classList.remove('rolling'); setPlayback(false); platesOff();
+  post.full=false; post.stage=0; post.exp=null; setPC(0); P=null; drawSlate(take);
+  tryEls.body.replaceChildren(); actions([]); checklist([]); tryEls.root.classList.remove('wrap');
+}
+
+/* ---------------- learn: short guided lessons on the live set; each step is checked as you work ----------------
+   A lesson sets the studio up, then waits on each step until the set itself is in the right state (a light is up,
+   the camera is balanced, the calls came in order). Everything changes live, on the set and on the director's monitor. */
+const LEARN_KEY='vd-studio-learn';
+const learnDone=new Set((()=>{ try{ const a=JSON.parse(localStorage.getItem(LEARN_KEY)||'[]'); return Array.isArray(a)?a.filter(x=>typeof x==='string'):[]; }catch(e){ return []; } })());
+function learnSave(){ try{ localStorage.setItem(LEARN_KEY,JSON.stringify([...learnDone])); }catch(e){} }
+const LEARN_BASE={ name:'Lesson', sc:'01', custom:true, bg:1, grade:'natural', act:'hold', face:0, move:'',
+  key:{ az:-.7, h:2.6, int:.9, col:'daylight' }, fill:{ az:1.1, int:.3, col:'daylight' }, rim:{ int:1, col:'cool' }, heads:['cool','cool'],
+  cam:{ mm:35, t:2.8, wb:5600 }, jib:{ b0:.1, b1:.1, y0:0, y1:0, ly0:1.5, ly1:1.5 }, script:[] };
+const deg=r=>`${Math.round(Math.abs(r)*180/Math.PI)}°`;
+// controls for a lesson (same look as the custom scene's), each applied to the set as it changes
+function lSec(root,label){ const d=el('div','ctl'); d.appendChild(el('div','lbl mono',label)); root.appendChild(d); return d; }
+function lChips(parent,opts,get,set){ const row=el('div','chips');
+  const sync=()=>[...row.children].forEach((c,j)=>c.setAttribute('aria-pressed',String(get()===opts[j][0])));
+  opts.forEach(([v,lab])=>{ const b=el('button','chip mono',lab); b.type='button'; b.onclick=()=>{ set(v); applyCustom(); sync(); S.tick(); }; row.appendChild(b); });
+  sync(); parent.appendChild(row); }
+function lRange(parent,label,min,max,step,get,set,fmt){ const w=el('label','rng mono'), i=el('input'), o=el('output');
+  i.type='range'; i.min=min; i.max=max; i.step=step; i.value=get();
+  const show=()=>{ o.textContent=fmt?fmt(+i.value):''; };
+  i.oninput=()=>{ set(+i.value); applyCustom(); show(); }; show();
+  w.append(el('span','',label),i); if(fmt) w.appendChild(o); parent.appendChild(w); }
+function lBtn(parent,label,fn){ const b=el('button','chip mono',label); b.type='button'; b.onclick=fn; parent.appendChild(b); return b; }
+const ge=(a,b)=>a>=b-1e-6;
+// the order the floor runs a take in, with who calls each one
+const CALLS=[
+  { b:'Quiet on set', who:'1st AD', line:'Picture\'s up. Lock it up, quiet on set please.',
+    why:'The 1st AD runs the floor. Before anything rolls, the set is locked up: doors shut, phones away, nobody moves or talks.',
+    go:()=>{ tallyAmber=true; acIn(); document.getElementById('recInfo').textContent=takeLabel(); document.getElementById('vfTake').textContent=takeLabel(); } },
+  { b:'Roll camera', who:'1st AD', line:'Roll camera.', why:'The AD asks the camera department to start recording.' },
+  { b:'Rolling', who:'Camera', line:'Rolling.', why:'The operator confirms the camera is recording. Nothing else happens until the camera is rolling.',
+    go:()=>{ tallyAmber=false; rolling=true; document.body.classList.add('rolling'); document.getElementById('vfRec').textContent='● REC'; S.tone(1000,1000,.18,.05,'sine',false); } },
+  { b:'Roll playback', who:'1st AD', line:'Roll playback.', why:'On a music video the talent lip-syncs, so the song is played out loud on set.', go:()=>Object.assign(jibTo,slateJib()) },
+  { b:'Speed', who:'Playback', line:'Speed.', why:'Playback confirms the track is running at the right speed, so the lips will sync in the edit.', go:()=>setPlayback(true) },
+  { b:'Mark it', who:'2nd AC', line:()=>`Scene ${parseInt(P.sc,10)}, take ${take}. Mark.`,
+    why:'The 2nd AC reads out the scene and take and claps the slate in shot. The editor lines picture and sound up on that clap.' },
+  { b:'Action', who:'Director', line:'And… action!', why:'Only the director calls action. The talent and the crane go on it.' },
+  { b:'Cut', who:'Director', line:'Cut!', why:'Only the director ends the take. Everyone holds their position until they hear it.' },
+];
+const LESSONS=[
+  { id:'screen', t:'The green screen', k:'Chroma key · the comp',
+    intro:'We shoot on green and swap it for a world in real time. Watch the director\'s monitor: it shows the live comp.',
+    outro:'That\'s a key: one even colour behind her, its own light, and a plate dropped in behind. The final comp is redone in post at full quality.',
+    setup:(P,st)=>{ st.screen=false; st.bg0=P.bg; },
+    controls:(root,st)=>{ const s=lSec(root,'Green screen');
+      lBtn(s,'Fly the screen in',()=>{ GS.want=1; S.tick(); }); lBtn(s,'Screen lights on',()=>{ GS.litWant=1; S.tick(); });
+      lChips(lSec(root,'The world behind her'),BGN.map((n,i)=>[i,n]),()=>P.bg,v=>P.bg=v); },
+    steps:[
+      { t:'Fly in the green screen', why:'The keyer needs one even colour behind the talent. Green is used because it is far from skin tones, and cameras record the most detail in green.', done:()=>GS.k>.98 },
+      { t:'Light the screen on its own lights', why:'The screen is lit softly and evenly by its own lights, separate from the talent. Hot spots or shadows on it leave holes and noise in the key.', done:()=>GS.lit>.9 },
+      { t:'Pick the world behind her', why:'The keyer replaces every green pixel with the background plate. Try a few and watch the monitor.', done:st=>P.bg!==st.bg0 },
+    ] },
+  { id:'light', t:'Three-point lighting', k:'Key · fill · back light',
+    intro:'She\'s lit by one weak light straight from the camera: flat and dull. Build the classic three-point setup, one light at a time.',
+    outro:'Key for shape, fill to control the shadow, back light for separation. Nearly every interview and close-up starts from this.',
+    setup:P=>{ Object.assign(P.key,{ az:0, h:1.6, int:.25 }); P.fill.int=0; P.rim.int=0; },
+    controls:root=>{ let s=lSec(root,'Key light');
+      lRange(s,'Intensity',0,1.5,.05,()=>P.key.int,v=>P.key.int=v,v=>`${Math.round(v*100)}%`);
+      lRange(s,'Angle',-1.4,1.4,.05,()=>P.key.az,v=>{ P.key.az=v; P.fill.az=v<0?1.1:-1.1; },v=>Math.abs(v)<.03?'0° · from the lens':`${deg(v)} ${v<0?'left':'right'}`);
+      lRange(s,'Height',1.4,3.6,.05,()=>P.key.h,v=>P.key.h=v,v=>`${v.toFixed(1)} m`);
+      s=lSec(root,'Fill + back light');
+      lRange(s,'Fill',0,1,.05,()=>P.fill.int,v=>P.fill.int=v,v=>P.key.int>.01?`${Math.round(v/P.key.int*100)}% of the key`:'');
+      lRange(s,'Back light',0,2,.05,()=>P.rim.int,v=>P.rim.int=v,v=>`${Math.round(v*100)}%`); },
+    steps:[
+      { t:'Bring the key light up', why:'The key is the main light: it sets the exposure and the mood. Bring it up to around full power (80% or more).', done:()=>ge(P.key.int,.8) },
+      { t:'Swing the key 30–60° off the lens', why:'Light from the camera\'s position flattens a face. Moved to one side it shapes the cheekbones and leaves a soft shadow on the far side.', done:()=>{ const a=Math.abs(P.key.az); return ge(a,.52)&&a<=1.06; } },
+      { t:'Raise it above her eyeline', why:'Light from a little above looks natural, like the sun or a ceiling lamp, and puts a catchlight in her eyes. Go above about 2.2 m.', done:()=>ge(P.key.h,2.2) },
+      { t:'Add fill on the other side', why:'Fill softens the shadow the key leaves. It goes on the opposite side, at about a quarter to half of the key: any more and the face goes flat again.', done:()=>ge(P.fill.int,.1)&&P.fill.int<=P.key.int*.55+1e-6 },
+      { t:'Add a back light', why:'A light from behind and above draws a bright edge on her hair and shoulders, which separates her from the background. Take it to 80% or more.', done:()=>ge(P.rim.int,.8) },
+    ] },
+  { id:'wb', t:'White balance', k:'Colour temperature · Kelvin',
+    intro:'The lamps are now tungsten, the warm 3200K light of a film set. The camera is still set for daylight.',
+    outro:'Match the camera to the light and white looks white. Mismatch it on purpose and you get a warm or cold look.',
+    setup:P=>{ P.key.col=P.fill.col=P.rim.col='tungsten'; P.cam.wb=5600; },
+    controls:(root,st)=>{ lChips(lSec(root,'Camera white balance'),WBS.map(k=>[k,`${k}K`]),()=>P.cam.wb,v=>P.cam.wb=v);
+      lChips(lSec(root,'Lamps'),[['tungsten','Tungsten · 3200K'],['daylight','Daylight · 5600K']],()=>P.key.col,v=>{ P.key.col=P.fill.col=P.rim.col=v; }); },
+    steps:[
+      { t:'Look at the monitor: the picture is orange', why:'Tungsten is warm light. A camera balanced for daylight (5600K) records it orange. Check her face and the backdrop on the director\'s monitor.', ack:'I can see it', done:(st,k)=>st.ack===k },
+      { t:'Set the camera to 3200K', why:'White balance tells the camera what colour white is. Set it to the colour of the lamps and white is white again.', done:()=>P.cam.wb===3200 },
+      { t:'Switch the lamps to daylight', why:'Daylight lamps (5600K) are bluer. With the camera still on 3200K the picture goes blue: the same mismatch the other way.', done:()=>P.key.col==='daylight' },
+      { t:'Match the camera again', why:'Back to a neutral picture. On set the DP checks this with a grey card at the start of every setup.', done:()=>P.key.col==='daylight'&&P.cam.wb===5600 },
+    ] },
+  { id:'lens', t:'Lenses and depth of field', k:'Focal length · aperture',
+    intro:'Same camera, same spot. Change the lens and the iris, and watch how the frame and the background change on the monitor.',
+    outro:'Focal length decides how much you see; the iris decides how much is sharp. A long lens at a wide stop is the classic close-up look.',
+    setup:P=>{ P.cam.mm=35; P.cam.t=2.8; P.jib.ly0=P.jib.ly1=1.66; },   // aimed at her face, so the 85mm is a real close-up
+    controls:root=>{ lChips(lSec(root,'Lens (prime)'),LENSES.map(mm=>[mm,`${mm}mm`]),()=>P.cam.mm,v=>P.cam.mm=v);
+      lChips(lSec(root,'Iris (T-stop)'),TSTOPS.map(t=>[t,`T${t}`]),()=>P.cam.t,v=>P.cam.t=v); },
+    steps:[
+      { t:'Go wide: put on the 24mm', why:'A short lens sees a wide angle: more of the world around her, and the background seems far away.', done:()=>P.cam.mm===24 },
+      { t:'Go tight: put on the 85mm', why:'A long lens crops in to a close-up and compresses distance: the background looks bigger and closer to her.', done:()=>P.cam.mm===85 },
+      { t:'Open the iris to T1.8', why:'A wide aperture (a low T-number) gives shallow depth of field: she stays sharp and the background melts. It also lets in more light.', done:()=>P.cam.t===1.8 },
+      { t:'Stop down to T8', why:'A small aperture keeps everything sharp from front to back, but it needs much more light for the same exposure.', done:()=>P.cam.t===8 },
+    ] },
+  { id:'move', t:'Moving the camera', k:'The jib · a small crane',
+    intro:'The A-cam sits on a jib: a long arm that lifts and swings the camera. Design a rising reveal.',
+    outro:'A move should have a reason. Here the rise reveals the world around her as the take goes on.',
+    setup:P=>{ Object.assign(P.jib,{ b0:.1, b1:.1, y0:0, y1:0 }); },
+    controls:(root,st)=>{ const s=lSec(root,'Jib (crane)');
+      lRange(s,'Start height',-.25,.6,.01,()=>P.jib.b0,v=>P.jib.b0=v,v=>v<0?'low':v>.3?'high':'mid');
+      lRange(s,'End height',-.25,.6,.01,()=>P.jib.b1,v=>P.jib.b1=v,v=>v<0?'low':v>.3?'high':'mid');
+      lRange(s,'Swing',0,.4,.01,()=>P.jib.y1,v=>{ P.jib.y0=-v; P.jib.y1=v; },v=>deg(v*2));
+      lBtn(s,'▶ Preview the move',()=>{ if(rolling) return; st.prev=true; startTake(false); }); },
+    steps:[
+      { t:'Start low', why:'Starting below her eyeline makes her look tall and strong. Take the start height down to low.', done:()=>P.jib.b0<0 },
+      { t:'End high', why:'Rising through the take lifts the frame over her and opens up the world behind. Take the end height up to high.', done:()=>P.jib.b1>.3 },
+      { t:'Add a little swing', why:'A slow arc as it rises adds parallax: the background slides past her, and the move feels three-dimensional.', done:()=>ge(P.jib.y1,.1) },
+      { t:'Preview the move', why:'Run it and watch the monitor. On set the operator and the grip rehearse a move like this before a take.', done:st=>st.prev&&!takePlay },
+    ] },
+  { id:'onset', t:'Calling the roll', k:'On-set procedure',
+    intro:'Every take starts with the same calls, in the same order, so the whole crew moves together. Run the floor: press each call in the right order.',
+    outro:'Lock it up, roll, speed, mark, action, cut. It\'s the same on every professional set, from music videos to features.',
+    setup:(P,st)=>{ st.n=0; st.busy=false; },
+    controls:(root,st,id)=>{ const s=lSec(root,'The calls (in any order here: you pick the right one)'), wrap=el('div','calls');
+      // a fixed shuffle, so the right order isn't just top to bottom
+      [5,1,7,3,0,6,2,4].forEach(j=>{ const c=CALLS[j], b=el('button','chip mono'); b.type='button'; b.append(c.b,el('small','',c.who));
+        b.onclick=()=>callPick(j,b,st,id); wrap.appendChild(b); });
+      s.appendChild(wrap); },
+    steps:CALLS.map(c=>({ t:`${c.b} · ${c.who}`, why:c.why, done:(st,k)=>st.n>k })) },
+];
+async function callPick(j,b,st,id){
+  if(st.busy||id!==flow) return;
+  const tip=tryEls.body.querySelector('.tip');
+  if(j!==st.n){ S.tone(220,180,.16,.05,'square',false); if(tip){ tip.classList.add('bad'); setTimeout(()=>tip.classList.remove('bad'),700); }
+    note(`Not yet. Listen for who speaks next: it's the ${CALLS[st.n].who}'s call.`); return; }
+  st.busy=true; b.disabled=true; b.setAttribute('aria-pressed','true'); note('');
+  const c=CALLS[j];
+  try{
+    if(j===5){ for(let i=0;NPC.ac&&NPC.ac.goal&&i<70;i++) await wait(.1,id); await wait(.3,id); slateOpen=true; }   // the 2nd AC on his spot, sticks open
+    if(c.go) c.go();
+    if(j===6){ call('<em>Action.</em>'); app.flash(.15); startTake(false); }
+    if(j===7){ call('Cut<em>.</em>'); S.clack(); rolling=false; document.body.classList.remove('rolling'); document.getElementById('vfRec').textContent='STBY'; setPlayback(false); stopTake(); }
+    await say(c.who,typeof c.line==='function'?c.line():c.line,id,{ hold:.15 });
+    if(j===5){ slateHitNow(); await wait(.5,id); acOut(); Object.assign(jibTo,shotAt(P,0)); }
+    if(j!==6) subOff();
+    st.n++;
+  } catch(e){ if(e!==CANCEL) console.error(e); }
+  finally{ st.busy=false; }
+}
+// back to a quiet set between lessons
+function learnQuiet(){
+  flow++; fast=false; speechCancel(); subOff(); stopTake(); setPlayback(false);
+  rolling=false; tallyAmber=false; document.body.classList.remove('rolling'); document.getElementById('vfRec').textContent='STBY';
+  if(acHold) acOut();
+}
+function startLearn(){
+  if(!live) return;
+  startTry(); learnOn=true; tryEls.root.classList.add('learn'); tryEls.k.textContent='Learn · studio basics'; tryEls.root.setAttribute('aria-label','Learn the studio');
+  hintR.innerHTML='Learn · <b>follow each step</b> and watch the monitor';
+  learnMenu();
+}
+function learnMenu(){
+  if(!learnOn) return; learnQuiet(); stage=1;
+  tryEls.t.textContent='Learn the studio';
+  note('Six short lessons on a live set. Change something and the set and the director\'s monitor change with it; each step is checked as you work.');
+  checklist([]);
+  const wrap=el('div','cards');
+  LESSONS.forEach((L,i)=>{ const b=el('button','card'+(learnDone.has(L.id)?' done':'')); b.type='button';
+    const n=el('i'); n.style.cssText='display:grid;place-items:center;background:rgba(255,217,160,.08);border:1px solid rgba(255,217,160,.3);font:300 22px Unbounded,sans-serif;color:var(--warm)'; n.textContent=String(i+1);
+    b.append(n,el('b','',L.t),el('span','mono',L.k),el('p','',`${L.steps.length} steps`)); b.onclick=()=>runLesson(i); wrap.appendChild(b); });
+  tryEls.body.replaceChildren(wrap);
+  actions([{ label:'Try a full shoot', fn:startTry },{ label:'Back to the set', fn:enterStudio }]);
+}
+const runLesson=guard(async i=>{
+  if(!tryOn||!learnOn) return; learnQuiet(); const id=flow;
+  const L=LESSONS[i], st={};
+  P=JSON.parse(JSON.stringify(LEARN_BASE)); take=1; if(L.setup) L.setup(P,st);
+  drawSlate(take); usePlate(P.bg); lightsFor(P,false); Object.assign(jibTo,shotAt(P,0));
+  GS.want=GS.litWant=st.screen===false?0:1;
+  walkTo(NPC.actor,firstMark(P),firstFace(P));
+  dirFeed(1); goShot(SHOT.bts(),2.2);
+  tryEls.t.textContent=L.t; note(L.intro);
+  checklist(L.steps.map(s=>s.t));
+  const tip=el('div','tip'), ctl=el('div','custom');
+  tryEls.body.replaceChildren(tip,ctl); L.controls(ctl,st,id);
+  actions([{ label:'All lessons', fn:learnMenu },{ label:'Restart lesson', fn:()=>runLesson(i) }]);
+  for(let k=0;k<L.steps.length;k++){ const s=L.steps[k]; chk(k,'on');
+    tip.replaceChildren(el('b','mono',`Step ${k+1} of ${L.steps.length} · ${s.t}`),el('p','',s.why));
+    if(s.ack) lBtn(tip,s.ack,()=>{ st.ack=k; });
+    while(!s.done(st,k)) await wait(.15,id);
+    chk(k); S.tone(1320,1320,.12,.04,'sine',false); await wait(.5,id); }
+  learnDone.add(L.id); learnSave();
+  tip.replaceChildren(el('b','mono','Lesson complete ✓'),el('p','',L.outro));
+  const nx=LESSONS[i+1];
+  actions([...(nx?[{ label:`Next: ${nx.t} →`, solid:true, fn:()=>runLesson(i+1) }]:[{ label:'Try a full shoot →', solid:true, fn:startTry }]),
+    { label:'All lessons', fn:learnMenu }]);
+});
 
 /* ---------------- interaction ---------------- */
+const UI_SEL='a,button,input,label,.focus.on,.try,.bts,header,.studioBar';
 addEventListener('pointermove',e=>{ cx=e.clientX; cy=e.clientY; ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); moved=1;
   if(dragBlob){ blobSpin.x+=e.movementY*.004; blobSpin.y+=e.movementX*.004; } });
 addEventListener('pointerdown',e=>{
-  if(!live||e.target.closest('a,button,.focus.on')) return;
+  if(!live||e.target.closest(UI_SEL)) return;
   down=true; downAt=[e.clientX,e.clientY]; holdT=0; cur.classList.add('down');
-  if(hoverKind==='blob'){ dragBlob=true; controls.enabled=false; amtV+=7; S.squish(); addDrop(0,0,.06,.6); }
+  if(mode==='studio'&&hoverKind==='blob'){ dragBlob=true; controls.enabled=false; amtV+=7; S.squish(); addDrop(0,0,.06,.6); }
 },{capture:true});
 addEventListener('pointerup',e=>{
   cur.classList.remove('down');
   if(!down) return; down=false;
-  const click=downAt && Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])<6;
-  if(dragBlob){ dragBlob=false; if(focus<0&&!povOn) controls.enabled=true; return; }
+  const dy=downAt?e.clientY-downAt[1]:0, click=downAt && Math.hypot(e.clientX-downAt[0],dy)<6;
+  if(dragBlob){ dragBlob=false; if(focus<0&&!povOn&&mode==='studio') controls.enabled=true; return; }
   if(povOn){ if(click) setPov(false); return; }
+  if(mode==='bts'){ if(!click && Math.abs(dy)>40) btsStep(dy<0?1:-1); else if(click && hoverKind==='monitor') enterStudio(); return; }
+  if(mode!=='studio') return;
   if(holdT>.6) S.pulse();
   if(!click) return;
   if(hoverKind==='panel') openPanel(hover);
   else if(hoverKind==='ring') ringClick();
   else if(hoverKind==='slate') slateHitNow();
   else if(hoverKind==='speaker'){ setPlayback(!playback); S.whoosh(); }
-  else if(hoverKind==='monitor'||hoverKind==='rig') setPov(true);
+  else if(hoverKind==='monitor') goBTS();
+  else if(hoverKind==='rig') setPov(true);
   else if(hoverKind==='floor'){ addDrop(fp.x,fp.z,.035,.9); S.drop(1.3); }
 });
+let wheelAcc=0, wheelAt=0, wheelLast=0;
+addEventListener('wheel',e=>{
+  if(mode!=='bts'||!live||shot||e.target.closest('.try')) return;
+  const now=performance.now(); if(now-wheelLast>250) wheelAcc=0; wheelLast=now; wheelAcc+=e.deltaY;
+  if(Math.abs(wheelAcc)>50 && now-wheelAt>700){ btsStep(Math.sign(wheelAcc)); wheelAt=now; wheelAcc=0; }
+},{ passive:true });
 function ringClick(){ ringPulse=1; pulse=.001; S.pulse(); for(let i=0;i<8;i++){ const a=i/8*Math.PI*2; addDrop(Math.sin(a)*3.5,Math.cos(a)*3.5,.03,.5); } app.flash(.12); }
-function setPov(on){ if(on===povOn||focus!==-1) return; povOn=on; document.body.classList.toggle('pov',on); controls.enabled=!on; S.whoosh(); }
+function setPov(on){ if(on===povOn||focus!==-1||(on&&mode!=='studio')) return; povOn=on; document.body.classList.toggle('pov',on); controls.enabled=!on&&mode==='studio'&&!shot; S.whoosh(); }
 
-/* focus on a piece of work */
+/* focus on a piece of work (the LED wall, in the free-look studio) */
 const fEl=document.getElementById('focus'); let camFrom=null, focusT=0;
-function openPanel(i){ if(focus>=0||povOn) return; focus=i; const p=panels[i]; S.whoosh(); controls.enabled=false;
+function openPanel(i){ if(focus>=0||povOn||mode!=='studio') return; focus=i; const p=panels[i]; S.whoosh(); controls.enabled=false;
   camFrom={ pos:basePos.clone(), tgt:controls.target.clone() };
   document.getElementById('fK').textContent=p.w.k; document.getElementById('fT').textContent=p.w.t; document.getElementById('fP').textContent=p.w.p;
   document.getElementById('fC').innerHTML=p.w.cr.map(([a,b])=>`<span>${a}<b>${b}</b></span>`).join('');
@@ -736,14 +2076,29 @@ function openPanel(i){ if(focus>=0||povOn) return; focus=i; const p=panels[i]; S
 function closePanel(){ if(focus<0) return; S.whoosh(); fEl.classList.remove('on'); document.body.classList.remove('focusing'); focus=-2; focusT=0; }
 document.getElementById('fClose').onclick=closePanel;
 addEventListener('keydown',e=>{
-  if(e.key==='Escape'){ closePanel(); setPov(false); }
+  if(e.key==='Escape'){ closePanel(); setPov(false); closeExit(); }
   if(!live||e.target.closest('input,textarea')) return;
-  if(e.code==='Space'){ e.preventDefault(); slateHitNow(); }
+  if(mode==='bts'){
+    if(['ArrowDown','ArrowRight','PageDown'].includes(e.key)){ e.preventDefault(); btsStep(1); }
+    else if(['ArrowUp','ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); btsStep(-1); }
+    else if(e.key==='Enter') enterStudio();
+    return; }
+  if(mode!=='studio') return;
+  if(e.code==='Space' && !e.target.closest('button,a')){ e.preventDefault(); slateHitNow(); }
   if(e.key==='c'||e.key==='C') setPov(!povOn);
   if(e.key==='p'||e.key==='P') setPlayback(!playback);
 });
-document.getElementById('heroReel').onclick=()=>openPanel(0);
-document.getElementById('heroRoll').onclick=()=>slateHitNow();
+document.getElementById('navBts').onclick=goBTS;
+document.getElementById('navStudio').onclick=enterStudio;
+document.getElementById('navTry').onclick=startTry;
+document.getElementById('navLearn').onclick=startLearn;
+document.getElementById('sbLearn').onclick=startLearn;
+document.getElementById('btsPrev').onclick=()=>btsStep(-1);
+document.getElementById('btsNext').onclick=()=>btsStep(1);
+document.getElementById('btsEnter').onclick=enterStudio;
+document.getElementById('btsTry').onclick=startTry;
+document.getElementById('sbTry').onclick=startTry;
+document.getElementById('sbBts').onclick=goBTS;
 document.getElementById('snd').onclick=()=>S.set(!S.on);
 document.getElementById('playBtn').onclick=()=>setPlayback(!playback);
 document.getElementById('povOut').onclick=()=>setPov(false);
@@ -753,25 +2108,28 @@ document.addEventListener('pointerover',e=>{ if(e.target.closest('a,button')) S.
 const intro=document.getElementById('intro'); let introT=-1;
 clearInterval(ctr);
 (function fin(){ shown=Math.min(100,shown+Math.max(1,Math.ceil((100-shown)*.15))); countEl.textContent=String(shown).padStart(3,'0'); if(shown<100) requestAnimationFrame(fin); else intro.classList.add('ready'); })();
-function enter(s){ S.set(s); intro.classList.add('gone'); introT=0; S.whoosh(); tcStart=performance.now()/1000; }
+function enter(s){ S.set(s); intro.classList.add('gone'); introT=0; S.whoosh(); tcStart=performance.now()/1000; vids[btsI].v.play().catch(()=>{}); }
 document.getElementById('enterSound').onclick=()=>enter(true);
 document.getElementById('enterQuiet').onclick=()=>enter(false);
 
 /* ---------------- frame loop ---------------- */
-const tmpV=new V3(), tmpV2=new V3(), tmpQ=new THREE.Quaternion(), DOWN=new V3(0,-1,0), ART=new V3(0,2.1,0);
-const hitList=[blobHit,ringHit,monScreen,slateHit,rigHit,...speakers.map(s=>s.g.children[s.g.children.length-1]),...panels.map(p=>p.m)];
-const heroEl=document.getElementById('hero'), tcEl=document.getElementById('tc'), recTcEl=document.getElementById('recTc'), vfTcEl=document.getElementById('vfTc'), beatDot=document.getElementById('beatDot');
-let frame=0, idle=0, ovTimer=0, rollStartTc=0;
+const tmpV=new V3(), tmpV2=new V3(), tmpQ=new THREE.Quaternion(), DOWN=new V3(0,-1,0), ART=new V3(0,2.1,0), headC=new THREE.Color();
+const hitList=[blobHit,ringHit,monScreen,slateHit,rigHit,pcHit,...speakers.map(s=>s.g.children[s.g.children.length-1]),...panels.map(p=>p.m)];
+const tcEl=document.getElementById('tc'), recTcEl=document.getElementById('recTc'), vfTcEl=document.getElementById('vfTc'), beatDot=document.getElementById('beatDot');
+const feedHide=[monScreen,sideMon,pcScreen,shaft,cage,script,...FIX.map(f=>f.beam)], feedVis=[];
+FIX.forEach(f=>{ f.c=f.col.clone(); });
+let frame=0, ovTimer=0, pcTimer=0;
+const pinTo=new THREE.Vector2(.5,.58), pinAt=pinTo.clone();   // the edit's punch-in centre (see the monitors below)
 app.onFrame(({t,dt})=>{
   frame++;
   if(hasBase){ cam.position.copy(basePos); cam.quaternion.copy(baseQ); }
 
-  // ---- base camera: intro fly-in, focus moves, or orbit controls
+  // ---- base camera: intro fly-in to the director's corner, scripted moves, panel focus, or orbit in the studio
   if(introT>=0 && !live){ introT+=dt/4.2; const k=easeIO(Math.min(introT,1));
-    cam.position.lerpVectors(camStart,camEnd,k); cam.lookAt(0,2.2,0);
-    if(introT>=1){ live=true; controls.enabled=true; document.body.classList.add('live'); } }
+    cam.position.lerpVectors(camStart,VCAM,k); camTgt.lerpVectors(ORIGIN_T,VTGT,k); cam.lookAt(camTgt);
+    if(introT>=1){ live=true; document.body.classList.add('live'); setMode('bts'); } }
   else if(!live){ cam.position.set(Math.sin(t*.05)*30,22,Math.cos(t*.05)*30); cam.lookAt(0,2,0); }
-  if(focus>=0){ focusT=Math.min(1,focusT+dt/1.4); const p=panels[focus], k=easeIO(focusT);
+  else if(focus>=0){ focusT=Math.min(1,focusT+dt/1.4); const p=panels[focus], k=easeIO(focusT);
     const n=tmpV.set(0,0,1).applyQuaternion(p.pivot.getWorldQuaternion(tmpQ));
     const d=(PH/2)/Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*1.18*Math.max(1,(PW/PH)/cam.aspect);
     const to=p.pivot.position.clone().addScaledVector(n,d);
@@ -780,8 +2138,13 @@ app.onFrame(({t,dt})=>{
   else if(focus===-2){ focusT=Math.min(1,focusT+dt/1.2); const k=easeIO(focusT);
     if(!camFrom.back) camFrom.back={ pos:cam.position.clone(), tgt:controls.target.clone() };
     cam.position.lerpVectors(camFrom.back.pos,camFrom.pos,k); controls.target.lerpVectors(camFrom.back.tgt,camFrom.tgt,k); cam.lookAt(controls.target);
-    if(focusT>=1){ focus=-1; if(!povOn) controls.enabled=true; } }
-  else if(live){ controls.update(); }
+    if(focusT>=1){ focus=-1; if(!povOn&&mode==='studio') controls.enabled=true; } }
+  else if(shot){ shot.t=Math.min(1,shot.t+dt/shot.dur); const k=easeIO(shot.t);
+    cam.position.lerpVectors(shot.from.pos,shot.to.pos,k); cam.position.y+=Math.sin(k*Math.PI)*shot.lift;
+    camTgt.lerpVectors(shot.from.tgt,shot.to.tgt,k); camFov=lerp(shot.from.fov,shot.to.fov,k); cam.lookAt(camTgt);
+    if(shot.t>=1){ const done=shot.done; shot=null; if(done) done(); } }
+  else if(mode==='studio'){ controls.update(); camTgt.copy(controls.target); }
+  else cam.lookAt(camTgt);
   basePos.copy(cam.position); baseQ.copy(cam.quaternion); hasBase=true;
 
   // ---- the beat (shared clock with the audio so lights land on the kick)
@@ -791,46 +2154,111 @@ app.onFrame(({t,dt})=>{
   beatPulse=Math.exp(-fr*7)*energy*(beatN%4===0?1.25:1);
   if(beatN!==lastBeat){ lastBeat=beatN;
     if(beatOn){ amtV+=beatN%4===0?3:1.4; if(beatN%4===0)addDrop(0,0,.05,.4); speakers.forEach(s=>s.kick=1); }
-    if(rolling){ rollT++; if(rollT>=ROLL_BEATS) cut(); } }
+    if(rolling && !tryOn){ rollT++; if(rollT>=ROLL_BEATS) cut(); } }
   if(S.on && beatOn){ const now=S.ctx.currentTime; if(nextBeatAt<now){ nextBeatAt=Math.ceil(now/SPB)*SPB; beatIdx=Math.round(nextBeatAt/SPB); }
     while(nextBeatAt<now+.12){ S.beat(nextBeatAt,beatIdx); nextBeatAt+=SPB; beatIdx++; } }
   else nextBeatAt=0;
   beatDot.style.transform=`scale(${1+beatPulse*1.2})`;
 
-  // ---- slate clap
-  if(clapT>0){ clapT-=dt; if(clapT<=0 && wantClap){ wantClap=false; S.clack(); app.flash(.1); if(rolling) cut(); else action(); } }
-  const clapWant=clapT>0?.75:(hoverKind==='slate'?.28:0);
-  clapAng=clapT>0?damp(clapAng,clapWant,22,dt):damp(clapAng,clapWant,clapWant===0?40:10,dt); clapPivot.rotation.z=clapAng;
+  // ---- slate clap (in the guided shoot the clap is just the clap: the flow calls roll and cut)
+  if(clapT>0){ clapT-=dt; if(clapT<=0 && wantClap){ wantClap=false; S.clack(); app.flash(.1); if(!tryOn){ if(rolling) cut(); else action(); } } }
+  // held open while the 2nd AC reads the slate, then brought down hard on "mark"
+  if(clapT<=0) clapClose=false;
+  const clapWant=slateOpen?.62:clapT>0?(clapClose?0:.75):(hoverKind==='slate'?.28:0);
+  clapAng=clapT>0?damp(clapAng,clapWant,clapClose?30:22,dt):damp(clapAng,clapWant,clapWant===0?40:slateOpen?7:10,dt); clapPivot.rotation.z=clapAng;
 
-  // ---- dolly
-  const ta=(TA0+TA1)/2+Math.sin(t*(rolling?.45:.12))*(TA1-TA0)/2*.92;
-  rig.position.set(Math.sin(ta)*TR,0,Math.cos(ta)*TR); rig.rotation.y=ta+Math.PI;
-  rig.updateMatrixWorld(true); camBody.getWorldPosition(tmpV); rigHead.rotation.y=0;
-  camBody.lookAt(ART.x+Math.sin(t*.3)*.2,ART.y+Math.sin(t*.21)*.15,ART.z);
-  tally.material.color.setHex(rolling?((t*2|0)%2?0xff2a1f:0x330000):0x220000);
-  rig.updateMatrixWorld(true);
+  // ---- the take: one clock drives the jib, the talent and the plates, so the edit bay can replay it exactly
+  if(takePlay){
+    if(takeT>=1 && takeLoop){ takeGap+=dt; if(takeGap>.9){ takeGap=0; takeT=0; lastScopeT=-1; plateRestart(); } }
+    else { takeT=Math.min(1,takeT+dt/TAKE_DUR); if(takeT>=1 && !takeLoop) takePlay=false; } }
+  const driven=takePlay && tryOn && P;
 
-  // ---- render-pose: Unseen-style gentle parallax, and the look-through-the-lens blend
-  const parOn=live&&focus===-1&&!dragBlob&&!down;
+  // ---- jib: in a take, the move and the aim come from the take clock; otherwise it eases to its marks
+  if(driven){ Object.assign(jib,shotAt(P,takeT)); if(P.act==='walk'){ const w=walkAt(P,takeT); aimXZ.set(w.x,w.z); } else aimXZ.set(TALENT.x,TALENT.z); }
+  else {
+    const m=tryOn&&P?firstMark(P):TALENT; aimXZ.x=damp(aimXZ.x,m.x,1.5,dt); aimXZ.y=damp(aimXZ.y,m.z,1.5,dt);
+    if(tryOn && P) lerpJib(dt,2.2);
+    else { jibTo.yaw=Math.sin(t*.13)*.3; jibTo.boom=.22+Math.sin(t*.09)*.18; jibTo.fov=40; jibTo.ly=2.1; lerpJib(dt,tryOn?2.2:1.2); } }
+  poseJib();
+  tally.material.color.setHex(rolling?((t*2|0)%2?0xff2a1f:0x330000):tallyAmber?0xff9a1f:0x220000);
+
+  // ---- green screen
+  GS.k+=clamp(GS.want-GS.k,-dt/3.2,dt/3.2);
+  const wallK=clamp(GS.k/.75), floorK=clamp((GS.k-.7)/.3);
+  gsWall.scale.y=Math.max(wallK*GS.H,.001); gsWall.visible=gsBar.visible=wallK>.001; gsBar.position.y=-.12-wallK*GS.H;
+  gsFloor.scale.y=Math.max(floorK*GS.D,.001); gsFloor.visible=floorK>.001; GS.floorK=floorK;
+  GS.lit=damp(GS.lit,GS.litWant,3,dt); greenMat.color.copy(GREEN).multiplyScalar(.4+.6*GS.lit);
+  screenStrips.forEach(s=>s.material.color.setScalar(.02+GS.lit*1.4));
+
+  // ---- studio lights and the cast
+  updateLights(dt);
+  { const A=NPC.actor, D=NPC.dir, AC=NPC.ac;
+    if(A){ if(driven) perfActor(A,P,takeT); else { A.sing=0; updatePerson(A,dt,t); } }
+    if(D){ updatePerson(D,dt,t); script.visible=D.hold==='read'&&D.holdK>.6;
+      if(script.visible){ D.bones.head.getWorldPosition(_c); holdProp(D,script,_c,.02); } }
+    if(AC){ updatePerson(AC,dt,t);
+      if(acBack && !AC.goal){ acHold=false; acBack=false; }
+      // the slate: on its apple box, carried at his side, or held up to the lens
+      if(acHold){ if(slateBoard.parent!==scene){ scene.attach(slateBoard); slateCarry=true; slateBlend=0; SLATE_FROM.p.copy(slateBoard.position); SLATE_FROM.q.copy(slateBoard.quaternion); }   // picked up off the apple box
+        const carry=!!(AC.goal||AC.holdK<.6);
+        if(carry!==slateCarry){ slateCarry=carry; slateBlend=0; SLATE_FROM.p.copy(slateBoard.position); SLATE_FROM.q.copy(slateBoard.quaternion); }
+        slateBlend=Math.min(1,slateBlend+dt/.35); const bk=easeIO(slateBlend);
+        // moving from one hold to the other, the board swings across instead of jumping
+        const blendIn=()=>{ if(bk<1){ slateBoard.position.lerpVectors(SLATE_FROM.p,slateBoard.position,bk); slateBoard.quaternion.slerpQuaternions(SLATE_FROM.q,slateBoard.quaternion,bk); } slateBoard.updateMatrixWorld(true); };
+        if(carry){
+          // carried at his side: hanging upright by its top, just inside his hand (between hand and leg), the face turned
+          // in toward his leg, so his palm is on the plain back of the board and never across the writing
+          AC.bones.rh.getWorldPosition(_a); _b.set(-Math.cos(AC.yaw),0,Math.sin(AC.yaw));   // his right
+          slateBoard.position.copy(_a).addScaledVector(_b,-.05); slateBoard.position.y=_a.y-SLATE_H+.015;
+          _c.copy(slateBoard.position).sub(_b); slateBoard.lookAt(_c); blendIn(); }
+        else { cineCam.getWorldPosition(_c); const A=AC.arms;
+          if(!(A&&A.ru&&A.rf&&A.rh&&A.lu&&A.lf&&A.lh)) holdProp(AC,slateBoard,_c,SLATE_DROP,.03);
+          else {
+            // the board out in front of him at forearm's length, its top below his shoulders, turned to the lens;
+            // his right hand on the board's edge, his left on the free end of the clapstick, riding it open and shut
+            _b.set(Math.sin(AC.yaw),0,Math.cos(AC.yaw)); A.lu.getWorldPosition(_a);
+            slateBoard.position.copy(AC.g.position).addScaledVector(_b,SLATE_REACH); slateBoard.position.y=_a.y-SLATE_TOP-SLATE_H;
+            slateBoard.lookAt(_c); blendIn();
+            const k=1;   // the hands stay on the board the whole time it's up (the board itself does the blending)
+            slateBoard.localToWorld(EDGE_GRIP.copy(EDGE_GRIP_L)); ARM_POLE.set(-_b.z,-1.2,_b.x).addScaledVector(_b,-.3);   // elbow out to his right, down
+            armTo(A.ru,A.rf,A.rh,EDGE_GRIP,ARM_POLE,k);
+            clapStick.localToWorld(STICK_GRIP.copy(STICK_GRIP_L)); ARM_POLE.set(_b.z,-1.2,-_b.x).addScaledVector(_b,-.3);   // and to his left
+            armTo(A.lu,A.lf,A.lh,STICK_GRIP,ARM_POLE,k);
+            // then the hands themselves (aimed along the middle finger), kept behind the slate's face so they never sink into it:
+            // the left reaches over the top of the stick (in the stick's own frame, so it rides it open and shut),
+            // the right sits behind the board's side edge with its fingers up the back
+            const F=AC.fing||(AC.fing={ l:A.lh.getObjectByName('Bip01_L_Finger2'), r:A.rh.getObjectByName('Bip01_R_Finger2') });
+            clapStick.getWorldQuaternion(_q3); BZ.set(0,0,1).applyQuaternion(_q3); BX.set(0,1,0).applyQuaternion(_q3);
+            if(F.l) aimBone(A.lh,F.l,HAND_DIR.copy(BZ).multiplyScalar(STICK_AIM.z).addScaledVector(BX,STICK_AIM.y).normalize(),k);
+            slateBoard.getWorldQuaternion(_q3); BZ.set(0,0,1).applyQuaternion(_q3); BX.set(1,0,0).applyQuaternion(_q3); _a.set(0,1,0).applyQuaternion(_q3);
+            if(F.r) aimBone(A.rh,F.r,HAND_DIR.copy(_a).multiplyScalar(EDGE_AIM.y).addScaledVector(BX,EDGE_AIM.x).addScaledVector(BZ,EDGE_AIM.z).normalize(),k); } } }
+      else if(slateBoard.parent!==slateG){ slateG.add(slateBoard); slateBoard.position.copy(SLATE_HOME.p); slateBoard.quaternion.copy(SLATE_HOME.q); } } }
+
+  // ---- render-pose: gentle parallax, and the look-through-the-lens blend
+  const atPC=tryOn&&stage===3;
+  parAk=damp(parAk,mode==='studio'?1:atPC?0:mode==='bts'?.35:.4,3,dt);
+  const parOn=live&&focus===-1&&!dragBlob&&!down&&!shot;
   par.x=damp(par.x,parOn?ndc.x:0,2.2,dt); par.y=damp(par.y,parOn?ndc.y:0,2.2,dt);
   tmpV.set(1,0,0).applyQuaternion(baseQ); tmpV2.set(0,1,0).applyQuaternion(baseQ);
-  cam.position.addScaledVector(tmpV,par.x*.32).addScaledVector(tmpV2,par.y*.18);
+  cam.position.addScaledVector(tmpV,par.x*.32*parAk).addScaledVector(tmpV2,par.y*.18*parAk);
   povK=damp(povK,povOn?1:0,2.6,dt);
-  let fov=50;
-  if(povK>.001){ const k=easeIO(povK); cineCam.getWorldPosition(tmpV); cineCam.getWorldQuaternion(tmpQ); cam.position.lerp(tmpV,k); cam.quaternion.slerp(tmpQ,k); fov=lerp(50,cineCam.fov,k); }
+  let fov=camFov;
+  if(povK>.001){ const k=easeIO(povK); cineCam.getWorldPosition(tmpV); cineCam.getWorldQuaternion(tmpQ); cam.position.lerp(tmpV,k); cam.quaternion.slerp(tmpQ,k); fov=lerp(camFov,cineCam.fov,k); }
   if(cam.fov!==fov){ cam.fov=fov; cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld();
 
-  // ---- raycast
+  // ---- raycast (the free-look studio has hot spots; the director's corner just the screen)
   hover=null; hoverKind='';
-  if(live && focus===-1 && !povOn){
+  if(live && focus===-1 && !povOn && !shot){
     ray.setFromCamera(ndc,cam);
-    const h=ray.intersectObjects(hitList,false)[0];
-    if(h){ hoverKind=h.object.userData.kind; attract.copy(h.point);
-      if(hoverKind==='blob'){ const lp=mark.worldToLocal(h.point.clone()); BU.uHit.value.set(lp.x,lp.y,MARK.surfAt(lp.x,lp.y,lp.z>=0)); }
-      if(hoverKind==='panel'){ hover=h.object.userData.i; panels[hover].U.uHUV.value.copy(h.uv); } }
-    else if(ray.ray.intersectPlane(floorPlane,fp) && fp.length()<16){ hoverKind='floor'; attract.copy(fp).setY(.8);
-      if(moved && fp.distanceTo(lastFloor)>.12){ addDrop(fp.x,fp.z,.016,.05); lastFloor.copy(fp); } }
+    if(mode==='studio'){
+      const h=ray.intersectObjects(hitList,false)[0];
+      if(h){ hoverKind=h.object.userData.kind; attract.copy(h.point);
+        if(hoverKind==='blob'){ const lp=mark.worldToLocal(h.point.clone()); BU.uHit.value.set(lp.x,lp.y,MARK.surfAt(lp.x,lp.y,lp.z>=0)); }
+        if(hoverKind==='panel'){ hover=h.object.userData.i; panels[hover].U.uHUV.value.copy(h.uv); } }
+      else if(ray.ray.intersectPlane(floorPlane,fp) && fp.length()<16){ hoverKind='floor'; attract.copy(fp).setY(.8);
+        if(moved && fp.distanceTo(lastFloor)>.12){ addDrop(fp.x,fp.z,.016,.05); lastFloor.copy(fp); } }
+    } else if(mode==='bts' && ray.intersectObject(monScreen,false).length) hoverKind='monitor';
   }
   if(dragBlob) hoverKind='blob';
   if((hover!==lastHoverPanel && hover!=null)||(hoverKind!==lastKind && hoverKind && hoverKind!=='floor'&&hoverKind!=='panel')) S.tick();
@@ -839,20 +2267,22 @@ app.onFrame(({t,dt})=>{
 
   // ---- cursor
   rx=damp(rx,cx,16,dt); ry=damp(ry,cy,16,dt); cur.style.transform=`translate(${rx}px,${ry}px)`; cur.querySelector('i').style.transform=`translate(${cx-rx}px,${cy-ry}px)`;
-  const label=povOn?'Step off':({ blob:dragBlob?'Spin':'Touch the mark', ring:'Pulse', panel:'Open', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'Look through', rig:'Look through', floor:down?(holdT>.6?'Release':'Gathering'):'Touch' }[hoverKind] || (live&&focus<0?'Drag':''));
+  const label=povOn?'Step off':mode==='bts'?(hoverKind==='monitor'?'Step onto the set':''):mode==='studio'
+    ?({ blob:dragBlob?'Spin':'Touch the mark', ring:'Pulse', panel:'Open', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'BTS reel', rig:'Look through', pc:'Edit bay', floor:down?(holdT>.6?'Release':'Gathering'):'Touch' }[hoverKind] || (focus<0?'Drag':'')):'';
   curL.textContent=label; cur.classList.toggle('big',!!hoverKind && hoverKind!=='floor');
 
-  // ---- the mark: gathers out of dust on the fly-in, sways facing the room, spins when dragged and swings home
+  // ---- the mark: gathers out of dust on the fly-in, sways, spins when dragged; scatters away for a shoot
   amtV+=((hoverKind==='blob'?.35:0)-amt)*30*dt; amtV*=Math.exp(-5*dt); amt+=amtV*dt; BU.uAmt.value=amt; BU.uTime.value=t; BU.uBeat.value=beatPulse*energy;
   BU.uHover.value=damp(BU.uHover.value,hoverKind==='blob'?1:0,4,dt);
-  BU.uForm.value=introT<0?0:Math.min(1,introT*1.2);
+  markForm=damp(markForm,introT<0?0:markWant?Math.min(1,introT*1.2):0,markWant?2.5:2,dt); BU.uForm.value=introT<0?0:markWant&&markForm>.995?1:markForm;
+  BU.uVis.value=damp(BU.uVis.value,markWant?1:0,markWant?3:1.4,dt); markPts.visible=BU.uVis.value>.02;
   blobSpin.multiplyScalar(Math.exp(-2.2*dt)); markYaw+=blobSpin.y*dt*3; markPitch+=blobSpin.x*dt*3;
   if(!dragBlob){ const sway=Math.sin(t*.3)*.42+Math.sin(t*.71)*.08, home=sway+Math.round((markYaw-sway)/(Math.PI*2))*Math.PI*2;
     markYaw=damp(markYaw,home,1.4*clamp(1-Math.abs(blobSpin.y)*1.5),dt); markPitch=damp(markPitch,Math.sin(t*.4)*.05,2,dt); }
   markPitch=clamp(markPitch,-.6,.6);
   mark.rotation.set(markPitch,markYaw,0);
   mark.position.y=2.2+Math.sin(t*.8)*.08+beatPulse*.05;
-  cage.rotation.y-=dt*.05; cage.rotation.x=Math.sin(t*.2)*.1; cage.position.y=mark.position.y; cageMat.color.setRGB(.012,.013,.016).multiplyScalar(1+beatPulse*2+BU.uHover.value);
+  cage.rotation.y-=dt*.05; cage.rotation.x=Math.sin(t*.2)*.1; cage.position.y=mark.position.y; cageMat.color.setRGB(.012,.013,.016).multiplyScalar((1+beatPulse*2+BU.uHover.value)*BU.uVis.value);
 
   // ---- ring + shaft
   ringPulse*=Math.exp(-2.5*dt); const rh=hoverKind==='ring'?1:0;
@@ -861,35 +2291,45 @@ app.onFrame(({t,dt})=>{
   riserRing.material.color.setScalar(.6+beatPulse*2.2+rh);
   if(pulse>0){ pulse+=dt*.55; if(pulse>1) pulse=0; } FU.uPulse.value=pulse;
 
-  // ---- moving heads: idle sweeps, follow the cursor, then choreograph to the beat
-  const bar=Math.floor(beatN/4)%4, following=live&&focus===-1&&hoverKind&&!beatOn;
+  // ---- moving heads: idle sweeps, follow the cursor, choreograph to the beat; in a shoot, wash the set in the scene's colours
+  const bar=Math.floor(beatN/4)%4, following=mode==='studio'&&live&&focus===-1&&hoverKind&&!beatOn;
   FIX.forEach((f,i)=>{
-    if(beatOn){
-      if(bar===0) f.want.set(Math.sin(beatN*1.3+i)*.8,ART.y-.4,Math.cos(beatN*1.3+i)*.8);
-      else if(bar===1) f.want.set(-6+i*2.4,0,-1.5+Math.sin(beatF*Math.PI*.5+i)*2.5);
-      else if(bar===2) f.want.set((i%2?1:-1)*(beatN%2?4.5:-4.5),0,1+(i%3));
-      else { const a=beatF*Math.PI*.5+i*1.05; f.want.set(Math.cos(a)*5,0,Math.sin(a)*3.8); }
-    } else if(following && hoverKind!=='blob' && (i===0||i===3||i===4)) f.want.copy(attract).setY(hoverKind==='floor'?0:attract.y);
-    else if(i===4||i===5) f.want.set(Math.sin(t*.4+i)*.5,ART.y-.6,Math.cos(t*.33+i)*.5);
-    else f.want.set(Math.sin(t*.21+i*1.3)*5.6,0,Math.cos(t*.17+i*2.1)*3.6-.6);
-    f.aim.lerp(f.want,1-Math.exp(-(beatOn?7:following?4:1.4)*dt));
+    let inten, rate;
+    if(tryOn){
+      f.want.set(Math.sin(t*.21+i*1.7)*4.2,0,GS.z+1.2+Math.cos(t*.17+i*2.1)*1.4);
+      inten=P?(.3+(beatOn?beatPulse*.4:0)):.18; rate=1.2;
+      headC.fromArray(LC[P?P.heads[i%2]:'cool']);
+    } else {
+      if(beatOn){
+        if(bar===0) f.want.set(Math.sin(beatN*1.3+i)*.8,ART.y-.4,Math.cos(beatN*1.3+i)*.8);
+        else if(bar===1) f.want.set(-6+i*2.4,0,-1.5+Math.sin(beatF*Math.PI*.5+i)*2.5);
+        else if(bar===2) f.want.set((i%2?1:-1)*(beatN%2?4.5:-4.5),0,1+(i%3));
+        else { const a=beatF*Math.PI*.5+i*1.05; f.want.set(Math.cos(a)*5,0,Math.sin(a)*3.8); }
+      } else if(following && hoverKind!=='blob' && (i===0||i===3||i===4)) f.want.copy(attract).setY(hoverKind==='floor'?0:attract.y);
+      else if(i===4||i===5) f.want.set(Math.sin(t*.4+i)*.5,ART.y-.6,Math.cos(t*.33+i)*.5);
+      else f.want.set(Math.sin(t*.21+i*1.3)*5.6,0,Math.cos(t*.17+i*2.1)*3.6-.6);
+      inten=(i>=4?.42:.6)+(following&&hoverKind!=='blob'&&(i===0||i===3||i===4)?.35:0);
+      if(beatOn) inten=bar===2?(beatPulse>.45?1.6:.12):.55+beatPulse*1.1;
+      rate=beatOn?7:following?4:1.4; headC.copy(f.col);
+    }
+    f.c.lerp(headC,1-Math.exp(-3*dt));
+    f.aim.lerp(f.want,1-Math.exp(-rate*dt));
     f.head.getWorldPosition(f.hp);
     f.yoke.rotation.y=Math.atan2(f.aim.x-f.hp.x,f.aim.z-f.hp.z); f.head.lookAt(f.aim);
     const dir=tmpV.copy(f.aim).sub(f.hp); const L=dir.length(); dir.divideScalar(L);
-    let inten=(i>=4?.42:.6)+(following&&hoverKind!=='blob'&&(i===0||i===3||i===4)?.35:0);
-    if(beatOn) inten=bar===2?(beatPulse>.45?1.6:.12):.55+beatPulse*1.1;
     f.int=damp(f.int,live?inten:.25,8,dt);
     f.beam.position.copy(f.hp); f.beam.quaternion.setFromUnitVectors(DOWN,dir); const rr=L*Math.tan(.15)*.85; f.beam.scale.set(rr,L,rr);
-    f.U.uInt.value=f.int; f.U.uTime.value=t;
-    f.spot.position.copy(f.hp); f.spot.target.position.copy(f.aim); f.spot.intensity=f.int*180;
-    f.lens.material.color.copy(f.col).multiplyScalar(.6+f.int*2.2);
-    FU.uSP.value[i].copy(f.hp); FU.uSD.value[i].copy(dir); FU.uSC.value[i].set(f.col.r,f.col.g,f.col.b).multiplyScalar(f.int);
+    f.U.uInt.value=f.int; f.U.uTime.value=t; f.U.uCol.value.copy(f.c);
+    f.spot.color.copy(f.c); f.spot.position.copy(f.hp); f.spot.target.position.copy(f.aim); f.spot.intensity=f.int*180;
+    f.lens.material.color.copy(f.c).multiplyScalar(.6+f.int*2.2);
+    FU.uSP.value[i].copy(f.hp); FU.uSD.value[i].copy(dir); FU.uSC.value[i].set(f.c.r,f.c.g,f.c.b).multiplyScalar(f.int);
   });
 
   // ---- speakers pump
   speakers.forEach(s=>{ s.kick=(s.kick||0)*Math.exp(-14*dt); s.cones.forEach((c,j)=>{ const p=(j===0?.07:.035)*s.kick*energy; c.c.position.z=c.z+p; c.cap.position.z=c.z-c.r*.12+p; }); });
 
-  // ---- LED wall
+  // ---- LED wall + labels (free-look studio only)
+  const tagsOn=live&&focus===-1&&!povOn&&mode==='studio'&&!shot;
   panels.forEach((p,i)=>{ const hot=hover===i||focus===i; p.h=damp(p.h,hot?1:0,6,dt); p.U.uHover.value=p.h; p.U.uFocus.value=damp(p.U.uFocus.value,focus===i?1:0,4,dt); p.U.uTime.value=t;
     p.U.uBeat.value=beatOn?beatPulse*((beatN+i)%2?1:.35):0;
     const lc=p.pivot.worldToLocal(cam.position.clone()); p.U.uView.value.set(clamp(lc.x/lc.z,-1.5,1.5),clamp(lc.y/lc.z,-1,1));
@@ -898,36 +2338,53 @@ app.onFrame(({t,dt})=>{
     tmpV.set(-PW/2,PH/2+.2,0).applyMatrix4(p.pivot.matrixWorld).project(cam);
     const facing=tmpV.z<1 && Math.abs(tmpV.x)<1.1 && Math.abs(tmpV.y)<1.1;
     p.tag.style.transform=`translate(${(tmpV.x*.5+.5)*innerWidth}px,${(-tmpV.y*.5+.5)*innerHeight-30}px)`;
-    p.tag.style.opacity=(facing&&live&&focus===-1&&!povOn)?Math.min(1,p.h*1.4).toFixed(3):0; p.tag.classList.toggle('hot',hover===i); });
+    p.tag.style.opacity=(facing&&tagsOn)?Math.min(1,p.h*1.4).toFixed(3):0; p.tag.classList.toggle('hot',hover===i); });
   labs.forEach(l=>{ l.h=damp(l.h,hoverKind===l.kind?1:0,8,dt); tmpV.copy(l.off).applyMatrix4(l.o.matrixWorld).project(cam);
     const vis=tmpV.z<1&&Math.abs(tmpV.x)<1.05&&Math.abs(tmpV.y)<1.05;
-    l.el.style.transform=`translate(${(tmpV.x*.5+.5)*innerWidth}px,${(-tmpV.y*.5+.5)*innerHeight}px)`; l.el.style.opacity=(vis&&live&&focus===-1&&!povOn)?(.5+l.h*.5):0; l.el.classList.toggle('hot',l.h>.5); });
+    l.el.style.transform=`translate(${(tmpV.x*.5+.5)*innerWidth}px,${(-tmpV.y*.5+.5)*innerHeight}px)`; l.el.style.opacity=(vis&&tagsOn)?(.5+l.h*.5):0; l.el.classList.toggle('hot',l.h>.5); });
 
-  // ---- hero fades as you leave the home composition
-  const home=live&&focus===-1&&!povOn?clamp(1-basePos.distanceTo(camEnd)/3.5):0;
-  heroEl.style.opacity=home.toFixed(3); heroEl.style.pointerEvents=home>.5?'':'none';
-
-  // ---- timecode
-  const el=live?performance.now()/1000-tcStart:0; const tcs=tcStr(el+3600); tcEl.textContent=tcs;
-  if(rolling){ recTcEl.textContent=tcStr(rollT*SPB+fr*SPB); } vfTcEl.textContent=tcs;
-  ovTimer-=dt; if(ovTimer<=0){ ovTimer=.1; drawOverlay(tcs,rolling,take); }
-  feedU.uTime.value=t; feedU.uHover.value=damp(feedU.uHover.value,hoverKind==='monitor'||hoverKind==='rig'?1:0,6,dt);
+  // ---- timecode + monitors
+  const el_=live?performance.now()/1000-tcStart:0; const tcs=tcStr(el_+3600); tcEl.textContent=tcs;
+  if(rolling) recTcEl.textContent=tryOn?tcStr(takeT*TAKE_DUR):tcStr(rollT*SPB+fr*SPB);
+  vfTcEl.textContent=tcs;
+  ovTimer-=dt; if(ovTimer<=0){ ovTimer=.1; drawOverlay(tryOn?tcStr(takeT*TAKE_DUR):tcs); }
+  feedU.uTime.value=t; feedU.uHover.value=damp(feedU.uHover.value,hoverKind==='rig'?1:0,6,dt);
+  dirU.uHover.value=damp(dirU.uHover.value,hoverKind==='monitor'?1:0,6,dt);
+  dirU.uFade.value=damp(dirU.uFade.value,dirPending?0:1,dirPending?14:5,dt);
+  if(dirPending && dirU.uFade.value<.05){ const f=dirPending; dirPending=null; f(); }
+  const plateT=driven||(tryOn&&takeT>0&&takePlay)?takeT*TAKE_DUR:t;
+  const plate=plateI>=0?plateVids[plateI]:null;
+  // the punch-in centre: just under her eyes in the A-cam frame, kept where a 1.32× zoom stays inside the picture
+  // (sideways), and inside it within the 2.39:1 matte (up and down)
+  if(NPC.actor){ NPC.actor.bones.head.getWorldPosition(tmpV); tmpV.y+=.1; tmpV.project(cineCam); if(tmpV.z<1) pinTo.set(clamp(tmpV.x*.5+.5,.38,.62),clamp(tmpV.y*.5+.5-.07,.29,.71)); }
+  pinAt.x=damp(pinAt.x,pinTo.x,3,dt); pinAt.y=damp(pinAt.y,pinTo.y,3,dt);
+  [dirU,pcU].forEach(U=>{ U.uPin.value.copy(pinAt); U.uT.value=plateT; U.uTake.value=takeT; U.uPar.value.set(jib.yaw*.35,jib.boom*.25);
+    U.tPlate.value=plate?plate.tx:null; coverScale(plate&&PLATES[plateI].asp||16/9,16/9,U.uPS.value);
+    if(P){ const G=GRADES[P.grade]; U.uBg.value=P.bg; U.uLift.value.fromArray(G.lift); U.uGain.value.fromArray(G.gain); U.uSat.value=G.sat; U.uCon.value=G.con;
+      U.uBlur.value=plateBlur(P.cam); wbGain(P.cam.wb,U.uWB.value); } });
+  for(const n in pcK) pcK[n]=damp(pcK[n],pcKT[n],1.6,dt);
+  pcU.uKey.value=pcK.key; pcU.uFx.value=pcK.fx; pcU.uGrade.value=pcK.grade; pcU.uEdit.value=pcK.edit;
+  pcFullK=damp(pcFullK,post.full?1:0,3,dt); pcU.uVP.value.lerpVectors(VP_UV,VP_FULL,easeIO(pcFullK));
+  if(atPC && post.stage>0 && frame%3===0) renderScope();
+  pcTimer-=dt; if(pcTimer<=0){ pcTimer=atPC?.08:1; drawPC(); }
 
   // ---- water
   stepWater(); FU.tRip.value=rtA.texture; FU.uTime.value=t;
   curLight.position.copy(attract).setY(Math.max(attract.y,1.2)); if(hoverKind==='blob') curLight.position.lerp(cam.position,.35);
-  curLight.intensity=damp(curLight.intensity,!live||!hoverKind?8:hoverKind==='blob'?6:hoverKind==='floor'?12:10,4,dt);
+  curLight.intensity=damp(curLight.intensity,tryOn?2:!live||!hoverKind?8:hoverKind==='blob'?6:hoverKind==='floor'?12:10,4,dt);
   FU.uLight.value.copy(curLight.position); FU.uLightAmt.value=damp(FU.uLightAmt.value,hoverKind==='floor'?1:.3,4,dt);
+  scriptLamp.intensity=damp(scriptLamp.intensity,tryOn?7:2,2,dt);
 
-  // ---- off-screen render: the A-cam feed (every 2nd frame; every 6th on the light path)
-  if(frame%OFF===OFF/2){ monScreen.visible=sideMon.visible=false; cineCam.updateMatrixWorld();
+  // ---- off-screen render: the A-cam feed (every 2nd frame; every 6th on the light path). Skipped while the monitor shows the reel.
+  if(frame%OFF===OFF/2 && (mode!=='bts'||dirU.uMode.value>.5)){
+    feedHide.forEach((o,i)=>{ feedVis[i]=o.visible; o.visible=false; }); cineCam.updateMatrixWorld();
     renderer.setRenderTarget(feedRT); renderer.clear(); renderer.render(scene,cineCam); renderer.setRenderTarget(null);
-    monScreen.visible=sideMon.visible=true; }
-
-  idle=down||hoverKind?0:idle+dt;
+    feedHide.forEach((o,i)=>{ o.visible=feedVis[i]; }); }
+  if(rec) recFrame(performance.now());   // the export, after the newest feed
 });
 app.start();
-if(new URLSearchParams(location.search).has('debug')) window.__w={ cam, controls, renderer, scene, floor, app, FIX, get state(){ return { playback, rolling, take, povOn, povK, focus, hoverKind }; } };
+if(new URLSearchParams(location.search).has('debug')) window.__w={ cam, controls, renderer, scene, floor, app, FIX, NPC, GS, jib, dirU, pcU, LIGHTS, PRESETS, PLATES, plateVids, post, takes, thumbs, slateBoard, script, cineCam, acIn, acOut, shotAt, poseJib, walkAt, aimXZ, WALK, TALENT, get P(){ return P; }, get exportFile(){ return exportFile; }, startTry, selectScene, roll, startLearn, runLesson, learnMenu, LESSONS, get learnOn(){ return learnOn; }, rehearse, postFlow, doExport, goBTS, enterStudio,
+  setFast:v=>{ fast=v; }, get state(){ return { mode, stage, tryOn, takeT, playback, rolling, rehearsing, take, povOn, focus, hoverKind, gs:GS.k, P:P&&P.name, plateI, acHold, cast:Object.keys(NPC).filter(k=>NPC[k]) }; } };
 </script>
 </body>
 </html>
