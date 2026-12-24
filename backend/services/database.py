@@ -72,17 +72,23 @@ def get_connection():
     """
     raw_conn = None
     if connection_pool:
-        retries = 50 # Wait up to 5 seconds
-        while retries > 0:
+        # Wait up to ~5 seconds for a free connection. The wait starts short and backs off, so a request
+        # that only had to wait for another to finish picks the connection up within a few ms (a fixed
+        # 100 ms sleep added up to 100 ms of dead time to every contended request).
+        deadline = time.monotonic() + 5.0
+        delay = 0.005
+        while True:
             try:
+                # (the pool itself pings the server and reconnects a dropped connection before handing it
+                # out; a second is_connected() check here cost one more network round trip per checkout)
                 raw_conn = connection_pool.get_connection()
-                if not raw_conn.is_connected():
-                    raw_conn.reconnect(attempts=3, delay=1)
                 break
             except PoolError:
-                time.sleep(0.1)
-                retries -= 1
-        
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(delay)
+                delay = min(delay * 2, 0.1)
+
         if not raw_conn:
             raw_conn = mysql.connector.connect(**db_config)
     else:
