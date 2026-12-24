@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, useContext, useCallback } from "react";
+import React, { createContext, useState, useEffect, useContext, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { setupInterceptors } from "../../../services/api";
 import { authService } from "../../../services/authService";
@@ -33,7 +33,9 @@ export const AuthProvider = ({ children }) => {
   const [theme, setTheme] = useState(localStorage.getItem("theme_mode") || "dark");
   const navigate = useNavigate();
 
-  const applyTheme = (themeMode) => {
+  // (functions handed out through the context are kept stable, and the context value below is memoized, so an
+  // unrelated re-render of the provider does not re-render every component that reads useAuth())
+  const applyTheme = useCallback((themeMode) => {
     const activeTheme = themeMode || "dark";
     console.log("applyTheme called with themeMode:", themeMode, "applying:", activeTheme);
     setTheme(activeTheme);
@@ -44,9 +46,9 @@ export const AuthProvider = ({ children }) => {
       document.documentElement.setAttribute("data-theme", "dark");
       document.body.classList.remove("light-theme");
     }
-  };
+  }, []);
 
-  const checkAuth = async () => {
+  const checkAuth = useCallback(async () => {
     try {
       const data = await authService.checkAuth();
       if (data && data.logged_in) {
@@ -66,7 +68,7 @@ export const AuthProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [applyTheme]);
 
   useEffect(() => {
     let initialised = false;
@@ -86,7 +88,7 @@ export const AuthProvider = ({ children }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const login = async (username, password) => {
+  const login = useCallback(async (username, password) => {
     try {
       const loggedInUser = await authService.login(username, password);
       if (loggedInUser && loggedInUser.role) {
@@ -114,7 +116,7 @@ export const AuthProvider = ({ children }) => {
         error: err.message || "Login failed",
       };
     }
-  };
+  }, [applyTheme]);
 
   const logout = useCallback(async () => {
     try {
@@ -129,7 +131,7 @@ export const AuthProvider = ({ children }) => {
     }
   }, [navigate]);
 
-  const startTransition = (to) => {
+  const startTransition = useCallback((to) => {
     setIsTransiting(true);
 
     const failSafeId = setTimeout(() => setIsTransiting(false), 1500);
@@ -141,29 +143,35 @@ export const AuthProvider = ({ children }) => {
         clearTimeout(failSafeId);
       }, 500);
     }, 400);
-  };
+  }, [navigate]);
 
-  const updateUserTheme = async (newTheme) => {
+  const isLoggedIn = !!user;
+  const updateUserTheme = useCallback(async (newTheme) => {
     try {
       applyTheme(newTheme);
       localStorage.setItem("theme_mode", newTheme);
-      if (user) {
+      if (isLoggedIn) {
         setUser((prev) => (prev ? { ...prev, theme_mode: newTheme } : null));
         await authService.updateTheme(newTheme);
       }
     } catch (err) {
       console.error("Failed to update theme", err);
     }
-  };
+  }, [applyTheme, isLoggedIn]);
 
 
   useEffect(() => {
     if (!user) return;
 
     let timeoutId;
+    let lastReset = 0;
     const IDLE_TIMEOUT = 30 * 60 * 1000;
 
+    // mousemove / scroll fire many times a second: re-arm the 30-minute idle timer at most once a second
     const handleActivity = () => {
+      const now = Date.now();
+      if (now - lastReset < 1000) return;
+      lastReset = now;
       if (timeoutId) clearTimeout(timeoutId);
       timeoutId = setTimeout(() => {
         logout();
@@ -179,14 +187,15 @@ export const AuthProvider = ({ children }) => {
       "touchstart",
       "click",
     ];
-    events.forEach((event) => window.addEventListener(event, handleActivity));
+    const opts = { passive: true };
+    events.forEach((event) => window.addEventListener(event, handleActivity, opts));
 
     handleActivity();
 
     return () => {
       if (timeoutId) clearTimeout(timeoutId);
       events.forEach((event) =>
-        window.removeEventListener(event, handleActivity),
+        window.removeEventListener(event, handleActivity, opts),
       );
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -243,24 +252,28 @@ export const AuthProvider = ({ children }) => {
     [user, hasRole]
   );
 
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      login,
+      logout,
+      checkAuth,
+      hasRole,
+      hasPermission,
+      sessionExpired,
+      isTransiting,
+      startTransition,
+      applyTheme,
+      updateUserTheme,
+      theme,
+    }),
+    [user, loading, login, logout, checkAuth, hasRole, hasPermission, sessionExpired, isTransiting,
+      startTransition, applyTheme, updateUserTheme, theme],
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        login,
-        logout,
-        checkAuth,
-        hasRole,
-        hasPermission,
-        sessionExpired,
-        isTransiting,
-        startTransition,
-        applyTheme,
-        updateUserTheme,
-        theme,
-      }}
-    >
+    <AuthContext.Provider value={value}>
 
       {children}
       {sessionExpired && (

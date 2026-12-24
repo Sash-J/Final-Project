@@ -41,6 +41,8 @@ export default function BuildingLanding() {
   const countRef = useRef(null);
   // the Contact wall's panel: the scene writes its transform straight to the element every frame
   const cwRef = useRef(null);
+  const cwLastRef = useRef({ el: null, transform: "", opacity: "" });
+  const progressRef = useRef("");
   const cwLayoutRef = useRef("wide");
   const [cwLayout, setCwLayout] = useState("wide");
   // the panel's carving mask (it can be painted before the scene exists, so the latest one is kept for it)
@@ -142,14 +144,22 @@ export default function BuildingLanding() {
         socials: CONTACT_INFO.socials,
         on: {
           ready: () => setReady(true),
+          // (called every frame at Contact: the element is only touched when something changed, so a settled
+          // camera doesn't restyle it 60 times a second)
           contactWall: (transform, opacity, layout) => {
             const el = cwRef.current;
             if (!el) return;
             const on = !!transform && opacity > 0;
-            if (on) el.style.transform = transform;
-            el.style.opacity = on ? String(opacity) : "0";
-            el.classList.toggle("is-on", on && opacity > 0.6);
-            el.classList.toggle("is-shown", on);
+            const op = on ? String(opacity) : "0";
+            const last = cwLastRef.current;
+            if (last.el !== el) { last.el = el; last.transform = ""; last.opacity = ""; }
+            if (on && transform !== last.transform) { el.style.transform = transform; last.transform = transform; }
+            if (op !== last.opacity) {
+              el.style.opacity = op;
+              last.opacity = op;
+              el.classList.toggle("is-on", on && opacity > 0.6);
+              el.classList.toggle("is-shown", on);
+            }
             if (layout && layout !== cwLayoutRef.current) { cwLayoutRef.current = layout; setCwLayout(layout); }
           },
           active: (i) => {
@@ -159,7 +169,8 @@ export default function BuildingLanding() {
             if (z) window.history.replaceState(window.history.state, "", `#${z.id}`);
           },
           progress: (p) => {
-            if (meRef.current) meRef.current.style.left = `${(p * 100).toFixed(2)}%`;
+            const left = `${(p * 100).toFixed(2)}%`;
+            if (meRef.current && left !== progressRef.current) { meRef.current.style.left = left; progressRef.current = left; }
           },
           label: (text, x, y) => {
             const el = labRef.current;

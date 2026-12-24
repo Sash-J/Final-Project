@@ -124,7 +124,7 @@ export default function Theatre() {
     };
   }, [playing, wake]);
 
-  // keyboard: ← → browse, Space / Enter play-pause, M mute, Esc back to the remote
+  // keyboard: ← → browse, Space / Enter play-pause, ↑ ↓ volume, M mute, Esc back to the remote
   useEffect(() => {
     const onKey = (e) => {
       const api = apiRef.current;
@@ -134,13 +134,15 @@ export default function Theatre() {
       else if (e.key === " " || e.key === "Enter" || e.key === "k") (api.mode === "playing" ? api.toggle() : api.play());
       else if (e.key === "Escape") api.stop();
       else if (e.key === "m") api.setMuted(!st.muted);
+      else if (e.key === "ArrowUp" && api.mode === "playing") api.setVolume((st.volume ?? 1) + 0.1);
+      else if (e.key === "ArrowDown" && api.mode === "playing") api.setVolume((st.volume ?? 1) - 0.1);
       else return;
       e.preventDefault();
       if (api.mode === "playing") wake();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [flat, st.muted, wake]);
+  }, [flat, st.muted, st.volume, wake]);
 
   const closeFlat = () => setFlat(null);
   useEffect(() => {
@@ -151,6 +153,8 @@ export default function Theatre() {
   }, [flat]);
 
   const film = films?.[index];
+  const vol = st.volume ?? 1;
+  const setVolume = (v) => apiRef.current?.setVolume(v);
   const seek = (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     apiRef.current?.seek((e.clientX - r.left) / r.width);
@@ -257,9 +261,14 @@ export default function Theatre() {
             {st.silent ? (
               <span className="vdt-mono vdt-time">No sound in this reel</span>
             ) : (
-              <button type="button" className="vdt-pill" aria-pressed={st.muted} onClick={() => apiRef.current?.setMuted(!st.muted)}>
-                {st.muted ? "Sound on" : "Mute"}
-              </button>
+              <>
+                <button type="button" className="vdt-pill" aria-label="Volume down" disabled={vol <= 0} onClick={() => setVolume(vol - 0.1)}>−</button>
+                <span className="vdt-mono vdt-time vdt-vol" aria-live="polite">{st.muted ? "Muted" : `Vol ${Math.round(vol * 100)}%`}</span>
+                <button type="button" className="vdt-pill" aria-label="Volume up" disabled={vol >= 1 && !st.muted} onClick={() => setVolume(vol + 0.1)}>+</button>
+                <button type="button" className="vdt-pill" aria-pressed={st.muted} onClick={() => apiRef.current?.setMuted(!st.muted)}>
+                  {st.muted ? "Sound on" : "Mute"}
+                </button>
+              </>
             )}
             <button type="button" className="vdt-pill" onClick={() => apiRef.current?.stop()}>Lights up</button>
             {film.slug && (

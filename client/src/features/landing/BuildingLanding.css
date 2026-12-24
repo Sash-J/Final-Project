@@ -94,6 +94,8 @@
 
 .vdb-foot { position: absolute; left: 34px; right: 34px; bottom: 30px; display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--vdb-mut); }
 .vdb-foot b { color: var(--vdb-ink); font-weight: 500; }
+/* equal-width sides keep the track centred on the screen (under the man), whatever the label's length */
+.vdb-foot > span { flex: 1 1 0; white-space: nowrap; }
 .vdb-track { position: relative; width: min(440px, 34vw); height: 22px; pointer-events: auto; flex: none; cursor: pointer; }
 .vdb-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--vdb-line); }
 .vdb-track i { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: #000; border: 1px solid var(--vdb-mut); cursor: pointer; transition: background 0.3s, border-color 0.3s; }

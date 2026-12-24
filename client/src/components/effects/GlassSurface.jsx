@@ -47,10 +47,7 @@ const GlassSurface = ({
   const blueChannelRef = useRef(null);
   const gaussianBlurRef = useRef(null);
 
-  const generateDisplacementMap = () => {
-    const rect = containerRef.current?.getBoundingClientRect();
-    const actualWidth = rect?.width || 400;
-    const actualHeight = rect?.height || 200;
+  const generateDisplacementMap = (actualWidth, actualHeight) => {
     const edgeSize = Math.min(actualWidth, actualHeight) * (borderWidth * 0.5);
 
     const svgContent = `
@@ -75,9 +72,25 @@ const GlassSurface = ({
     return `data:image/svg+xml,${encodeURIComponent(svgContent)}`;
   };
 
+  // The map is an SVG image (with a blur inside) that the browser has to decode and rasterize, and every new one
+  // re-renders the filter, so it is only regenerated when the size or the look actually changed.
+  const lastMapKeyRef = useRef("");
+  const mapRafRef = useRef(0);
   const updateDisplacementMap = () => {
-    feImageRef.current?.setAttribute("href", generateDisplacementMap());
+    const el = containerRef.current;
+    const feImage = feImageRef.current;
+    if (!el || !feImage) return;
+    const rect = el.getBoundingClientRect();
+    const actualWidth = rect.width || 400;
+    const actualHeight = rect.height || 200;
+    const key = [Math.round(actualWidth), Math.round(actualHeight), borderRadius, borderWidth, brightness, opacity, blur, mixBlendMode].join("|");
+    if (key === lastMapKeyRef.current) return;
+    lastMapKeyRef.current = key;
+    feImage.setAttribute("href", generateDisplacementMap(actualWidth, actualHeight));
   };
+  // (the resize observer below always calls the latest version, with the current props)
+  const updateMapRef = useRef(updateDisplacementMap);
+  updateMapRef.current = updateDisplacementMap;
 
   useEffect(() => {
     updateDisplacementMap();
@@ -115,37 +128,26 @@ const GlassSurface = ({
     mixBlendMode,
   ]);
 
+  // one observer, coalesced to at most one map update per frame (it also covers width / height prop changes)
   useEffect(() => {
     if (!containerRef.current) return;
 
     const resizeObserver = new ResizeObserver(() => {
-      setTimeout(updateDisplacementMap, 0);
+      if (mapRafRef.current) return;
+      mapRafRef.current = requestAnimationFrame(() => {
+        mapRafRef.current = 0;
+        updateMapRef.current();
+      });
     });
 
     resizeObserver.observe(containerRef.current);
 
     return () => {
       resizeObserver.disconnect();
+      cancelAnimationFrame(mapRafRef.current);
+      mapRafRef.current = 0;
     };
   }, []);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const resizeObserver = new ResizeObserver(() => {
-      setTimeout(updateDisplacementMap, 0);
-    });
-
-    resizeObserver.observe(containerRef.current);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, []);
-
-  useEffect(() => {
-    setTimeout(updateDisplacementMap, 0);
-  }, [width, height]);
 
   useEffect(() => {
     setSvgSupported(supportsSVGFilters());

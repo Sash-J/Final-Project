@@ -3,6 +3,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { CheckmarkBadge01Icon, FingerPrintIcon } from '@hugeicons/core-free-icons';
+import { requestContext, dropContext, loseContext } from '../effects/glContextPool';
 
 import './ReflectiveCard.css';
 
@@ -546,7 +547,7 @@ const createRenderer = canvas => {
     for (const item of [captureProgram, blurProgram, plateProgram]) gl.deleteProgram(item.program);
   };
 
-  return { upload, renderEnv, renderPlate, dispose };
+  return { gl, upload, renderEnv, renderPlate, dispose };
 };
 
 const ReflectiveCard = ({
@@ -591,6 +592,10 @@ const ReflectiveCard = ({
   const wakeRef = useRef(null);
   const errorRef = useRef(onWebcamError);
   const [generation, setGeneration] = useState(0);
+  // the card's WebGL context (given back on unmount), and how many times it has been asked for again after a loss
+  // from outside (bounded over the card's life, across restores)
+  const glRef = useRef(null);
+  const relostRef = useRef(0);
 
   const palette = theme === 'light' ? 'light' : 'dark';
   const settings = {
@@ -635,7 +640,12 @@ const ReflectiveCard = ({
     if (!root || !body || !canvas || !videoElement || !camElement) return;
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const renderer = createRenderer(canvas);
+    // The WebGL context (and its three shader programs) is made through glContextPool: only once the card is near
+    // the screen, one card per frame, so a dashboard full of cards doesn't freeze compiling them all in one go.
+    // Over the pool's budget, an offscreen card gives its context back (it is restored when it comes back).
+    let renderer = null;
+    let loseExt = null;
+    let nearView = false;
     const x = { p: 0, v: 0, target: 0 };
     const y = { p: 0, v: 0, target: 0 };
     const light = { p: 0, target: 0 };
@@ -813,6 +823,51 @@ const ReflectiveCard = ({
     };
     wakeRef.current = wake;
 
+    const holder = {
+      lastUsed: 0,
+      inUse: () => nearView,
+      create: () => {
+        // given back earlier: restore it (webglcontextrestored then rebuilds everything, as after any context loss)
+        if (lost) {
+          try {
+            loseExt?.restoreContext();
+          } catch {
+            /* not restorable */
+          }
+          return true;
+        }
+        if (renderer) return true;
+        renderer = createRenderer(canvas);
+        if (!renderer) return false;
+        loseExt = renderer.gl.getExtension('WEBGL_lose_context');
+        glRef.current = renderer.gl;
+        // (sources and the blurred environment are uploaded / drawn again on the new context)
+        sources.video.time = -1;
+        sources.cam.time = -1;
+        envKey = '';
+        envFresh = true;
+        wake();
+        return true;
+      },
+      release: () => {
+        if (!renderer || lost) return;
+        try {
+          loseExt?.loseContext();
+        } catch {
+          /* already lost */
+        }
+      }
+    };
+    const nearObserver = new IntersectionObserver(
+      entries => {
+        nearView = entries.some(entry => entry.isIntersecting);
+        holder.lastUsed = performance.now();
+        if (nearView && (!renderer || lost)) requestContext(holder);
+      },
+      { rootMargin: '300px' }
+    );
+    nearObserver.observe(root);
+
     const aim = (nx, ny, on = true) => {
       x.target = clamp(nx, -1, 1);
       y.target = clamp(ny, -1, 1);
@@ -860,11 +915,23 @@ const ReflectiveCard = ({
     root.addEventListener('pointerup', onUp);
     root.addEventListener('pointercancel', onUp);
 
+    let retryTimer = 0;
     const onLost = event => {
       event.preventDefault();
       lost = true;
       cancelAnimationFrame(raf);
       raf = 0;
+      dropContext(holder);
+      // lost from outside while near the screen (the pool only takes contexts back from cards away from it): the
+      // browser restores a reset context by itself (onRestored); otherwise ask the pool again shortly, a few times
+      // at most, instead of staying blank until the card is scrolled away and back
+      clearTimeout(retryTimer);
+      if (nearView && relostRef.current < 3) {
+        relostRef.current += 1;
+        retryTimer = setTimeout(() => {
+          if (lost && nearView) requestContext(holder);
+        }, 1000 * relostRef.current);
+      }
     };
     const onRestored = () => setGeneration(value => value + 1);
     canvas.addEventListener('webglcontextlost', onLost);
@@ -916,7 +983,10 @@ const ReflectiveCard = ({
 
     return () => {
       cancelAnimationFrame(raf);
+      clearTimeout(retryTimer);
       wakeRef.current = null;
+      nearObserver.disconnect();
+      dropContext(holder);
       resizeObserver.disconnect();
       intersection.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
@@ -931,9 +1001,16 @@ const ReflectiveCard = ({
       for (const element of [videoElement, camElement]) {
         for (const type of mediaEvents) element.removeEventListener(type, onMedia);
       }
-      renderer?.dispose();
+      // (objects made on a context that has since been lost are already gone)
+      if (!lost) renderer?.dispose();
     };
   }, [generation]);
+
+  // On unmount, give the context back at once rather than whenever the canvas is garbage collected: the pool stops
+  // counting it right away, and the cards of a page just left would otherwise still count against the browser's
+  // context limit on the next one. (Not in the effect above: that one also re-runs on this same canvas after a
+  // context restore, which must keep the context.)
+  useEffect(() => () => loseContext(glRef.current), []);
 
   useEffect(() => {
     const video = videoRef.current;

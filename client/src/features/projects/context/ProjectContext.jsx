@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { projectService } from "../../../services/projectService";
 import { budgetService } from "../../../services/budgetService";
 import { useAuth } from "../../auth/context/AuthContext";
@@ -343,46 +343,59 @@ export const ProjectProvider = ({ children }) => {
     setBudgetCache({});
   }, []);
 
+  // memoized: consumers re-render when project state changes, not on every unrelated provider render
+  const value = useMemo(
+    () => ({
+      projects,
+      loading,
+      refreshProjects,
+
+      detailsCache,
+      detailsLoading,
+      getProjectDetails,
+
+      paymentsCache,
+      paymentsLoading,
+      getProjectPayments,
+      recordPayment,
+      updatePayment,
+
+      budgetCache,
+      budgetLoading,
+      getBudgetData,
+
+      hierarchyCache,
+      phasesCache,
+      deptsCache,
+      catsCache,
+      metaLoading,
+      getBudgetMetadata,
+
+      versionsCache,
+      versionsLoading,
+      getBudgetVersions,
+
+      milestonesCache,
+      milestonesLoading,
+      getProjectMilestones,
+
+      invalidateCache,
+      invalidateHierarchyCache,
+    }),
+    [
+      projects, loading, refreshProjects,
+      detailsCache, detailsLoading, getProjectDetails,
+      paymentsCache, paymentsLoading, getProjectPayments, recordPayment, updatePayment,
+      budgetCache, budgetLoading, getBudgetData,
+      hierarchyCache, phasesCache, deptsCache, catsCache, metaLoading, getBudgetMetadata,
+      versionsCache, versionsLoading, getBudgetVersions,
+      milestonesCache, milestonesLoading, getProjectMilestones,
+      invalidateCache, invalidateHierarchyCache,
+    ],
+  );
+
   return (
-    <ProjectContext.Provider
-      value={{
-        projects,
-        loading,
-        refreshProjects,
-
-        detailsCache,
-        detailsLoading,
-        getProjectDetails,
-
-        paymentsCache,
-        paymentsLoading,
-        getProjectPayments,
-        recordPayment,
-        updatePayment,
-
-        budgetCache,
-        budgetLoading,
-        getBudgetData,
-
-        hierarchyCache,
-        phasesCache,
-        deptsCache,
-        catsCache,
-        metaLoading,
-        getBudgetMetadata,
-
-        versionsCache,
-        versionsLoading,
-        getBudgetVersions,
-
-        milestonesCache,
-        milestonesLoading,
-        getProjectMilestones,
-
-        invalidateCache,
-        invalidateHierarchyCache,
-      }}
-    >
+    <ProjectContext.Provider value={value}>
       {children}
     </ProjectContext.Provider>
   );

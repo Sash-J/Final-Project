@@ -159,7 +159,7 @@ def budget_values_for_project(project_id):
 
     if not has_role("admin", "manager", "director"):
         if has_role("client"):
-            client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+            client_project_ids = auth.get_client_project_ids(user_id)
             if project_id not in client_project_ids:
                 return jsonify({"error": "Unauthorized"}), 403
             versions = db.get_budget_versions(project_id)
@@ -172,7 +172,7 @@ def budget_values_for_project(project_id):
                     return jsonify({}), 200
                 version_id = allowed_ids[-1]
         elif has_role("crew"):
-            crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+            crew_project_ids = auth.get_crew_project_ids(user_id)
             if project_id not in crew_project_ids:
                 return jsonify({"error": "Unauthorized"}), 403
             versions = db.get_budget_versions(project_id)
@@ -241,7 +241,7 @@ def budget_item_breakdown_get():
         user_id = get_current_user_id()
         if not has_role("admin", "manager", "director"):
             if has_role("client"):
-                client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+                client_project_ids = auth.get_client_project_ids(user_id)
                 if p_id not in client_project_ids:
                     return jsonify({"error": "Unauthorized"}), 403
                 versions = db.get_budget_versions(p_id)
@@ -249,7 +249,7 @@ def budget_item_breakdown_get():
                 if v_id not in published_ids:
                     return jsonify({"error": "Unauthorized"}), 403
             elif has_role("crew"):
-                crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+                crew_project_ids = auth.get_crew_project_ids(user_id)
                 if p_id not in crew_project_ids:
                     return jsonify({"error": "Unauthorized"}), 403
                 versions = db.get_budget_versions(p_id)
@@ -313,14 +313,14 @@ def budget_versions_get(project_id):
         user_id = get_current_user_id()
         if not has_role("admin", "manager", "director"):
             if has_role("client"):
-                client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+                client_project_ids = auth.get_client_project_ids(user_id)
                 if project_id not in client_project_ids:
                     return jsonify({"error": "Unauthorized"}), 403
                 versions = db.get_budget_versions(project_id)
                 versions = [v for v in versions if v.get("published_to_client") == 1]
                 return jsonify(versions), 200
             elif has_role("crew"):
-                crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+                crew_project_ids = auth.get_crew_project_ids(user_id)
                 if project_id not in crew_project_ids:
                     return jsonify({"error": "Unauthorized"}), 403
                 versions = db.get_budget_versions(project_id)
@@ -356,7 +356,7 @@ def budget_version_publish(version_id):
         db.publish_budget_version(version_id, published_to_crew, published_to_client)
 
         try:
-            from routes.notifications_management import create_notification
+            from routes.notifications_management import create_notifications
             from services.database import get_connection
             conn = get_connection()
             cur = conn.cursor(dictionary=True)
@@ -373,19 +373,17 @@ def budget_version_publish(version_id):
                 note_suffix = f" Note: {transmittal_note}" if transmittal_note else ""
 
                 if published_to_client:
-                    for c_id in auth.get_project_clients(p_id):
-                        create_notification(
-                            c_id,
-                            f"Budget Version {v_num} has been published to your client portal for {p_name}.{note_suffix}",
-                            "info"
-                        )
+                    create_notifications(
+                        auth.get_project_clients(p_id),
+                        f"Budget Version {v_num} has been published to your client portal for {p_name}.{note_suffix}",
+                        "info"
+                    )
                 if published_to_crew:
-                    for cr_id in auth.get_project_crew(p_id):
-                        create_notification(
-                            cr_id,
-                            f"Budget Version {v_num} has been released to production crew for {p_name}.{note_suffix}",
-                            "info"
-                        )
+                    create_notifications(
+                        auth.get_project_crew(p_id),
+                        f"Budget Version {v_num} has been released to production crew for {p_name}.{note_suffix}",
+                        "info"
+                    )
         except Exception as b_notify_err:
             print(f"Notice: Failed to dispatch budget publication notifications: {b_notify_err}")
 
@@ -567,11 +565,11 @@ def convert_decimals(obj):
 def get_budget_init_endpoint(project_id):
     user_id = get_current_user_id()
     if has_role("client"):
-        client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+        client_project_ids = auth.get_client_project_ids(user_id)
         if project_id not in client_project_ids:
             return jsonify({"error": "Unauthorized"}), 403
     elif has_role("crew"):
-        crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+        crew_project_ids = auth.get_crew_project_ids(user_id)
         if project_id not in crew_project_ids:
             return jsonify({"error": "Unauthorized"}), 403
 
@@ -598,7 +596,7 @@ def get_budget_full(project_id):
 
     if not has_role("admin", "manager", "director"):
         if has_role("client"):
-            client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+            client_project_ids = auth.get_client_project_ids(user_id)
             if project_id not in client_project_ids:
                 return jsonify({"error": "Unauthorized: Not assigned to project"}), 403
             versions = db.get_budget_versions(project_id)
@@ -611,7 +609,7 @@ def get_budget_full(project_id):
             else:
                 version_id = allowed_ids[-1]
         elif has_role("crew"):
-            crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+            crew_project_ids = auth.get_crew_project_ids(user_id)
             if project_id not in crew_project_ids:
                 return jsonify({"error": "Unauthorized: Not assigned to project"}), 403
             versions = db.get_budget_versions(project_id)

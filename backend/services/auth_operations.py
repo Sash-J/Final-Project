@@ -380,6 +380,29 @@ def get_crew_projects(user_id):
     return _get_user_assigned_projects(user_id, "crew_projects")
 
 
+def _get_user_assigned_project_ids(user_id, junction_table):
+    # Same project set as _get_user_assigned_projects (assignment rows whose project exists), without the
+    # per-project aggregates: access checks only need the ids, and the full listing query (joins,
+    # GROUP_CONCATs and correlated subqueries for every assigned project) made each check slow.
+    with db_cursor() as cursor:
+        cursor.execute(
+            f"SELECT DISTINCT j.project_id FROM {junction_table} j "
+            "JOIN projects p ON p.id = j.project_id WHERE j.user_id = %s",
+            (user_id,),
+        )
+        return [row["project_id"] for row in cursor.fetchall()]
+
+
+def get_client_project_ids(user_id):
+    """Ids of the projects assigned to a client (for access checks)."""
+    return _get_user_assigned_project_ids(user_id, "client_projects")
+
+
+def get_crew_project_ids(user_id):
+    """Ids of the projects assigned to a production crew member (for access checks)."""
+    return _get_user_assigned_project_ids(user_id, "crew_projects")
+
+
 def _get_project_member_ids(project_id, junction_table):
     with db_cursor() as cursor:
         cursor.execute(

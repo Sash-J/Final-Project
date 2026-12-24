@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Renderer, Program, Mesh, Triangle } from "ogl";
+import { requestContext, dropContext, loseContext } from "../effects/glContextPool";
 import "./Grainient.css";
 
 const hexToRgb = (hex) => {
@@ -48,8 +49,8 @@ uniform vec2 uCardOffset;
 uniform vec2 uCardResolution;
 out vec4 fragColor;
 #define S(a,b,t) smoothstep(a,b,t)
-mat2 Rot(float a){float s=sin(a),c=cos(a);return mat2(c,-s,s,c);} 
-vec2 hash(vec2 p){p=vec2(dot(p,vec2(2127.1,81.17)),dot(p,vec2(1269.5,283.37)));return fract(sin(p)*43758.5453);} 
+mat2 Rot(float a){float s=sin(a),c=cos(a);return mat2(c,-s,s,c);}
+vec2 hash(vec2 p){p=vec2(dot(p,vec2(2127.1,81.17)),dot(p,vec2(1269.5,283.37)));return fract(sin(p)*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.0-2.0*f);float n=mix(mix(dot(-1.0+2.0*hash(i+vec2(0.0,0.0)),f-vec2(0.0,0.0)),dot(-1.0+2.0*hash(i+vec2(1.0,0.0)),f-vec2(1.0,0.0)),u.x),mix(dot(-1.0+2.0*hash(i+vec2(0.0,1.0)),f-vec2(0.0,1.0)),dot(-1.0+2.0*hash(i+vec2(1.0,1.0)),f-vec2(1.0,1.0)),u.x),u.y);return 0.5+0.5*n;}
 void mainImage(out vec4 o, vec2 C){
   float t=iTime*uTimeSpeed;
@@ -88,7 +89,7 @@ void mainImage(out vec4 o, vec2 C){
   vec3 col=mix(layer1,layer2,S(v0,v1,tuv.y));
 
   vec2 grainUv=uv*max(uGrainScale,0.001);
-  if(uGrainAnimated>0.5){grainUv+=vec2(iTime*0.05);} 
+  if(uGrainAnimated>0.5){grainUv+=vec2(iTime*0.05);}
   float grain=fract(sin(dot(grainUv,vec2(12.9898,78.233)))*43758.5453);
   col+=(grain-0.5)*uGrainAmount;
 
@@ -107,10 +108,15 @@ void main(){
 }
 `;
 
-// Keep renderer/program alive across re-renders so Effect 2 can update
-// uniforms without ever rebuilding the WebGL context.
-const ctxMap = new WeakMap();
+// a soft, low-frequency gradient: 1.5x looks the same as 2x on high-density screens and draws ~44% fewer pixels
+const MAX_DPR = 1.5;
+const dprNow = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
 
+/**
+ * Animated gradient (one WebGL context per instance, managed by glContextPool).
+ * `active` (default true): animate while on screen. Pass false while the effect is not actually shown (e.g. a
+ * hover overlay at opacity 0); it then draws nothing, and its context is only created once it is first active.
+ */
 const Grainient = ({
   timeSpeed = 0.75,
   colorBalance = 0.0,
@@ -134,75 +140,77 @@ const Grainient = ({
   color1 = "#00c6e6",
   color2 = "#0969da",
   color3 = "#00c6e680",
+  active = true,
   className = "",
   style = {},
 }) => {
   const containerRef = useRef(null);
+  const ctlRef = useRef(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  // latest prop values, applied whenever a context is (re)built
+  const paramsRef = useRef(null);
+  paramsRef.current = {
+    timeSpeed, colorBalance, warpStrength, warpFrequency, warpSpeed, warpAmplitude, blendAngle, blendSoftness,
+    rotationAmount, noiseScale, grainAmount, grainScale, grainAnimated, contrast, gamma, saturation,
+    centerX, centerY, zoom, color1, color2, color3,
+  };
 
-  // Effect 1: build WebGL context once, pause when offscreen / tab hidden
+  // the WebGL context is built lazily (only once the effect is wanted), drawn only while it is shown,
+  // and given back to the pool when another effect needs the slot
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    if (!container) return undefined;
 
-    // WebGL can be unavailable (acceleration off, blocklisted GPU); the effect is decorative, so just skip it
-    let renderer;
-    try {
-      renderer = new Renderer({
-        webgl: 2,
-        alpha: true,
-        antialias: false,
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
-      });
-    } catch {
-      return;
-    }
-    if (!renderer.gl) return;
+    let renderer = null;
+    let program = null;
+    let mesh = null;
+    let ro = null;
+    let raf = 0;
+    let inView = false;
+    let pageVisible = !document.hidden;
+    let failed = false;
+    let disposed = false;
+    let relost = 0; // contexts asked for again after a loss from outside (bounded)
+    let retryTimer = 0;
+    const t0 = performance.now();
 
-    const gl = renderer.gl;
-    const canvas = gl.canvas;
-    canvas.style.width = "100%";
-    canvas.style.height = "100%";
-    canvas.style.display = "block";
-    container.appendChild(canvas);
+    const wanted = () => activeRef.current && inView && pageVisible;
 
-    const geometry = new Triangle(gl);
-    const program = new Program(gl, {
-      vertex,
-      fragment,
-      uniforms: {
-        iTime: { value: 0 },
-        iResolution: { value: new Float32Array([1, 1]) },
-        uTimeSpeed: { value: 0.25 },
-        uColorBalance: { value: 0.0 },
-        uWarpStrength: { value: 1.0 },
-        uWarpFrequency: { value: 5.0 },
-        uWarpSpeed: { value: 2.0 },
-        uWarpAmplitude: { value: 50.0 },
-        uBlendAngle: { value: 0.0 },
-        uBlendSoftness: { value: 0.05 },
-        uRotationAmount: { value: 500.0 },
-        uNoiseScale: { value: 2.0 },
-        uGrainAmount: { value: 0.1 },
-        uGrainScale: { value: 2.0 },
-        uGrainAnimated: { value: 0.0 },
-        uContrast: { value: 1.5 },
-        uGamma: { value: 1.0 },
-        uSaturation: { value: 1.0 },
-        uCenterOffset: { value: new Float32Array([0, 0]) },
-        uZoom: { value: 0.9 },
-        uColor1: { value: new Float32Array([1, 1, 1]) },
-        uColor2: { value: new Float32Array([1, 1, 1]) },
-        uColor3: { value: new Float32Array([1, 1, 1]) },
-        uCardOffset: { value: new Float32Array([0, 0]) },
-        uCardResolution: { value: new Float32Array([1, 1]) },
-      },
-    });
+    const applyParams = () => {
+      const p = paramsRef.current;
+      const u = program.uniforms;
+      u.uTimeSpeed.value = p.timeSpeed;
+      u.uColorBalance.value = p.colorBalance;
+      u.uWarpStrength.value = p.warpStrength;
+      u.uWarpFrequency.value = p.warpFrequency;
+      u.uWarpSpeed.value = p.warpSpeed;
+      u.uWarpAmplitude.value = p.warpAmplitude;
+      u.uBlendAngle.value = p.blendAngle;
+      u.uBlendSoftness.value = p.blendSoftness;
+      u.uRotationAmount.value = p.rotationAmount;
+      u.uNoiseScale.value = p.noiseScale;
+      u.uGrainAmount.value = p.grainAmount;
+      u.uGrainScale.value = p.grainScale;
+      u.uGrainAnimated.value = p.grainAnimated ? 1.0 : 0.0;
+      u.uContrast.value = p.contrast;
+      u.uGamma.value = p.gamma;
+      u.uSaturation.value = p.saturation;
+      u.uCenterOffset.value = new Float32Array([p.centerX, p.centerY]);
+      u.uZoom.value = p.zoom;
+      u.uColor1.value = new Float32Array(hexToRgb(p.color1));
+      u.uColor2.value = new Float32Array(hexToRgb(p.color2));
+      u.uColor3.value = new Float32Array(hexToRgb(p.color3));
+    };
 
-    const mesh = new Mesh(gl, { geometry, program });
-    ctxMap.set(container, { renderer, program, mesh });
+    const draw = (t) => {
+      program.uniforms.iTime.value = (t - t0) * 0.001;
+      renderer.render({ scene: mesh });
+    };
 
     const setSize = () => {
-      if (!container || !container.isConnected) return;
+      if (!renderer || !container.isConnected) return;
+      const gl = renderer.gl;
       const rect = container.getBoundingClientRect();
       const w = Math.max(1, Math.ceil(rect.width));
       const h = Math.max(1, Math.ceil(rect.height));
@@ -219,13 +227,11 @@ const Grainient = ({
       const card = container.closest(".composite-bento-card");
       if (card) {
         const cardRect = card.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = renderer.dpr;
         program.uniforms.uCardResolution.value[0] = cardRect.width * dpr;
         program.uniforms.uCardResolution.value[1] = cardRect.height * dpr;
-        program.uniforms.uCardOffset.value[0] =
-          (rect.left - cardRect.left) * dpr;
-        program.uniforms.uCardOffset.value[1] =
-          (cardRect.bottom - rect.bottom) * dpr;
+        program.uniforms.uCardOffset.value[0] = (rect.left - cardRect.left) * dpr;
+        program.uniforms.uCardOffset.value[1] = (cardRect.bottom - rect.bottom) * dpr;
       } else {
         program.uniforms.uCardResolution.value[0] = res[0];
         program.uniforms.uCardResolution.value[1] = res[1];
@@ -233,96 +239,180 @@ const Grainient = ({
         program.uniforms.uCardOffset.value[1] = 0;
       }
 
-      renderer.render({ scene: mesh });
+      draw(performance.now());
     };
-
-    const ro = new ResizeObserver(setSize);
-    ro.observe(container);
-    setSize();
-
-    let raf = 0;
-    let isVisible = true;
-    let isPageVisible = !document.hidden;
-    const t0 = performance.now();
 
     const loop = (t) => {
-      program.uniforms.iTime.value = (t - t0) * 0.001;
-      renderer.render({ scene: mesh });
       raf = requestAnimationFrame(loop);
+      draw(t);
     };
 
-    const tryStart = () => {
-      if (isVisible && isPageVisible && raf === 0)
-        raf = requestAnimationFrame(loop);
-    };
-    const tryStop = () => {
-      if (raf !== 0) {
+    const stop = () => {
+      if (raf) {
         cancelAnimationFrame(raf);
         raf = 0;
       }
     };
 
+    // start / stop drawing to match whether the effect is shown; ask the pool for a context when first needed
+    const sync = () => {
+      if (disposed) return;
+      const want = wanted();
+      if (want || raf) holder.lastUsed = performance.now();
+      if (!renderer) {
+        if (want && !failed) requestContext(holder);
+        else dropContext(holder);
+        return;
+      }
+      if (want) {
+        if (!raf) raf = requestAnimationFrame(loop);
+      } else {
+        stop();
+      }
+    };
+
+    const teardown = () => {
+      stop();
+      if (!renderer) return;
+      const gl = renderer.gl;
+      ro?.disconnect();
+      ro = null;
+      gl.canvas.removeEventListener("webglcontextlost", onLost);
+      loseContext(gl);
+      gl.canvas.remove();
+      renderer = null;
+      program = null;
+      mesh = null;
+    };
+
+    // lost from outside (GPU reset, the browser's context limit): drop it, and shortly ask the pool for a new one
+    // if it is still shown (a few times at most, in case the GPU keeps failing) rather than staying blank until
+    // the next scroll / hover / tab switch
+    const onLost = (e) => {
+      e.preventDefault();
+      dropContext(holder);
+      teardown();
+      clearTimeout(retryTimer);
+      if (relost < 3) {
+        relost += 1;
+        retryTimer = setTimeout(sync, 1000 * relost);
+      }
+    };
+
+    const build = () => {
+      if (disposed || failed) return false;
+      if (renderer) return true;
+      // WebGL can be unavailable (acceleration off, blocklisted GPU); the effect is decorative, so just skip it
+      try {
+        renderer = new Renderer({ webgl: 2, alpha: true, antialias: false, dpr: dprNow() });
+      } catch {
+        renderer = null;
+      }
+      if (!renderer || !renderer.gl) {
+        renderer = null;
+        failed = true;
+        return false;
+      }
+
+      const gl = renderer.gl;
+      const canvas = gl.canvas;
+      canvas.style.width = "100%";
+      canvas.style.height = "100%";
+      canvas.style.display = "block";
+      canvas.addEventListener("webglcontextlost", onLost);
+      container.appendChild(canvas);
+
+      const geometry = new Triangle(gl);
+      program = new Program(gl, {
+        vertex,
+        fragment,
+        uniforms: {
+          iTime: { value: 0 },
+          iResolution: { value: new Float32Array([1, 1]) },
+          uTimeSpeed: { value: 0.25 },
+          uColorBalance: { value: 0.0 },
+          uWarpStrength: { value: 1.0 },
+          uWarpFrequency: { value: 5.0 },
+          uWarpSpeed: { value: 2.0 },
+          uWarpAmplitude: { value: 50.0 },
+          uBlendAngle: { value: 0.0 },
+          uBlendSoftness: { value: 0.05 },
+          uRotationAmount: { value: 500.0 },
+          uNoiseScale: { value: 2.0 },
+          uGrainAmount: { value: 0.1 },
+          uGrainScale: { value: 2.0 },
+          uGrainAnimated: { value: 0.0 },
+          uContrast: { value: 1.5 },
+          uGamma: { value: 1.0 },
+          uSaturation: { value: 1.0 },
+          uCenterOffset: { value: new Float32Array([0, 0]) },
+          uZoom: { value: 0.9 },
+          uColor1: { value: new Float32Array([1, 1, 1]) },
+          uColor2: { value: new Float32Array([1, 1, 1]) },
+          uColor3: { value: new Float32Array([1, 1, 1]) },
+          uCardOffset: { value: new Float32Array([0, 0]) },
+          uCardResolution: { value: new Float32Array([1, 1]) },
+        },
+      });
+      mesh = new Mesh(gl, { geometry, program });
+      applyParams();
+
+      ro = new ResizeObserver(setSize);
+      ro.observe(container);
+      setSize();
+      sync();
+      return true;
+    };
+
+    const holder = {
+      lastUsed: 0,
+      inUse: () => wanted(),
+      create: build,
+      release: teardown,
+    };
+
     const io = new IntersectionObserver(
       ([entry]) => {
-        isVisible = entry.isIntersecting;
-        isVisible ? tryStart() : tryStop();
+        inView = entry.isIntersecting;
+        sync();
       },
-      { threshold: 0 },
+      { threshold: 0, rootMargin: "100px" },
     );
     io.observe(container);
 
     const onVisibility = () => {
-      isPageVisible = !document.hidden;
-      isPageVisible ? tryStart() : tryStop();
+      pageVisible = !document.hidden;
+      sync();
     };
     document.addEventListener("visibilitychange", onVisibility);
 
-    tryStart();
+    ctlRef.current = {
+      sync,
+      update: () => {
+        if (!renderer) return;
+        applyParams();
+        if (!raf) draw(performance.now());
+      },
+    };
 
     return () => {
-      tryStop();
-      ro.disconnect();
+      disposed = true;
+      clearTimeout(retryTimer);
+      ctlRef.current = null;
       io.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
-      ctxMap.delete(container);
-      try {
-        container.removeChild(canvas);
-      } catch {
-        /* ignore */
-      }
+      dropContext(holder);
+      teardown();
     };
-  }, []); // renderer created once
+  }, []);
 
-  // Effect 2: sync props to uniforms — zero GPU cost, no teardown
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const ctx = ctxMap.get(container);
-    if (!ctx) return;
-    const { program } = ctx;
-    const u = program.uniforms;
+    ctlRef.current?.sync();
+  }, [active]);
 
-    u.uTimeSpeed.value = timeSpeed;
-    u.uColorBalance.value = colorBalance;
-    u.uWarpStrength.value = warpStrength;
-    u.uWarpFrequency.value = warpFrequency;
-    u.uWarpSpeed.value = warpSpeed;
-    u.uWarpAmplitude.value = warpAmplitude;
-    u.uBlendAngle.value = blendAngle;
-    u.uBlendSoftness.value = blendSoftness;
-    u.uRotationAmount.value = rotationAmount;
-    u.uNoiseScale.value = noiseScale;
-    u.uGrainAmount.value = grainAmount;
-    u.uGrainScale.value = grainScale;
-    u.uGrainAnimated.value = grainAnimated ? 1.0 : 0.0;
-    u.uContrast.value = contrast;
-    u.uGamma.value = gamma;
-    u.uSaturation.value = saturation;
-    u.uCenterOffset.value = new Float32Array([centerX, centerY]);
-    u.uZoom.value = zoom;
-    u.uColor1.value = new Float32Array(hexToRgb(color1));
-    u.uColor2.value = new Float32Array(hexToRgb(color2));
-    u.uColor3.value = new Float32Array(hexToRgb(color3));
+  // sync props to uniforms (no context rebuild)
+  useEffect(() => {
+    ctlRef.current?.update();
   }, [
     timeSpeed,
     colorBalance,

@@ -75,6 +75,8 @@
 .vdt-progress::before { content: ""; position: absolute; left: 0; right: 0; height: 3px; border-radius: 3px; background: rgba(236, 235, 231, 0.18); }
 .vdt-progress i { position: relative; height: 3px; border-radius: 3px; background: var(--vdt-warm); }
 .vdt-time { margin-right: auto; color: var(--vdt-mut); }
+.vdt-time.vdt-vol { margin-right: 0; min-width: 8ch; text-align: center; }
+.vdt-pill:disabled { opacity: .4; cursor: default; border-color: var(--vdt-line); }
 
 .vdt.is-quiet { cursor: none; }
 .vdt.is-quiet .vdt-bar { opacity: 0; transform: translate(-50%, 12px); pointer-events: none; }

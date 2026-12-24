@@ -1,6 +1,15 @@
 import { useRef, useEffect } from "react";
 import { Renderer, Program, Mesh, Triangle, Vec2 } from "ogl";
+import { requestContext, dropContext } from "./glContextPool";
 import "./DarkVeil.css";
+
+// The look was tuned with the canvas at min(devicePixelRatio, 2) while uResolution stayed in CSS pixels, so the
+// pattern's scale follows the screen density. It is now drawn at no more than 1.5x (this network shader costs a
+// lot per pixel) with uResolution scaled to keep exactly the same mapping, and at most 30 frames a second (it
+// drifts slowly), only while it is on screen and shown.
+const lookDpr = () => Math.min(window.devicePixelRatio || 1, 2);
+const drawDpr = () => Math.min(window.devicePixelRatio || 1, 1.5);
+const FRAME_MS = 1000 / 30;
 
 const vertex = `
 attribute vec2 position;
@@ -75,6 +84,10 @@ void main(){
 }
 `;
 
+/**
+ * `active` (default true): animate while on screen. Pass false while it is not actually shown (e.g. a hover
+ * overlay at opacity 0); its WebGL context is only created once it is first wanted (see glContextPool).
+ */
 export default function DarkVeil({
   hueShift = 25,
   noiseIntensity = 0,
@@ -83,80 +96,238 @@ export default function DarkVeil({
   scanlineFrequency = 0,
   warpAmount = 1.5,
   resolutionScale = 1,
+  active = true,
   className = "",
 }) {
   const ref = useRef(null);
+  const ctlRef = useRef(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  // read every frame, so prop changes never rebuild the context
+  const propsRef = useRef(null);
+  propsRef.current = { hueShift, noiseIntensity, scanlineIntensity, speed, scanlineFrequency, warpAmount, resolutionScale };
+
   useEffect(() => {
     const canvas = ref.current;
-    const parent = canvas.parentElement;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return undefined;
 
-    const renderer = new Renderer({
-      dpr: Math.min(window.devicePixelRatio, 2),
-      canvas,
-    });
+    let renderer = null;
+    let program = null;
+    let mesh = null;
+    let loseExt = null;
+    let lost = false;
+    let failed = false;
+    let disposed = false;
+    let relost = 0; // contexts asked for again after a loss from outside (bounded)
+    let retryTimer = 0;
+    let raf = 0;
+    let last = 0;
+    let inView = false;
+    let pageVisible = !document.hidden;
+    let scanK = 1;
+    const start = performance.now();
 
-    const gl = renderer.gl;
-    const geometry = new Triangle(gl);
+    const wanted = () => activeRef.current && inView && pageVisible;
 
-    const program = new Program(gl, {
-      vertex,
-      fragment,
-      uniforms: {
-        uTime: { value: 0 },
-        uResolution: { value: new Vec2() },
-        uHueShift: { value: hueShift },
-        uNoise: { value: noiseIntensity },
-        uScan: { value: scanlineIntensity },
-        uScanFreq: { value: scanlineFrequency },
-        uWarp: { value: warpAmount },
-      },
-    });
-
-    const mesh = new Mesh(gl, { geometry, program });
+    const draw = (now) => {
+      const p = propsRef.current;
+      const u = program.uniforms;
+      u.uTime.value = ((now - start) / 1000) * p.speed;
+      u.uHueShift.value = p.hueShift;
+      u.uNoise.value = p.noiseIntensity;
+      u.uScan.value = p.scanlineIntensity;
+      u.uScanFreq.value = p.scanlineFrequency * scanK;
+      u.uWarp.value = p.warpAmount;
+      renderer.render({ scene: mesh });
+    };
 
     const resize = () => {
-      if (!parent) return;
+      if (!program || lost) return;
+      const rs = propsRef.current.resolutionScale;
       const w = parent.clientWidth,
         h = parent.clientHeight;
-      renderer.setSize(w * resolutionScale, h * resolutionScale);
-      program.uniforms.uResolution.value.set(w, h);
+      renderer.setSize(w * rs, h * rs);
+      const k = renderer.dpr / lookDpr();
+      scanK = 1 / k;
+      program.uniforms.uResolution.value.set(w * k, h * k);
+      draw(performance.now());
     };
 
-    const resizeObserver = new ResizeObserver(() => {
+    const loop = (now) => {
+      raf = requestAnimationFrame(loop);
+      if (now - last < FRAME_MS - 1) return;
+      last = now;
+      draw(now);
+    };
+
+    const stop = () => {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+
+    const sync = () => {
+      if (disposed) return;
+      const want = wanted();
+      if (want || raf) holder.lastUsed = performance.now();
+      if (!program || lost) {
+        if (want && !failed) requestContext(holder);
+        else dropContext(holder);
+        stop();
+        return;
+      }
+      if (want) {
+        if (!raf) raf = requestAnimationFrame(loop);
+      } else {
+        stop();
+      }
+    };
+
+    // a renderer + program on the canvas's (new or restored) context
+    const build = () => {
+      try {
+        renderer = new Renderer({ dpr: drawDpr(), canvas });
+      } catch {
+        renderer = null;
+      }
+      const gl = renderer?.gl;
+      if (!gl) {
+        renderer = null;
+        failed = true;
+        return false;
+      }
+      loseExt = gl.getExtension("WEBGL_lose_context");
+      const geometry = new Triangle(gl);
+      program = new Program(gl, {
+        vertex,
+        fragment,
+        uniforms: {
+          uTime: { value: 0 },
+          uResolution: { value: new Vec2() },
+          uHueShift: { value: propsRef.current.hueShift },
+          uNoise: { value: propsRef.current.noiseIntensity },
+          uScan: { value: propsRef.current.scanlineIntensity },
+          uScanFreq: { value: propsRef.current.scanlineFrequency },
+          uWarp: { value: propsRef.current.warpAmount },
+        },
+      });
+      mesh = new Mesh(gl, { geometry, program });
+      lost = false;
       resize();
-    });
+      sync();
+      return true;
+    };
+
+    const holder = {
+      lastUsed: 0,
+      inUse: () => wanted(),
+      // first time: make the context; after it was given back: restore it (rebuilt in onRestored)
+      create: () => {
+        if (disposed || failed) return false;
+        if (!renderer) return build();
+        if (lost) {
+          try {
+            loseExt?.restoreContext();
+          } catch {
+            /* not restorable */
+          }
+        }
+        return true;
+      },
+      release: () => {
+        stop();
+        if (renderer && !lost) {
+          lost = true;
+          try {
+            loseExt?.loseContext();
+          } catch {
+            /* already lost */
+          }
+        }
+      },
+    };
+
+    const onLost = (e) => {
+      e.preventDefault(); // allows restoring it
+      // release() marks it lost before giving it back, and the pool has let go of it already then
+      const fromOutside = !lost;
+      lost = true;
+      stop();
+      if (!fromOutside) return;
+      // lost from outside (GPU reset, the browser's context limit): no longer a live context. The browser
+      // restores a reset context by itself (onRestored); otherwise ask the pool again shortly if it is still
+      // shown (a few times at most) rather than staying blank until the next scroll / tab switch
+      dropContext(holder);
+      clearTimeout(retryTimer);
+      if (relost < 3) {
+        relost += 1;
+        retryTimer = setTimeout(sync, 1000 * relost);
+      }
+    };
+    const onRestored = () => {
+      if (disposed) return;
+      // the restored context needs a fresh renderer (its state cache) and program
+      renderer = null;
+      program = null;
+      mesh = null;
+      build();
+      // (restored by the browser after a loss from outside: count it in the pool again; no-op otherwise)
+      if (!failed) requestContext(holder);
+    };
+    canvas.addEventListener("webglcontextlost", onLost);
+    canvas.addEventListener("webglcontextrestored", onRestored);
+
+    const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(parent);
 
-    const start = performance.now();
-    let frame = 0;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        inView = entry.isIntersecting;
+        sync();
+      },
+      { threshold: 0, rootMargin: "100px" },
+    );
+    io.observe(canvas);
 
-    const loop = () => {
-      program.uniforms.uTime.value =
-        ((performance.now() - start) / 1000) * speed;
-      program.uniforms.uHueShift.value = hueShift;
-      program.uniforms.uNoise.value = noiseIntensity;
-      program.uniforms.uScan.value = scanlineIntensity;
-      program.uniforms.uScanFreq.value = scanlineFrequency;
-      program.uniforms.uWarp.value = warpAmount;
-      renderer.render({ scene: mesh });
-      frame = requestAnimationFrame(loop);
+    const onVisibility = () => {
+      pageVisible = !document.hidden;
+      sync();
     };
+    document.addEventListener("visibilitychange", onVisibility);
 
-    loop();
+    ctlRef.current = { sync, resize };
 
     return () => {
-      cancelAnimationFrame(frame);
+      disposed = true;
+      clearTimeout(retryTimer);
+      ctlRef.current = null;
+      stop();
+      io.disconnect();
       resizeObserver.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      canvas.removeEventListener("webglcontextlost", onLost);
+      canvas.removeEventListener("webglcontextrestored", onRestored);
+      dropContext(holder);
+      // free the GPU memory now rather than when the canvas is garbage collected
+      if (renderer && !lost) {
+        try {
+          loseExt?.loseContext();
+        } catch {
+          /* already lost */
+        }
+      }
     };
-  }, [
-    hueShift,
-    noiseIntensity,
-    scanlineIntensity,
-    speed,
-    scanlineFrequency,
-    warpAmount,
-    resolutionScale,
-  ]);
+  }, []);
+
+  useEffect(() => {
+    ctlRef.current?.sync();
+  }, [active]);
+
+  useEffect(() => {
+    ctlRef.current?.resize();
+  }, [resolutionScale]);
 
   return <canvas ref={ref} className={`darkveil-canvas ${className}`} />;
 }

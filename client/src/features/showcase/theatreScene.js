@@ -378,6 +378,7 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
   //  · 'html': a <video> drawn onto the curved screen as a texture
   //  · 'yt':   a YouTube player (an iframe can't be a WebGL texture), laid over the screen with CSS3DRenderer
   let player = null, vtex = null, muted = false; // muted: the viewer's choice, kept across films
+  let volume = 1; // 0..1, also kept across films
   let css = null, ytK = 0; // CSS3D layer (made on first YouTube film) · YouTube picture fade
   function unloadVideo() {
     if (!player) return;
@@ -387,7 +388,7 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
   function htmlPlayer(film) {
     const v = document.createElement('video');
     if (crossOrigin(film.video_url)) v.crossOrigin = 'anonymous';
-    v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.muted = muted;
+    v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.muted = muted; v.volume = volume;
     v.src = film.video_url;
     const p = {
       kind: 'html', el: v,
@@ -398,7 +399,7 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
         // sound refused (no user gesture yet): play this film muted, but keep the viewer's choice for the next one
         v.play().catch(() => { if (player !== p) return; v.muted = true; v.play().catch(() => {}); report(true); });
       },
-      pause() { v.pause(); }, setMuted(m) { v.muted = m; }, seek(t) { v.currentTime = t; },
+      pause() { v.pause(); }, setMuted(m) { v.muted = m; }, setVolume(x) { v.volume = x; }, seek(t) { v.currentTime = t; },
       destroy() { v.pause(); v.removeAttribute('src'); v.load(); },
     };
     v.addEventListener('ended', () => { if (player === p) on.ended?.(); });
@@ -442,6 +443,7 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
       play() { want = true; yt?.playVideo?.(); report(true); },
       pause() { want = false; yt?.pauseVideo?.(); report(true); },
       setMuted(m) { mute = m; if (yt?.mute) { if (m) yt.mute(); else yt.unMute(); } },
+      setVolume(x) { yt?.setVolume?.(Math.round(x * 100)); },
       seek(t) { yt?.seekTo?.(t, true); },
       destroy() { dead = true; clearTimeout(guard); try { yt?.destroy?.(); } catch { /* already gone */ } scene.remove(obj); wrap.remove(); },
     };
@@ -456,6 +458,7 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
             if (dead) return;
             const f = yt.getIframe?.(); if (f) { f.style.pointerEvents = 'none'; f.tabIndex = -1; }
             if (mute) yt.mute(); else yt.unMute();
+            yt.setVolume?.(Math.round(volume * 100));
             if (want) yt.playVideo();
             // if the browser refused sound, YouTube just doesn't start: try again muted (the Sound on button undoes it)
             guard = setTimeout(() => { if (!dead && want && state !== 1 && state !== 3) { mute = true; yt.mute(); yt.playVideo(); report(true); } }, 2500);
@@ -499,7 +502,7 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
   }
   function report(force) {
     const p = player;
-    const s = { mode, index, paused: p ? p.paused : true, time: p?.time || 0, duration: p?.duration || 0, muted: p ? p.muted : muted, silent: !!p?.silent, loading: !!p?.loading };
+    const s = { mode, index, paused: p ? p.paused : true, time: p?.time || 0, duration: p?.duration || 0, muted: p ? p.muted : muted, volume, silent: !!p?.silent, loading: !!p?.loading };
     if (force || mode === 'playing') on.state?.(s);
   }
   function pressFx(action) {
@@ -684,6 +687,13 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
     stop() { if (mode === 'playing') stop(); },
     select(i) { select(i); },
     setMuted(v) { muted = !!v; player?.setMuted(muted); report(true); },
+    // turning the volume up from silence also unmutes
+    setVolume(v) {
+      volume = Math.round(clamp(Number(v) || 0) * 10) / 10;
+      player?.setVolume(volume);
+      if (volume > 0 && (muted || player?.muted)) { muted = false; player?.setMuted(false); }
+      report(true);
+    },
     seek(f) { if (player?.duration) player.seek(clamp(f) * player.duration); },
     setFilms(next, i = 0) {
       unloadVideo(); mode = 'remote';
