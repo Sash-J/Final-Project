@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import ConfirmationModal from "../components/common/ConfirmationModal";
 
 const ModalContext = createContext();
@@ -13,7 +13,8 @@ export const ModalProvider = ({ children }) => {
     onCancel: () => {},
   });
 
-  const showConfirm = (message) => {
+  // stable, so opening / closing the confirmation does not re-render every useModal() consumer
+  const showConfirm = useCallback((message) => {
     return new Promise((resolve) => {
       setModalConfig({
         isOpen: true,
@@ -28,10 +29,12 @@ export const ModalProvider = ({ children }) => {
         },
       });
     });
-  };
+  }, []);
+
+  const value = useMemo(() => ({ showConfirm }), [showConfirm]);
 
   return (
-    <ModalContext.Provider value={{ showConfirm }}>
+    <ModalContext.Provider value={value}>
       {children}
       <ConfirmationModal
         isOpen={modalConfig.isOpen}

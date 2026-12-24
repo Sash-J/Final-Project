@@ -19,6 +19,31 @@ const CompositeBentoCard = ({
   ).current;
   const [maskDims, setMaskDims] = useState(null);
 
+  // The gradient overlay is only seen while the card is hovered (it sits at opacity 0 otherwise), so its WebGL
+  // effects only run then: `overlayHover` follows the pointer, held a little past leaving for the fade-out.
+  // Some wrappers force the overlay visible with CSS (e.g. the equipment modal); then it always runs.
+  const [overlayHover, setOverlayHover] = useState(false);
+  const [overlayAlways, setOverlayAlways] = useState(false);
+  const overlayOffTimer = useRef(0);
+  useEffect(() => {
+    const card = cardRef.current;
+    const group = card?.querySelector(".grainient-group");
+    if (card && group) {
+      if (card.matches(":hover")) setOverlayHover(true);
+      else if (parseFloat(getComputedStyle(group).opacity) > 0.01) setOverlayAlways(true);
+    }
+    return () => clearTimeout(overlayOffTimer.current);
+  }, []);
+  const onPointerEnter = () => {
+    clearTimeout(overlayOffTimer.current);
+    setOverlayHover(true);
+  };
+  const onPointerLeave = () => {
+    clearTimeout(overlayOffTimer.current);
+    overlayOffTimer.current = setTimeout(() => setOverlayHover(false), 450);
+  };
+  const overlayActive = overlayAlways || overlayHover;
+
   useEffect(() => {
     if (!singleOverlay || !cardRef.current) return;
 
@@ -76,20 +101,30 @@ const CompositeBentoCard = ({
     };
   }, [singleOverlay]);
 
+  // pointer position for the overlays (--mouse-x / --mouse-y), written at most once a frame, all reads before
+  // all writes (reading a rect right after writing a style forced a full layout per overlay on every mousemove)
+  const pointerRef = useRef({ x: 0, y: 0, raf: 0 });
+  useEffect(() => () => cancelAnimationFrame(pointerRef.current.raf), []);
   const handleMouseMove = (e) => {
-    if (!cardRef.current) return;
-    const cards = cardRef.current.querySelectorAll(".spotlight-overlay");
-    cards.forEach((card) => {
-      const rect = card.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      card.style.setProperty("--mouse-x", `${x}px`);
-      card.style.setProperty("--mouse-y", `${y}px`);
+    const p = pointerRef.current;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (p.raf) return;
+    p.raf = requestAnimationFrame(() => {
+      p.raf = 0;
+      if (!cardRef.current) return;
+      const overlays = Array.from(cardRef.current.querySelectorAll(".spotlight-overlay"));
+      const rects = overlays.map((el) => el.getBoundingClientRect());
+      overlays.forEach((el, i) => {
+        el.style.setProperty("--mouse-x", `${p.x - rects[i].left}px`);
+        el.style.setProperty("--mouse-y", `${p.y - rects[i].top}px`);
+      });
     });
   };
 
   const currentUrl =
-    typeof window !== "undefined" ? window.location.href.split("#")[0] : "";
+    singleOverlay && typeof window !== "undefined" ? window.location.href.split("#")[0] : "";
+  const overlayProps = { className: "spotlight-overlay", active: overlayActive };
 
   return (
     <div
@@ -97,6 +132,8 @@ const CompositeBentoCard = ({
       onClick={onClick}
       ref={cardRef}
       onMouseMove={handleMouseMove}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
     >
       {singleOverlay && maskDims && (
         <svg
@@ -226,11 +263,9 @@ const CompositeBentoCard = ({
         >
           <div style={{ position: "absolute", inset: 0 }}>
             {overlayComponent ? (
-              React.cloneElement(overlayComponent, {
-                className: "spotlight-overlay",
-              })
+              React.cloneElement(overlayComponent, overlayProps)
             ) : (
-              <Grainient className="spotlight-overlay" />
+              <Grainient {...overlayProps} />
             )}
           </div>
         </div>
@@ -238,39 +273,31 @@ const CompositeBentoCard = ({
         <div className="composite-bg-container grainient-group">
           <div className="grainient-mask grainient-mask-3">
             {overlayComponent ? (
-              React.cloneElement(overlayComponent, {
-                className: "spotlight-overlay",
-              })
+              React.cloneElement(overlayComponent, overlayProps)
             ) : (
-              <Grainient className="spotlight-overlay" />
+              <Grainient {...overlayProps} />
             )}
           </div>
           <div className="grainient-mask grainient-mask-1">
             {overlayComponent ? (
-              React.cloneElement(overlayComponent, {
-                className: "spotlight-overlay",
-              })
+              React.cloneElement(overlayComponent, overlayProps)
             ) : (
-              <Grainient className="spotlight-overlay" />
+              <Grainient {...overlayProps} />
             )}
           </div>
           <div className="grainient-mask grainient-mask-2">
             {overlayComponent ? (
-              React.cloneElement(overlayComponent, {
-                className: "spotlight-overlay",
-              })
+              React.cloneElement(overlayComponent, overlayProps)
             ) : (
-              <Grainient className="spotlight-overlay" />
+              <Grainient {...overlayProps} />
             )}
           </div>
           <div className="composite-bridge-wrapper">
             <div className="grainient-mask grainient-mask-bridge">
               {overlayComponent ? (
-                React.cloneElement(overlayComponent, {
-                  className: "spotlight-overlay",
-                })
+                React.cloneElement(overlayComponent, overlayProps)
               ) : (
-                <Grainient className="spotlight-overlay" />
+                <Grainient {...overlayProps} />
               )}
             </div>
           </div>

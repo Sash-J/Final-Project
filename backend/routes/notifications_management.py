@@ -26,6 +26,48 @@ def create_notification(user_id, message, msg_type="info"):
         conn.close()
 
 
+def create_notifications(user_ids, message, msg_type="info"):
+    """Insert the same notification for several users with one statement and one commit.
+
+    Fanning out with create_notification() took a pooled connection and a commit per recipient,
+    so a broadcast to N users cost N round trips while the request waited. If the statement is
+    refused (e.g. one recipient was deleted meanwhile) nothing was written, and it falls back to
+    one insert per user, so one bad row does not drop everyone's notification.
+    """
+    ids = [uid for uid in dict.fromkeys(user_ids) if uid is not None]
+    if not ids:
+        return True
+    conn = get_connection()
+    cursor = conn.cursor()
+    try:
+        try:
+            cursor.executemany(
+                "INSERT INTO notifications (user_id, message, type) VALUES (%s, %s, %s)",
+                [(uid, message, msg_type) for uid in ids],
+            )
+        except Exception as e:
+            print(f"Error creating notifications in one batch, retrying one by one: {e}")
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        else:
+            try:
+                conn.commit()
+                return True
+            except Exception as e:
+                # the server may have committed before the error reached us: inserting the rows
+                # again one by one could notify everyone twice
+                print(f"Error committing notifications: {e}")
+                return False
+    finally:
+        # (released before the fallback takes connections of its own: the pool is small)
+        cursor.close()
+        conn.close()
+    results = [create_notification(uid, message, msg_type) for uid in ids]
+    return all(results)
+
+
 def notify_all_admins(message, msg_type="info"):
     """Broadcasts a notification to all users with the 'admin' role."""
     conn = get_connection()
@@ -39,15 +81,15 @@ def notify_all_admins(message, msg_type="info"):
             WHERE LOWER(r.name) = 'admin' OR LOWER(u.role) = 'admin'
         """)
         admins = cursor.fetchall()
-        for admin in admins:
-            create_notification(admin["id"], message, msg_type)
-        return True
     except Exception as e:
         print(f"Error notifying admins: {e}")
         return False
     finally:
+        # (released before the inserts take a connection: the pool is small)
         cursor.close()
         conn.close()
+    create_notifications([admin["id"] for admin in admins], message, msg_type)
+    return True
 
 
 def notify_project_stakeholders(
@@ -71,8 +113,7 @@ def notify_project_stakeholders(
     if exclude_user_id:
         all_targets.discard(exclude_user_id)
 
-    for target_id in all_targets:
-        create_notification(target_id, message, msg_type)
+    create_notifications(all_targets, message, msg_type)
 
     return True
 

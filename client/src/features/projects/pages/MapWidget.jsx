@@ -92,10 +92,16 @@ const parseRoutes = (rawRoutes, defaultLocation) => {
   ];
 };
 
+// Driving distances by request URL: the same stops always give the same distance, so routes already measured
+// (re-opening the editor, undoing an edit) don't go back to the public router. Bounded, oldest out first.
+const osrmCache = new Map();
+const OSRM_CACHE_MAX = 200;
+
 // Helper to fetch actual driving distance via OSRM API
-const fetchRouteDistancesOSRM = async (routes) => {
+const fetchRouteDistancesOSRM = async (routes, signal) => {
   const routeInfo = {};
   for (const route of routes) {
+    if (signal?.aborted) break;
     if (!route.locations || route.locations.length < 2) {
       routeInfo[route.id] = null;
       continue;
@@ -117,7 +123,11 @@ const fetchRouteDistancesOSRM = async (routes) => {
       }
 
       const url = `https://router.project-osrm.org/route/v1/driving/${coords.join(";")}?overview=false`;
-      const response = await fetch(url);
+      if (osrmCache.has(url)) {
+        routeInfo[route.id] = osrmCache.get(url);
+        continue;
+      }
+      const response = await fetch(url, { signal });
       const data = await response.json();
 
       if (data.code === "Ok" && data.routes && data.routes.length > 0) {
@@ -131,8 +141,12 @@ const fetchRouteDistancesOSRM = async (routes) => {
           distance: (data.routes[0].distance / 1000).toFixed(1),
           duration: h > 0 ? `${h} hr ${m} min` : `${m} min`,
         };
+        osrmCache.set(url, routeInfo[route.id]);
+        if (osrmCache.size > OSRM_CACHE_MAX) osrmCache.delete(osrmCache.keys().next().value);
       }
     } catch (error) {
+      // superseded by a newer edit: stop measuring, the newer request takes over
+      if (error?.name === "AbortError") break;
       console.error("Failed to fetch OSRM distance:", error);
     }
   }
@@ -257,6 +271,9 @@ const MapWidget = ({
   const [canScrollUp, setCanScrollUp] = useState(false);
   const [canScrollDown, setCanScrollDown] = useState(false);
   const [routeDistances, setRouteDistances] = useState({});
+  // set by edits that come in bursts (typing an address, dragging a stop): the distance lookup then waits for
+  // the edits to settle instead of going out on every keystroke or swap
+  const osrmSettleRef = useRef(false);
 
   // --- Route State Helpers ---
   const updateRoute = (routeId, updates) => {
@@ -266,6 +283,7 @@ const MapWidget = ({
   };
 
   const updateLocation = (routeId, locationId, updates) => {
+    if ("address" in updates) osrmSettleRef.current = true;
     setEditRoutes((prev) =>
       prev.map((r) => {
         if (r.id !== routeId) return r;
@@ -307,6 +325,7 @@ const MapWidget = ({
   };
 
   const reorderLocations = (routeId, newLocationsArray) => {
+    osrmSettleRef.current = true;
     setEditRoutes((prev) =>
       prev.map((r) =>
         r.id === routeId ? { ...r, locations: newLocationsArray } : r,
@@ -321,15 +340,37 @@ const MapWidget = ({
     return `Stopover ${index}`;
   };
 
+  // Driving distances depend only on each route's stops, not on its name, time, date or vehicle. The lookup is
+  // keyed on the stops alone: it used to send a full round of requests to the public OSRM router on every
+  // keystroke anywhere in the editor (never cancelled, so they queued up), and each reply re-rendered the list.
+  const osrmKey = useMemo(
+    () =>
+      JSON.stringify(
+        editRoutes.map((r) => [r.id, (r.locations || []).map((loc) => loc.address || "")]),
+      ),
+    [editRoutes],
+  );
+
   useEffect(() => {
     let isMounted = true;
-    fetchRouteDistancesOSRM(editRoutes).then((dists) => {
-      if (isMounted) setRouteDistances(dists);
-    });
+    const controller = new AbortController();
+    const routes = JSON.parse(osrmKey).map(([id, addresses]) => ({
+      id,
+      locations: addresses.map((address) => ({ address })),
+    }));
+    const delay = osrmSettleRef.current ? 400 : 0;
+    osrmSettleRef.current = false;
+    const timer = setTimeout(() => {
+      fetchRouteDistancesOSRM(routes, controller.signal).then((dists) => {
+        if (isMounted) setRouteDistances(dists);
+      });
+    }, delay);
     return () => {
       isMounted = false;
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [editRoutes]);
+  }, [osrmKey]);
 
   const checkScroll = () => {
     if (sidebarRef.current) {

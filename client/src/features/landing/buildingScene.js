@@ -155,7 +155,8 @@ const ZONES = [
     cam:{ox:0,oy:1.7,oz:11.5,lx:1,ly:4.4,lz:-8}, k:'03 · Our mission',
     h:'Every track <em>deserves</em> a world.', p:'We treat a song like architecture: a space with weight, light and silence that you can walk into.' },
   { id:'projects', name:'Projects', H:14, back:15, fog:[0x0b1016,.02],
-    cam:{ox:0,oy:2.1,oz:10.5,lx:.8,ly:3.1,lz:-8}, k:'04 · Our projects',
+    // looks straight down the room's centre line: the door, the man (stopped at cx) and the track dot line up
+    cam:{ox:0,oy:2.1,oz:10.5,lx:0,ly:3.1,lz:-8}, k:'04 · Our projects',
     h:'Step onto <em>the set.</em>', p:'Eight worlds built for eight artists. Walk through the glowing door to see them live.', set:true },
   { id:'about', name:'About', H:10, back:12, fog:[0x0d0d0e,.019],
     cam:{ox:0,oy:1.9,oz:10,lx:.4,ly:2.8,lz:-14}, k:'05 · About us',
@@ -169,6 +170,7 @@ const ZONES = [
     h:'Bring us <em>the track.</em>', p:'Tell us about the song, the date and the feeling. We answer within two working days.', contact:true },
 ];
 ZONES.forEach((z, i) => { z.cx = i * W; z.stop = z.cx - 2; });
+ZONES[3].stop = ZONES[3].cx; // Projects: he stops dead centre of the door
 ZONES[4].stop = ZONES[4].cx - 2.6;
 ZONES[6].stop = ZONES[6].cx + 1; // Contact: he stands left of the wall, clear of the copy panel
 // the Vision and Mission rooms are looked up by id, so their order in ZONES can change freely
@@ -474,10 +476,9 @@ const BH_SPIN = { x: 0, y: 0, tx: 0, ty: 0 };
   const screenMat = gal.clone();
   shaftMats.push(screenMat); GAL.screen = screenMat;
   const gm = new THREE.Mesh(new THREE.PlaneGeometry(GAL.w, GAL.h), screenMat); GAL.x = cx - 6; GAL.z = -z.back + .02; gm.position.set(GAL.x, GAL.y, GAL.z); scene.add(gm);
-  // (press and drag on it to turn the black hole round and tilt it over / under its disk)
-  gm.userData = { kind: 'blackhole', label: 'Drag to turn the black hole' }; hits.push(gm);
+  // (fixed in place: not a hit target, so it can't be dragged / turned from the lobby)
   boxE(cx - 14.2, cx + 2.2, 9.2, 9.5, -z.back, -z.back + .3, M.black);
-  point(cx - 6, 4, -12, 18, 0xbfa080, 18); // warm spill from the accretion disk
+  point(cx - 6, 4, -12, 18, 0x8fa4c8, 18); // cool spill in front of the black hole screen
   // freestanding wall with the name
   box(9, z.H, 1.2, cx + 8.6, z.H / 2, -12, M.wall);
   // studio logo carved into the name wall: the logo's alpha is used as a recess mask over the same
@@ -486,16 +487,19 @@ const BH_SPIN = { x: 0, y: 0, tx: 0, ty: 0 };
   const logoMat = carveMat(tex(logoUrl), LOGO.x, LOGO.y, LOGO.s, LOGO.s).mat;
   const logo = new THREE.Mesh(new THREE.PlaneGeometry(LOGO.s, LOGO.s), logoMat);
   logo.position.set(LOGO.x, LOGO.y, -11.395); logo.receiveShadow = true; scene.add(logo);
-  // raking light grazing down the wall so the carved edges read
-  spot(cx + 5.4, 11.6, -4.5, LOGO.x + .4, 5.6, -11.4, 520, .5, 0xfff0dc, 1);
-  point(cx + 6, 3, -6, 22, 0xfff1dc, 16);
+  // raking light grazing down the wall so the carved edges read. It casts no shadows, so its range ends just
+  // behind the wall (~10 m to the logo, ~14 m to the far edge of the pool): otherwise the beam passes through
+  // the wall and leaves a pool on the back wall beside it. (Intensity raised to make up for the range falloff.)
+  spot(cx + 5.4, 11.6, -4.5, LOGO.x + .4, 5.6, -11.4, 900, .5, 0xdce8ff, 1).distance = 14;
+  point(cx + 6, 3, -6, 22, 0xdde7ff, 16);
 }
 
 /* one board for every room's name: a dark housing with a little VHS screen showing the room's name in big letters (warm/cool
    colour fringes, horizontal smear, scanlines, tracking noise) and a small "VDV · …" caption beneath it.
-   x, y: centre of the board; z: the face of the wall it hangs on */
-function vhsBoard(x, y, z, title, caption) {
-  box(5.4, 1.2, .25, x, y, z + .14, M.black);
+   x, y: centre of the board; z: the face of the wall it hangs on; ry: yaw of that face (for slightly turned slabs) */
+function vhsBoard(x, y, z, title, caption, ry = 0) {
+  const sy = Math.sin(ry), cy = Math.cos(ry);
+  box(5.4, 1.2, .25, x + .14 * sy, y, z + .14 * cy, M.black, ry);
   const c = document.createElement('canvas'); c.width = 1024; c.height = 198; const g = c.getContext('2d'); // same aspect as the screen plane
   const tt = new THREE.CanvasTexture(c); tt.anisotropy = 8;
   // red channel = the big letters, green channel = the caption (so the shader can treat them differently)
@@ -540,7 +544,7 @@ function vhsBoard(x, y, z, title, caption) {
       }`,
   });
   shaftMats.push(vhs);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(5.16, 1.0), vhs); scr.position.set(x, y, z + .27); scene.add(scr);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(5.16, 1.0), vhs); scr.position.set(x + .27 * sy, y, z + .27 * cy); scr.rotation.y = ry; scene.add(scr);
   draw(); scr.userData.draw = draw; signs.push(scr); // redrawn once the web fonts arrive
   return scr;
 }
@@ -552,9 +556,9 @@ function vhsBoard(x, y, z, title, caption) {
   const strip = (x, w) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, z.back + 4).rotateX(Math.PI / 2), glow(2.4, 2.45, 2.6)); m.position.set(cx + x, z.H + 1.2, -z.back / 2 + 1); scene.add(m); };
   strip(-3.05, 1.5); strip(5.95, 1.1);
   shaft(cx - 2.6, 0, z.H, -5.5, 1, 1.25, .75, 8.5, 0xe8eeff, .13, -.06);
-  shaft(cx + 6.4, 0, z.H, -6.5, 1, 1.2, .55, 8, 0xffe2b8, .11, -.05);
+  shaft(cx + 6.4, 0, z.H, -6.5, 1, 1.2, .55, 8, 0xd6e4ff, .11, -.05);
   spot(cx - 3.4, z.H + 3, -5.5, cx - 1.8, 0, -4, 1500, .32, 0xeef2ff, .6);
-  spot(cx + 5.8, z.H + 3, -6.5, cx + 7, 0, -5, 1100, .3, 0xffdcae, .6);
+  spot(cx + 5.8, z.H + 3, -6.5, cx + 7, 0, -5, 1100, .3, 0xd2e0ff, .6);
   backWall(z);
   box(12, 1.6, 8.5, cx - 6.5, 9.4, -9.5, M.wall, .08);
   box(9, 1.3, 6, cx + 3.5, 6.2, -10.5, M.wall, -.05);
@@ -562,8 +566,9 @@ function vhsBoard(x, y, z, title, caption) {
   box(1.2, z.H, 8, cx + 10, z.H / 2, -8.5, M.wall);
   box(9, 16, 1, cx - 10, 6, -6.5, M.dark, .55, .32);
   box(5, .9, 4, cx + 9.5, 3.2, -6.4, M.wall);
-  vhsBoard(cx - 1.5, 3.4, -z.back, 'MISSION', 'VDV · OUR MISSION');
-  point(cx + 1, 3, -6, 16, 0xfff1dc, 16);
+  // hung on the front face of the low cantilevered slab above (box(9, 1.3, 6, cx + 3.5, 6.2, -10.5, …, -.05))
+  vhsBoard(cx + 3.5 + 3 * Math.sin(-.05), 6.2, -10.5 + 3 * Math.cos(-.05), 'MISSION', 'VDV · OUR MISSION', -.05);
+  point(cx + 1, 3, -6, 16, 0xdde7ff, 16);
 }
 
 /* ===== 02 VISION: one spiral ramp around a round stage, climbing out through the oculus ===== */
@@ -612,15 +617,15 @@ function sweep(r0, r1, a0, a1, y0, y1, th, cz, cx, N = 96, mat = null) {
   const c2 = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, .45, 96), M.wall); c2.position.set(cx, .675, cz);
   c1.receiveShadow = c2.receiveShadow = true; scene.add(c1, c2);
   // one continuous helix (a view only, nobody walks it): it starts on the floor at the front, passes behind the
-  // stage, crosses the front again high up and leaves through the oculus. A warm light line runs along its outer edge.
+  // stage, crosses the front again high up and leaves through the oculus. A cool light line runs along its outer edge.
   const A0 = Math.PI * .5, A1 = Math.PI * 4, Y0 = .04, Y1 = z.H + .8;
   sweep(RI, RO, A0, A1, Y0, Y1, .7, cz, cx, 320);
-  const line = glow(1.6, 1.2, .8); line.side = THREE.DoubleSide;
+  const line = glow(.8, 1.2, 1.6); line.side = THREE.DoubleSide;
   sweep(RO - .16, RO - .04, A0, A1, Y0 + .012, Y1 + .012, .01, cz, cx, 320, line);
   box(1.4, z.H, 1.4, cx - 9.2, z.H / 2, cz - 3.5, M.dark);
   box(1.4, z.H, 1.4, cx + 9.2, z.H / 2, cz - 3.5, M.dark);
   vhsBoard(cx, 7.4, -z.back, 'VISION', 'VDV · OUR VISION');
-  point(cx, 2.5, -3, 12, 0xfff1dc, 14);
+  point(cx, 2.5, -3, 12, 0xdde7ff, 14);
 }
 
 /* Lines of 3D letters (Vision's line over its podium, Mission's three sentences). Each letter floats somewhere
@@ -633,10 +638,11 @@ const loadLetterFont = () => letterFont || (letterFont = new Promise(res =>
   new FontLoader().load(`${assetBase}/fonts/helvetiker_bold.typeface.json`, res, undefined, () => res(null))));
 const letterGeos = {};
 // zone: the room; lines: the text, one entry per line; S: letter size (m);
-// at(aspect) → [x, y, z, scale] where the finished text rests; scatter: { cz, rz, y0, y1 } the drift ellipse
-function letterSet(zone, lines, { S, at, scatter }) {
-  const L = { zone, at, sc: scatter, g: new THREE.Group(), L: [], k: 0, a: new V3(), b: new V3(),
-    mat: new THREE.MeshStandardMaterial({ color: 0xece7de, roughness: .38, metalness: .15, emissive: 0xffe2bd, emissiveIntensity: .08 }) };
+// at(aspect) → [x, y, z, scale] where the finished text rests; scatter: { cz, rz, y0, y1 } the drift ellipse;
+// full (optional): [x0, x1] offsets from the room's centre between which the text stays fully built
+function letterSet(zone, lines, { S, at, scatter, full }) {
+  const L = { zone, at, sc: scatter, full, g: new THREE.Group(), L: [], k: 0, a: new V3(), b: new V3(),
+    mat: new THREE.MeshStandardMaterial({ color: 0xece7de, roughness: .38, metalness: .15, emissive: 0xbdd4ff, emissiveIntensity: .08 }) };
   scene.add(L.g); L.g.visible = false; LETTER_SETS.push(L);
   const rnd = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
   loadLetterFont().then(font => {
@@ -673,9 +679,12 @@ const wrapPI = a => ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2
 function letterFrame(L, t, dt) {
   const z = L.zone, n = L.L.length;
   // the build follows his walk: it starts as he steps into the room (from either side) and is complete the moment he
-  // reaches the room's stop
-  const st = z.stop, edge = M_.x < st ? z.cx - W / 2 + .4 : z.cx + W / 2 - .4;
-  const kT = started && !hall && !entering ? clamp((M_.x - edge) / (st - edge) / .97) : 0;
+  // reaches the room's stop, or, for a set with a `full` span, anywhere inside that span (whole there, coming apart
+  // only before and after it)
+  const lo = L.full ? z.cx + L.full[0] : z.stop, hi = L.full ? z.cx + L.full[1] : z.stop;
+  const eL = z.cx - W / 2 + .4, eR = z.cx + W / 2 - .4;
+  const f_ = M_.x < lo ? (M_.x - eL) / (lo - eL) : M_.x > hi ? (eR - M_.x) / (eR - hi) : 1;
+  const kT = started && !hall && !entering ? clamp(f_ / .97) : 0;
   L.k = damp(L.k, kT, 9, dt); if (Math.abs(L.k - kT) < .001) L.k = kT;
   L.g.visible = n > 0 && !hall && Math.abs(zoneF(M_.x) - ZONES.indexOf(z)) < 1.1; // (only drawn in and next to the room)
   if (!L.g.visible) return;
@@ -700,6 +709,8 @@ const lettersFrame = (t, dt) => LETTER_SETS.forEach(L => letterFrame(L, t, dt));
 // (narrower screens get it smaller so it stays inside the frame)
 letterSet(VISION_Z, VISION_Z.h.replace(/<[^>]+>/g, '').toUpperCase().match(/[^.]+\.?/g).map(s => s.trim()).filter(Boolean), {
   S: .72, scatter: { cz: VIS_CZ, rz: .72, y0: 1.6, y1: 13 },
+  // whole from the spiral's front tip to just short of the logo hologram (at +7.4)
+  full: [-6.5, 5.8],
   at: asp => [VISION_Z.cx, 3.35, VIS_CZ, clamp(asp / 1.7, .55, 1) * 1.25],
 });
 // Mission: three sentences in the air in front of the slabs, right of the copy panel (nearer the middle and smaller
@@ -707,6 +718,8 @@ letterSet(VISION_Z, VISION_Z.h.replace(/<[^>]+>/g, '').toUpperCase().match(/[^.]
 const MISSION_LINES = ['EVERY TRACK DESERVES A WORLD.', 'WE BUILD IT FROM LIGHT AND SILENCE.', 'THEN WE LET YOU WALK IN.'];
 letterSet(MISSION_Z, MISSION_LINES, {
   S: .5, scatter: { cz: -4.6, rz: .3, y0: 2.4, y1: 8.2 },
+  // whole from his stop until he reaches the side wall on the right (box at cx + 10); it comes apart only past that
+  full: [-2, 10],
   at: asp => [MISSION_Z.cx + lerp(-1.2, 2, clamp((asp - .8) / .9)), 6.4, -4, clamp(asp / 1.7, .5, 1)],
 });
 
@@ -776,9 +789,14 @@ const TESTIMONIES = [
 // holograms' code), hd: m is a photo hologram (it turns to face the camera), panel: caption, delay: when it powers
 // on }; on: 0 … how long the room has had them on (s)
 const TESTI = { list: [], ring: null, on: 0 };
-// the door as a beacon: blinks fast as you arrive in Projects, then slows to a calm pulse
-// t0: when he arrived, last: when the last flash struck, lux: the door light's resting intensity
-const BEACON = { on: false, t0: 0, last: -9, light: null, lux: 18 };
+// the door as a beacon that calls him in: it starts blinking as he leaves Mission, quickens as he nears the door
+// and goes still once he stands at it. on: blinking, done: he has reached the door (re-armed once he leaves),
+// ph: the blink phase (accumulated, so changes of rate never jump), lux: the door light's resting intensity
+// dim: how far the blinking has taken over (0 … 1, eased)
+const BEACON = { on: false, done: false, ph: 0, dim: 0, light: null, lux: 18 };
+// the fastest the door may ever blink (flashes a second). Large, bright flashes faster than 3 a second can trigger
+// photosensitive seizures (WCAG 2.3.1), and the door fills a big part of the screen, so this is a hard ceiling
+const BEACON_MAX_HZ = 3;
 const REDUCED_MOTION = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 let doorMat;
 {
@@ -1612,7 +1630,7 @@ function holoPhoto({ c, cut, gain }, h, k) {
   const SZ = (F0 + B1) / 2 + .4, sx = cx - X_ + .55;
   rug.position.set(cx - X_ + 2.1, .008, SZ); rug.receiveShadow = true; scene.add(rug);
   // sofa against the left wall, facing into the room
-  // (seat height matched to his legs, so his feet reach the floor when he sits)
+  // (seat height matched to his legs, so his feet reach the floor when he sits; SIT refits the pose to the shortened legs)
   box(.86, .06, 3.2, sx, .03, SZ, M.black);
   rb(1.0, .3, 3.4, sx, .2, SZ, fab, .08);
   rb(.86, .16, 1.6, sx + .06, .42, SZ - .81, fab2, .07); rb(.86, .16, 1.6, sx + .06, .42, SZ + .81, fab2, .07);
@@ -1985,11 +2003,48 @@ function capeMat(U, k) {
 }
 const capeU = () => ({ uTime: { value: 0 }, uSpeed: { value: 0 }, uSit: { value: 0 } });
 const HERO_CAPE = capeU(), capes = [HERO_CAPE];
-function buildAstronaut(root) {
+/* shorter legs: the Xbot's legs are long for the astronaut's big helmet and armour, so the thigh and shin bones are cut to
+   LEG of their length, in the rest pose and in every clip (each bone has its own position track there), and the hips
+   come down by what the legs lost so his feet stay on the floor (their bob and sway scale with the legs). The seated
+   pose is refitted so his hips land on the same seat with his feet on the floor, and the crouch over the coffee table
+   so his feet stay down. Returns the figure's scale k as it was before (so the armour keeps its size) and how much the
+   drop from his neck to the floor shrank (for the cape). */
+const LEG = .75, BOOT = .72; // BOOT: size of the boots (1 = as built for the full-length legs)
+const SIT = { drop: .41, th: 1.45, kn: 1.35, crDrop: .08 }; // (values for the full-length legs)
+function shortenLegs(root, clips) {
+  const J = n => root.getObjectByName(`mixamorig${n}`), Y = n => J(n).getWorldPosition(new V3()).y;
+  root.updateMatrixWorld(true);
+  const k = Y('HeadTop_End') / 1.8, neck = Y('Neck'), hips = J('Hips');
+  const s = Y('Hips') / hips.position.y; // metres per skeleton unit
+  const thigh = J('LeftLeg').position.length() * s, shin = J('LeftFoot').position.length() * s;
+  const Lc = -(J('LeftLeg').position.y + J('LeftFoot').position.y), lost = (1 - LEG) * Lc * s; // straight-leg drop; metres lost
+  const rest = hips.position.clone(), c = rest.y - Lc; // hips scale toward this point (at the ankles)
+  for (const n of ['LeftLeg', 'LeftFoot', 'RightLeg', 'RightFoot']) J(n).position.multiplyScalar(LEG);
+  hips.position.y = c + LEG * Lc;
+  for (const clip of clips) for (const t of clip.tracks) {
+    const [n, p] = t.name.split('.'), v = t.values;
+    if (p !== 'position') continue;
+    if (/^mixamorig(Left|Right)(Leg|Foot)$/.test(n)) for (let i = 0; i < v.length; i++) v[i] *= LEG;
+    else if (n === 'mixamorigHips') for (let i = 0; i < v.length; i += 3) {
+      v[i] = rest.x + (v[i] - rest.x) * LEG; v[i + 1] = c + (v[i + 1] - c) * LEG; v[i + 2] = rest.z + (v[i + 2] - rest.z) * LEG;
+    }
+  }
+  // seated: thighs tipped up by th, knees bent by kn (the shins hang at th - kn); the hips drop onto the seat
+  const shinA = SIT.th - SIT.kn, E0 = thigh * Math.cos(SIT.th) + shin * Math.cos(shinA);
+  const th = Math.acos(clamp((E0 / LEG - shin * Math.cos(shinA)) / thigh, -1, 1));
+  Object.assign(SIT, { drop: SIT.drop - lost, th, kn: th - shinA });
+  // crouch over the table: bending the legs (PT.th / PT.sh) lifts the feet and crDrop lowers him to put them back down;
+  // the shorter legs lift them less, so he drops less (the feet keep the clearance they had)
+  const lift = thigh + shin - thigh * Math.cos(PT.th) - shin * Math.cos(PT.th + PT.sh);
+  SIT.crDrop = Math.max(0, SIT.crDrop - (1 - LEG) * lift);
+  root.updateMatrixWorld(true);
+  return { k, cape: Y('Neck') / neck };
+}
+function buildAstronaut(root, { k, cape: capeK = 1 }) {
   const J = n => root.getObjectByName(`mixamorig${n}`);
   root.updateMatrixWorld(true);
   const P = n => J(n).getWorldPosition(new V3());
-  const k = P('HeadTop_End').y / 1.8; // sizes below are for a 1.8 m figure
+  // (k: sizes below are for a 1.8 m figure; taken before the legs were shortened, so the armour keeps its size)
   const UP = new V3(0, 1, 0), FWD = new V3(0, 0, 1), Q = (from, to) => new THREE.Quaternion().setFromUnitVectors(from, to);
   const ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   // parts are placed in world space (rest pose), then re-parented to their joint keeping that placement
@@ -2060,12 +2115,14 @@ function buildAstronaut(root) {
     ball(`${s}Leg`, .05, C.plate, at(`${s}Leg`, 0, .012, .034), new V3(1, 1.15, .7));
     // hip guard on the outside of each thigh
     ball(`${s}UpLeg`, .07, C.plate, at(`${s}UpLeg`, x * .06, -.02, 0), new V3(.55, 1.15, 1));
-    // boots: white shaft and chunky shoe on a black sole and heel
-    cuff(`${s}Leg`, `${s}Foot`, .8, .05, C.mech);
-    seg(`${s}Leg`, `${s}Foot`, { r: [.062, .068], f: [.8, 1.02], h: .5, mat: C.plate });
-    seg(`${s}Foot`, `${s}Toe_End`, { r: [.072, .062], mat: C.plate, ref: UP, scale: new V3(1.2, 1, .78) });
-    seg(`${s}Foot`, `${s}Toe_End`, { r: [.076, .066], f: [-.3, 1.02], mat: C.suit, ref: UP, scale: new V3(1.25, 1, .34), off: new V3(0, -.045, 0) });
-    ball(`${s}Foot`, .068, C.plate, at(`${s}Foot`, 0, -.01, -.02), new V3(1.1, .95, 1.15));
+    // boots: white shaft and chunky shoe on a black sole and heel. FT scales them down to suit the shortened legs
+    // (shorter toe to heel, slimmer); the sole is moved down by what it lost so it still sits on the floor
+    const FT = BOOT;
+    cuff(`${s}Leg`, `${s}Foot`, .8, .05 * FT, C.mech);
+    seg(`${s}Leg`, `${s}Foot`, { r: [.062 * FT, .068 * FT], f: [.8, 1.02], h: .5, mat: C.plate });
+    seg(`${s}Foot`, `${s}Toe_End`, { r: [.072 * FT, .062 * FT], f: [0, FT], mat: C.plate, ref: UP, scale: new V3(1.2, 1, .78) });
+    seg(`${s}Foot`, `${s}Toe_End`, { r: [.076 * FT, .066 * FT], f: [-.3 * FT, 1.02 * FT], mat: C.suit, ref: UP, scale: new V3(1.25, 1, .34), off: new V3(0, -.045 - .026 * (1 - FT), 0) });
+    ball(`${s}Foot`, .068 * FT, C.plate, at(`${s}Foot`, 0, -.01, -.02 * FT), new V3(1.1, .95, 1.15));
   }
   // holster on the left thigh, on a strap
   const lt = P('LeftUpLeg'), ld = P('LeftLeg').sub(lt), lq = basis(ld);
@@ -2130,7 +2187,7 @@ function buildAstronaut(root) {
   const a0 = 2.2, a1 = Math.PI * 2 - .85;
   const capeAt = (i, v) => {
     const t = i / NA, a = lerp(a0, a1, t), right = Math.max(0, -Math.sin(a));
-    const L = .62 + .55 * ss(0, .55, t) - .22 * ss(.82, 1, t) + (Math.sin(i * 2.3) * .5 + Math.sin(i * 5.7 + 1) * .5) * .05 + (i % 7 === 3 ? .07 : 0);
+    const L = capeK * (.62 + .55 * ss(0, .55, t) - .22 * ss(.82, 1, t) + (Math.sin(i * 2.3) * .5 + Math.sin(i * 5.7 + 1) * .5) * .05 + (i % 7 === 3 ? .07 : 0));
     const rS = .3 + .07 * right, r = lerp(.15, rS, ss(0, .06, v)) + .07 * v + Math.sin(a * 7 + 1.3) * .014 * ss(.1, .6, v);
     return { a, d: v * L, p: new V3(Math.sin(a) * r, -v * L, Math.cos(a) * (.1 + .45 * r)).multiplyScalar(k) };
   };
@@ -2158,7 +2215,7 @@ const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // meshopt-comp
 loadGLB(gltf, `${assetBase}/Xbot.glb`).then(B => {
   if (disposed) return;
   const root = B.scene;
-  buildAstronaut(root);
+  buildAstronaut(root, shortenLegs(root, B.animations));
   const clips = {};
   B.animations.forEach(a => { const n = a.name[0].toUpperCase() + a.name.slice(1); if (/^(Idle|Walk|Run)$/.test(n)) { a.name = n; clips[n] = a; } });
   // measure each clip's natural ground speed from the planted foot so playback matches movement (no foot sliding)
@@ -2230,8 +2287,9 @@ function pose(k, r, h, s) {
   axR.set(1, 0, 0).applyQuaternion(man.quaternion); axF.set(0, 0, 1).applyQuaternion(man.quaternion);
   const B = bones;
   turnBone(B.spine, -.3 * k + PT.sp * r + X.sp);
-  turnBone(B.lUp, -1.45 * k + PT.th * r); turnBone(B.rUp, -1.45 * k + PT.th * r);
-  turnBone(B.lLeg, 1.35 * k + PT.sh * r); turnBone(B.rLeg, 1.35 * k + PT.sh * r);
+  const th = -SIT.th * k + PT.th * r, kn = SIT.kn * k + PT.sh * r; // (SIT: fitted to his legs)
+  turnBone(B.lUp, th); turnBone(B.rUp, th);
+  turnBone(B.lLeg, kn); turnBone(B.rLeg, kn);
   turnBone(B.lArm, -.3 * k); turnBone(B.lFore, -.75 * k);
   let a = -.3 * k + PT.ar * r, f = -.75 * k + PT.fr * r;
   a = lerp(a, -.4, h); f = lerp(f, -1.15, h);
@@ -2597,10 +2655,37 @@ function nudge(d) {
   endTour(); hallPending = pressPending = galleryPending = false;
   // standing at Contact and still scrolling forward: he heads out of the building
   const lastZ = ZONES.length - 1;
-  if (d > 0 && curStop === lastZ && Math.abs(M_.x - ZONES[lastZ].stop) < 2.5) { beyondAcc += d; if (beyondAcc > BEYOND) return goBeyond(); }
+  const atLast = curStop === lastZ && Math.abs(M_.x - ZONES[lastZ].stop) < .4 && Math.abs(M_.v) < .25;
+  if (d > 0 && atLast) { beyondAcc += d; if (beyondAcc > BEYOND) return goBeyond(); }
   else if (d < 0) beyondAcc = 0;
-  xT = clamp(xT + d, X0 + 1, X1); lastInput = now(); if (Math.abs(d) > .01) lastDir = Math.sign(d);
   scrollRate += Math.abs(d); if (scrollRate > RUN_RATE) running = true;
+  // one scroll gesture = one step to the next room; a pause of .35 s starts a new gesture (trackpad inertia keeps
+  // the gesture going, so it stays locked until the events stop)
+  const T = now(); if (T - stepLast > .35) { stepAcc = 0; stepLock = false; } stepLast = T;
+  if (stepLock) return;
+  stepAcc += d;
+  if (Math.abs(stepAcc) < .25) return;
+  stepLock = true; step(Math.sign(stepAcc));
+}
+// scroll stepping: he walks to the next room in the scroll's direction and stops there; scrolling the other way
+// while he walks halts him, turned back, where he is (scroll that way again to walk back)
+let stepAcc = 0, stepLast = 0, stepLock = false, halt = null; // halt: { dir, x } facing dir while he stands at x
+function step(dir) {
+  const heading = Math.sign(xT - M_.x) || (Math.abs(M_.v) > .25 ? Math.sign(M_.v) : 0);
+  const halted = halt && halt.x === xT;
+  if (heading && !(halted && halt.dir === dir)) {
+    if (dir === heading) return; // already on his way there: the scroll after he arrives takes him on
+    // scrolled back mid-walk: ease to a stop just ahead and turn round
+    running = false; xT = clamp(M_.x + M_.v * .2, X0 + 1, X1); halt = { dir, x: xT };
+    curStop = ZONES.reduce((b, z, i) => Math.abs(z.stop - xT) < Math.abs(ZONES[b].stop - xT) ? i : b, 0);
+    lastInput = -9; return;
+  }
+  // standing (or already halted facing this way): on to the next room that way
+  let i = -1;
+  if (dir > 0) i = ZONES.findIndex(z => z.stop > M_.x + .4);
+  else for (let k = ZONES.length - 1; k >= 0; k--) if (ZONES[k].stop < M_.x - .4) { i = k; break; }
+  if (i < 0) return;
+  halt = null; curStop = i; xT = ZONES[i].stop; lastDir = dir; lastInput = -9;
 }
 listen(window, 'wheel', e => {
   // (scrolling inside the Contact form's message box scrolls the text, not the building)
@@ -2619,7 +2704,6 @@ listen(canvas, 'pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
   const kind = started && !entering && !modal ? pickAt(e.clientX, e.clientY)?.userData.kind : null;
   if (kind === 'oculus') { shut = { y0: e.clientY, o0: IRIS.t, moved: false }; return; }
-  if (kind === 'blackhole' && introT >= 1) { spin = { x0: e.clientX, y0: e.clientY, sx: BH_SPIN.tx, sy: BH_SPIN.ty }; return; }
   drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: now(), follow: false };
 });
 listen(canvas, 'pointermove', e => {
@@ -2858,7 +2942,13 @@ function progress() {
 async function warmUp() {
   const frame = () => new Promise(r => requestAnimationFrame(() => r()));
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); else renderer.compile(scene, cam); } catch (e) { /* not fatal */ }
-  if (disposed || startZone > 0) return;
+  if (disposed) return;
+  // the Contact camera search (~10^5 candidate framings) used to run on the first frame he neared Contact, a visible
+  // hitch mid-walk: solve it now, behind the loading counter
+  await frame();
+  if (disposed) return;
+  contactFit(cam.aspect);
+  if (startZone > 0) return;
   const rt = new THREE.WebGLRenderTarget(LOW ? 192 : 320, LOW ? 108 : 180), wc = cam.clone(), cfg = {};
   try {
     for (let i = 0; i < ZONES.length && !disposed; i++) {
@@ -3003,6 +3093,10 @@ function contactPanel() {
   const m = px.length === 4 ? quadMatrix(PANEL[lay].w, PANEL[lay].h, px) : null;
   CONTACT.shown = true; on.contactWall?.(m, m ? k : 0, lay);
 }
+// after a resize, solve the Contact camera for the new size once resizing has settled (rather than in a frame
+// near Contact; it still solves there at once if he is at Contact while the window changes)
+let cfTimer = 0;
+app.onResize(() => { clearTimeout(cfTimer); timers.delete(cfTimer); cfTimer = later(() => contactFit(cam.aspect), 300); });
 const galP = new V3(), galL = new V3(), tmpV = new V3();
 let camX = M_.x, labLast = '', cursorLast = '';
 camCfg(M_.x, C); camPos.set(M_.x + C.ox, C.oy, C.oz); camLook.set(M_.x + C.lx, C.ly, C.lz);
@@ -3081,7 +3175,10 @@ app.onFrame(({ t, dt, mouse }) => {
     if (Math.abs(d) < .02 && Math.abs(M_.v) < .05) M_.v = 0;
     M_.x += M_.v * dt;
     sp = Math.abs(M_.v);
-    if (sp > .25) { M_.yaw = angDamp(M_.yaw, M_.v > 0 ? Math.PI / 2 : -Math.PI / 2, 7, dt); M_.idleT = 0; }
+    // (halted by a back scroll he turns round as he stops, and keeps facing back a while before turning to the room)
+    const turned = halt && halt.x === xT && M_.idleT < 6 ? halt.dir : 0;
+    if (turned) { M_.yaw = angDamp(M_.yaw, turned > 0 ? Math.PI / 2 : -Math.PI / 2, 7, dt); if (sp > .25) M_.idleT = 0; else M_.idleT += dt; }
+    else if (sp > .25) { M_.yaw = angDamp(M_.yaw, M_.v > 0 ? Math.PI / 2 : -Math.PI / 2, 7, dt); M_.idleT = 0; }
     else { M_.idleT += dt; if (M_.idleT > 1.4) M_.yaw = angDamp(M_.yaw, Math.PI * .9, 1.6, dt); }
   }
   // sitting: once he faces the room he lowers himself back into the seat (and stands up the same way)
@@ -3169,7 +3266,7 @@ app.onFrame(({ t, dt, mouse }) => {
       X.hp += .1 * Math.pow(Math.max(0, Math.cos(ph * Math.PI * 2)), 3) * (1 - napK);
     }
   }
-  man.position.set(M_.x - sitE * ROOM.seatDx, -sitE * .41 - cr * .08, M_.z); man.rotation.y = M_.yaw;
+  man.position.set(M_.x - sitE * ROOM.seatDx, -sitE * SIT.drop - cr * SIT.crDrop, M_.z); man.rotation.y = M_.yaw;
   if (mixer) {
     // (blend thresholds sit on his actual walk / run speeds, so a brisk walk doesn't tip into the run)
     const lo = walkV() * 1.12, hi = runV() * .82;
@@ -3300,7 +3397,9 @@ app.onFrame(({ t, dt, mouse }) => {
   // first ~60% of the intro, while the camera starts to glide out of the screen into the hall
   if (GAL.screen) {
     GAL.screen.uniforms.uZoom.value = introT < 0 ? 0 : easeIO(introT / .6);
-    GAL.screen.uniforms.uLook.value.set(mouse.sx, mouse.sy);
+    // the pointer only steers it on the loading screen; the moment the glide into the lobby starts it is frozen
+    // where it was (no ease-back, so there's no window where it still drifts)
+    if (introT < 0) GAL.screen.uniforms.uLook.value.set(mouse.sx, mouse.sy);
     BH_SPIN.x = damp(BH_SPIN.x, BH_SPIN.tx, spin ? 12 : 5, dt); BH_SPIN.y = damp(BH_SPIN.y, BH_SPIN.ty, spin ? 12 : 5, dt);
     GAL.screen.uniforms.uSpin.value.set(BH_SPIN.x, BH_SPIN.y);
   }
@@ -3320,27 +3419,45 @@ app.onFrame(({ t, dt, mouse }) => {
   // room state → overlay
   if (started) setActive(Math.round(zoneF(M_.x)));
   on.progress?.(pct(M_.x));
-  // the door as a beacon. Each flash rises quickly (60 ms), dies away, and leaves a short amber afterglow as it
-  // cools; a pale warm white at the peak, amber in the tail. It starts as soon as he comes into Projects from either
-  // neighbouring room (the door is in view by then): fast at first (2 a second) and settling within ~3 s to a steady
-  // 40 a minute, the rhythm of a real obstruction beacon. Kept soft (a modest peak over a dim door) so it never glares.
-  // Re-arms once he has left. Reduced motion: slow, soft swells only. Hovering the door holds it steady and brighter
+  // the door as a beacon that calls him in. Coming from Mission it starts just as he steps off Mission's stop:
+  // slow blinks that quicken the closer he gets, and twice as fast while he runs, fading out only over the last
+  // ~0.6 m so it goes still as he stops at the door. Coming back from the rooms beyond (About … Contact) it is a
+  // soft swell instead of sharp blinks. The rate is integrated into a phase, so speeding up never jumps or
+  // stutters. Once he has reached the door it stays still until he leaves the room. Reduced motion: slow, soft
+  // swells only. Hovering the door holds it steady and brighter
   const pf = Math.abs(zoneF(M_.x) - 3);
-  if (!BEACON.on && started && !hall && !entering && pf < .95) { BEACON.on = true; BEACON.t0 = t; BEACON.last = -9; }
-  else if (BEACON.on && (hall || pf > 1.15)) BEACON.on = false;
+  const PJ = ZONES[3].stop, dPJ = M_.x - PJ, d = Math.abs(dPJ), fromLeft = dPJ < 0;
+  const reach = fromLeft ? PJ - ZONES[2].stop - 1.5 : 20; // where the call starts (m from the door)
+  if (d < .35) BEACON.done = true; else if (d > 12 || hall) BEACON.done = false;
+  BEACON.on = started && !hall && !entering && !BEACON.done && d < reach;
   const doorHover = hover?.userData.kind === 'set';
-  let bf = 0;
-  if (BEACON.on && !entering && !doorHover) {
-    const e = t - BEACON.t0, gap = REDUCED_MOTION ? 2.6 : 1.5 - 1 * Math.exp(-e / 1.1);
-    if (t - BEACON.last >= gap) BEACON.last = t;
-    const a = t - BEACON.last, rise = REDUCED_MOTION ? .35 : .06, tau = REDUCED_MOTION ? .7 : .15;
-    bf = a < rise ? a / rise : Math.exp(-(a - rise) / tau) * .8 + Math.exp(-(a - rise) / (tau * 4)) * .2;
-    if (REDUCED_MOTION) bf *= .5;
-  }
+  let bf = 0, bEnv = 0;
+  if (BEACON.on) {
+    const k = clamp(1 - d / reach); // 0 where the call starts … 1 at the door
+    // blinks a second.
+    //   walking: walkHz = 0.3 × R^k — it gains the same ratio with every metre closer, so the speed-up reads evenly
+    //            all the way in: from Mission (R = 5) 0.3 → 1.5 a second, from the far side (R = 4) 0.3 → 1.2
+    //   running: walkHz × 2 (0.6 → 3 a second from Mission). The ×2 follows his actual speed (walk pace ×1 … full
+    //            run ×2), so it eases in as he breaks into a run and back out as he slows at the door
+    const walkHz = .3 * Math.pow(fromLeft ? 5 : 4, k);
+    const runK = clamp((Math.abs(M_.v) - walkV()) / (runV() - walkV()));
+    const f = REDUCED_MOTION ? .4 : Math.min(BEACON_MAX_HZ, walkHz * (1 + runK));
+    BEACON.ph = (BEACON.ph + f * dt) % 1;
+    const s = .5 - .5 * Math.cos(BEACON.ph * Math.PI * 2); // a smooth 0 → 1 → 0 cycle
+    // eased in where it starts and out as he arrives, so it neither pops on nor cuts off
+    // (the fade-out is kept short, so the fastest blinking is still clearly visible right before he stops)
+    const env = clamp((reach - d) / 2) * clamp((d - .35) / .6);
+    bf = env * (REDUCED_MOTION ? s * .5 : fromLeft ? Math.pow(s, 2.2) : s * .6);
+    if (entering || doorHover) bf = 0; else bEnv = env;
+  } else BEACON.ph = 0;
+  // while it calls, the whole door blinks: its surface drops to a dim ember between blinks and flares past the bloom
+  // threshold at each peak. (dim eases in and out, so the door settles back to its resting glow once he arrives)
+  BEACON.dim = damp(BEACON.dim, bEnv, 5, dt);
   // colour: amber at rest and in the tail, a pale warm white at the peak of a flash
   tmpC.setRGB(1.1, .62, .3).lerp(tmpC2.setRGB(1.15, .98, .78), clamp(bf * 1.2 - .4));
-  doorMat.color.copy(tmpC).multiplyScalar(.38 + (doorHover ? .4 : 0) + bf * .62 + (enterT >= 0 ? enterT * 2 : 0));
-  BEACON.light.color.copy(tmpC); BEACON.light.intensity = BEACON.lux * (.5 + (doorHover ? .35 : 0) + bf * .9);
+  const rest = .38 - .28 * BEACON.dim; // resting glow → a dim ember between blinks
+  doorMat.color.copy(tmpC).multiplyScalar(rest + (doorHover ? .4 : 0) + bf * 1.9 + (enterT >= 0 ? enterT * 2 : 0));
+  BEACON.light.color.copy(tmpC); BEACON.light.intensity = BEACON.lux * (.5 - .3 * BEACON.dim + (doorHover ? .35 : 0) + bf * 1.4);
   // the social holograms power on as he arrives at Contact; they bob, sway a little and brighten under the pointer
   CONTACT.social.forEach(s => {
     const u = s.icon.material.uniforms, on_ = clamp((CONTACT.k - .3) / .7);

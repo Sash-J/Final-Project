@@ -57,8 +57,14 @@ const DateTimeWidget = () => {
 
     init();
 
+    // Everything shown (date, weekday, timezone, the sun's place on its arc, "Sunset in 2h 5m") changes at most
+    // once a minute: keep the previous Date until the minute turns, so React skips the render, instead of
+    // re-rendering the three glass panels every second.
     const timer = setInterval(() => {
-      setCurrentTime(new Date());
+      setCurrentTime((prev) => {
+        const now = new Date();
+        return Math.floor(now.getTime() / 60000) === Math.floor(prev.getTime() / 60000) ? prev : now;
+      });
     }, 1000);
     return () => clearInterval(timer);
   }, []);

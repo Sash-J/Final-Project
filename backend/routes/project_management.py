@@ -52,11 +52,11 @@ def project_detail_get(project_id):
     user_id = get_current_user_id()
     if not has_role("admin", "manager", "director"):
         if has_role("client"):
-            client_project_ids = [p["id"] for p in auth.get_client_projects(user_id)]
+            client_project_ids = auth.get_client_project_ids(user_id)
             if project_id not in client_project_ids:
                 return jsonify({"error": "Unauthorized"}), 403
         elif has_role("crew"):
-            crew_project_ids = [p["id"] for p in auth.get_crew_projects(user_id)]
+            crew_project_ids = auth.get_crew_project_ids(user_id)
             if project_id not in crew_project_ids:
                 return jsonify({"error": "Unauthorized"}), 403
     project = db.get_project_by_id(project_id)
@@ -452,17 +452,16 @@ def put_project_payment(project_id, payment_id):
 
         if published_to_client is True:
             try:
-                from routes.notifications_management import create_notification
+                from routes.notifications_management import create_notifications
                 client_ids = auth.get_project_clients(project_id)
                 proj = db.get_project_by_id(project_id) or {}
                 p_name = proj.get("project_name", "Project")
                 note_suffix = f" Note: {transmittal_note}" if transmittal_note else ""
-                for c_id in client_ids:
-                    create_notification(
-                        c_id,
-                        f"Official payment confirmation receipt has been published for {p_name}.{note_suffix}",
-                        "success"
-                    )
+                create_notifications(
+                    client_ids,
+                    f"Official payment confirmation receipt has been published for {p_name}.{note_suffix}",
+                    "success"
+                )
             except Exception as notify_err:
                 print(f"Notice: Failed to dispatch payment publication notifications: {notify_err}")
         return jsonify({"message": "Payment updated successfully"}), 200
