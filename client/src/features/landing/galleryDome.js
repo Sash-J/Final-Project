@@ -11,9 +11,14 @@ export const GALLERY_FALLBACK = [
   ['screens-crowd', 'Screens and crowd'], ['fog-stage', 'Fog on the stage'], ['robot-arms', 'Robot arms'],
   ['green-corridor', 'The green corridor'], ['ring-light', 'Ring light'], ['rotunda-oculus', 'Under the oculus'],
   ['monolith-stairs', 'Monolith stairs'], ['hand-startrails', 'Star trails'], ['kneeling-oculus', 'Kneeling figure'],
+  // (light studies: stand-ins until there are more real set stills)
+  ['laser-grid', 'Laser grid'], ['light-portal', 'The light portal'], ['led-tunnel', 'LED tunnel'],
+  ['neon-rain', 'Rain bar'], ['drone-light', 'Drone light'], ['mirror-hall', 'Hall of mirrors'],
+  ['smoke-dancer', 'Dancer in smoke'], ['desert-monolith', 'Desert monolith'], ['camera-crane', 'Camera crane'],
+  ['video-village', 'Video village'], ['hologram-take', 'Hologram take'],
 ];
-export const GALLERY_MAX = 12; // frames on the wall
-const GALLERY_MIN = 8;          // topped up with bundled stills below this
+export const GALLERY_MAX = 20; // frames on the wall
+const GALLERY_MIN = 20;         // topped up with bundled stills below this
 
 const R = 13;          // rotunda radius
 const CZ = -3;         // its centre (the walkway runs along z = 0, in front of it)
@@ -22,10 +27,19 @@ const DOME = 5;        // dome rise above the wall
 const OC = 2.4;        // oculus radius
 const TH0 = Math.asin(OC / R);
 const FY = 1.95;       // frame centre height (eye level)
-const FW = 1.75, FH = 1.25; // largest frame (each is fitted to its image inside this box)
-// the walk runs round the back of the rotunda from the left end (A0) to the right end (A1)
+const FW = 1.75, FH = 1.25; // smallest frame box (each is fitted to its image inside it; wider spacing grows it)
+const FW_MAX = 2.3;
+// the room is a full circle with one doorway at the front (a = 0, facing the walkway). The walk runs all the way
+// round, from just left of the doorway (A0) round the back to just right of it (A1)
 // (three.js cylinder convention: x = sin a, z = cos a; a = PI is the back of the room)
-const A0 = Math.PI * 1.5 - .2, A1 = Math.PI * .5 + .2;
+const DOOR = .2;       // half-angle of the doorway
+const A0 = Math.PI * 2 - .4, A1 = .4;
+// the front half of the wall (and what hangs on it) only exists while the camera is inside the circle: from the
+// walkway it would block the view in (its faces point inward, but frames and fittings don't)
+const isFront = a => Math.cos(a) > 0;
+const BOOT = 1.2;      // seconds of the plan loader on the first walk of a visit (longer while images still load)
+const BOOT_MAX = 6;
+const INTRO_KEY = 'vdv-gallery-lit';
 const RC = R - 5.6;    // the walking camera's distance from the centre
 export const WALK_FOV = 52; // a wider lens on the walk, so the curve of the wall and the light rail read
 const CODE_LEN = 4;
@@ -53,7 +67,9 @@ function inward(g) {
 
 export function buildGalleryDome(ctx) {
   const { scene, camera, zone, M, boxE, glow, shaft, spot, point, skyDisc, ceilingWithHole, vhsBoard, sign,
-    hits, screens, signs, shaftMats, imgBase, texLoader, reducedMotion = false, on = {} } = ctx;
+    hits, screens, signs, shaftMats, imgBase, texLoader, reducedMotion = false, plain = false, snap, on = {} } = ctx;
+  // (snap: the next camera move is a cut, not a glide)
+  // (plain: no GPU, so the walk skips its entrance intro)
   const cx = zone.cx, H = zone.H;
   const wallPt = (a, r, y = 0, v = new THREE.Vector3()) => v.set(cx + r * Math.sin(a), y, CZ + r * Math.cos(a));
   // place an object on the wall at angle a, r from the centre, facing into the room
@@ -62,17 +78,90 @@ export function buildGalleryDome(ctx) {
   // a flat ring on the floor running round the back of the rotunda only (wall angles PI/2 - e .. 3PI/2 + e)
   // (RingGeometry's theta t lands at wall angle a = t + PI/2 once it is laid flat)
   const floorArc = (r0, r1, e = .07) => new THREE.RingGeometry(r0, r1, 200, 1, -e, Math.PI + 2 * e).rotateX(-Math.PI / 2);
+  // ...and the same between any two wall angles a0 < a1
+  const floorArcA = (r0, r1, a0, a1) => new THREE.RingGeometry(r0, r1, Math.max(24, Math.round((a1 - a0) * 64)), 1, a0 - Math.PI / 2, a1 - a0).rotateX(-Math.PI / 2);
+  // a thin tube along the wall from angle a0 to a1, r from the centre, at height y (world coordinates)
+  const arcTube = (r, y, a0, a1, rad, mat, parent) => {
+    const N = Math.max(8, Math.round((a1 - a0) * 40)), pts = [];
+    for (let k = 0; k <= N; k++) pts.push(wallPt(lerp(a0, a1, k / N), r, y, new THREE.Vector3()));
+    return add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), N * 2, rad, 6), mat, parent);
+  };
+  // the front half of the room (see isFront): shown only while the camera is inside the circle
+  const front = new THREE.Group(); front.visible = false; scene.add(front);
 
   /* ---- the shell: curved wall, dome with an oculus, the slab above it, jambs either side of the opening ---- */
   ceilingWithHole(zone, h => h.absarc(0, -CZ, OC + .05, 0, Math.PI * 2, true));
-  const ext = .07; // the wall wraps a little past the half circle, back to the jambs
+  const ext = .07; // the back wall wraps a little past the half circle, back to the jambs
   add(inward(new THREE.CylinderGeometry(R, R, HS, 160, 1, true, Math.PI / 2 - ext, Math.PI + 2 * ext)), M.wall).position.set(cx, HS / 2, CZ);
+  // the front wall, either side of the doorway, and the wall over it (the doorway is DOOR_H high)
+  const DOOR_H = 3.6, frontLen = Math.PI / 2 - ext + .01 - DOOR;
+  add(inward(new THREE.CylinderGeometry(R, R, HS, 48, 1, true, DOOR, frontLen)), M.wall, front).position.set(cx, HS / 2, CZ);
+  add(inward(new THREE.CylinderGeometry(R, R, HS, 48, 1, true, Math.PI * 2 - DOOR - frontLen, frontLen)), M.wall, front).position.set(cx, HS / 2, CZ);
+  add(inward(new THREE.CylinderGeometry(R, R, HS - DOOR_H, 16, 1, true, -DOOR, 2 * DOOR)), M.wall, front).position.set(cx, (HS + DOOR_H) / 2, CZ);
+  // the doorway: dark jambs with a cool light strip down each inner edge and along the lintel
+  {
+    const strip = glow(.7, .95, 1.2);
+    [-DOOR, DOOR].forEach(a => {
+      const j = onWall(new THREE.Group(), a, R - .2); j.position.y = 0; front.add(j);
+      // (local +x runs along the wall toward smaller angles, so toward the opening for a = +DOOR, away for -DOOR;
+      // local +z points into the room)
+      const s = Math.sign(a);
+      add(new THREE.BoxGeometry(.36, DOOR_H + .2, .7), M.dark, j).position.set(-s * .12, (DOOR_H + .2) / 2, 0);
+      add(new THREE.BoxGeometry(.03, DOOR_H, .03), strip, j).position.set(s * .07, DOOR_H / 2, .36);
+    });
+    arcTube(R - .4, DOOR_H + .02, -DOOR + .02, DOOR - .02, .02, strip, front);
+  }
   const domeG = inward(new THREE.SphereGeometry(R, 160, 28, 0, Math.PI * 2, TH0, Math.PI / 2 - TH0));
   domeG.scale(1, DOME / R, 1);
   add(domeG, M.ceil).position.set(cx, HS, CZ);
   const jz = CZ + R * Math.sin(ext) + .1, jx = R * Math.cos(ext) - .05;
-  boxE(cx - 14.2, cx - jx, 0, H + .8, jz - 1, jz, M.dark);
-  boxE(cx + jx, cx + 14.2, 0, H + .8, jz - 1, jz, M.dark);
+  // (seen from the walkway only: from inside, the closed front wall takes over and they would poke through it)
+  const jambs = [boxE(cx - 14.2, cx - jx, 0, H + .8, jz - 1, jz, M.dark), boxE(cx + jx, cx + 14.2, 0, H + .8, jz - 1, jz, M.dark)];
+
+  /* ---- the way in: a tinted glass front across the opening, with a sliding door in the middle. Click the door
+     and it parts, the camera walks up to it and through (a short fade), and the walk starts inside ---- */
+  const FZ = jz - .5;            // the glass line
+  const DW = 1.5, DH = 3.4;      // the door: half-width and height of its opening
+  const facade = new THREE.Group(); scene.add(facade);
+  {
+    const glass = new THREE.MeshStandardMaterial({ color: 0x9cc2e4, metalness: .9, roughness: .06, transparent: true, opacity: .09, depthWrite: false });
+    const pane = (x0, x1, y0, y1) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), glass);
+      m.position.set(cx + (x0 + x1) / 2, (y0 + y1) / 2, FZ); m.renderOrder = 2; facade.add(m);
+    };
+    const e = DW + .14; // (the door frame's outer edge)
+    pane(-jx, -e, 0, H); pane(e, jx, 0, H); pane(-e, e, DH + .3, H);
+    // mullions, a transom at door height and a light line along the sill
+    const mull = (x, w = .07) => add(new THREE.BoxGeometry(w, H, .1), M.black, facade).position.set(cx + x, H / 2, FZ);
+    [4.6, 7.4, 10.2].forEach(x => { mull(x); mull(-x); });
+    add(new THREE.BoxGeometry(2 * jx, .08, .1), M.black, facade).position.set(cx, DH + .3, FZ);
+    add(new THREE.BoxGeometry(2 * jx, .02, .02), glow(.7, .95, 1.2), facade).position.set(cx, .02, FZ + .08);
+    // the door frame: dark posts and header, a cool light strip round the opening
+    const strip = glow(.8, 1.05, 1.3);
+    [-1, 1].forEach(s => {
+      add(new THREE.BoxGeometry(.28, DH + .3, .36), M.dark, facade).position.set(cx + s * e, (DH + .3) / 2, FZ);
+      add(new THREE.BoxGeometry(.025, DH, .025), strip, facade).position.set(cx + s * (DW + .02), DH / 2, FZ + .19);
+    });
+    add(new THREE.BoxGeometry(2 * e + .28, .3, .36), M.dark, facade).position.set(cx, DH + .15, FZ);
+    add(new THREE.BoxGeometry(2 * DW + .04, .025, .025), strip, facade).position.set(cx, DH - .01, FZ + .19);
+    // its label, on the header (the room's own GALLERY board hangs behind, right above it from the walkway)
+    const word = sign(['ENTER THE GALLERY'], { font: '500 40px "IBM Plex Mono"', k: .0032, color: '#ffd9a0', op: .85, ls: '6px' });
+    facade.add(word); word.position.set(cx, DH + .15, FZ + .19);
+  }
+  // the two leaves: they slide apart behind the fixed glass
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x15171b, metalness: .75, roughness: .3 });
+  const SEAM = new THREE.Color(.8, 1.05, 1.3), seamMat = glow(SEAM.r, SEAM.g, SEAM.b);
+  const leaves = [-1, 1].map(s => {
+    const g = new THREE.Group(); g.position.set(cx + s * DW / 2, 0, FZ - .08); facade.add(g);
+    const slab = add(new THREE.BoxGeometry(DW, DH, .08), doorMat, g); slab.position.y = DH / 2;
+    add(new THREE.BoxGeometry(.02, DH - .3, .02), seamMat, g).position.set(-s * (DW / 2 - .05), DH / 2, .05); // meeting edge
+    add(new THREE.BoxGeometry(.5, .02, .02), seamMat, g).position.set(-s * (DW / 2 - .35), 1.15, .05);          // handle light
+    slab.userData = { kind: 'gdoor', label: 'Enter the gallery' }; hits.push(slab);
+    return { g, s, slab };
+  });
+  const DOOR_S = { k: 0 }; // how far open the door is (0 closed … 1 open)
+  const doorLed = glow(1.6, .3, .2);
+  add(new THREE.SphereGeometry(.04, 12, 8), doorLed, facade).position.set(cx, DH + .3, FZ + .2);
   // ribs running up the dome to the oculus
   for (let i = 0; i < 20; i++) {
     const lam = i / 20 * Math.PI * 2, pts = [];
@@ -90,16 +179,23 @@ export function buildGalleryDome(ctx) {
   {
     const g = new THREE.TorusGeometry(R - .06, .035, 8, 200, Math.PI + 2 * ext);
     g.rotateZ(-Math.PI - ext); g.rotateX(Math.PI / 2);
-    add(g, glow(.7, .9, 1.15)).position.set(cx, .05, CZ);
+    const baseLine = add(g, glow(.7, .9, 1.15)); baseLine.position.set(cx, .05, CZ);
+    // (and round the front, either side of the doorway)
+    arcTube(R - .06, .05, DOOR, Math.PI / 2 - ext, .035, baseLine.material, front);
+    arcTube(R - .06, .05, Math.PI * 1.5 + ext, Math.PI * 2 - DOOR, .035, baseLine.material, front);
   }
   {
-    const m = new THREE.Mesh(floorArc(R - 1.6, R - .05), new THREE.ShaderMaterial({
+    const mat = new THREE.ShaderMaterial({
       uniforms: { uR0: { value: R - 1.6 }, uR1: { value: R - .05 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
       vertexShader: `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
       fragmentShader: `uniform float uR0,uR1; varying vec3 vP;
         void main(){ float t=(length(vP.xz)-uR0)/(uR1-uR0); gl_FragColor=vec4(vec3(.35,.5,.7)*pow(clamp(t,0.,1.),6.)*.28,1.); }`,
-    }));
+    });
+    const m = new THREE.Mesh(floorArc(R - 1.6, R - .05), mat);
     m.position.set(cx, .01, CZ); scene.add(m);
+    [[DOOR, Math.PI / 2 - ext], [Math.PI * 1.5 + ext, Math.PI * 2 - DOOR]].forEach(([a0, a1]) => {
+      const f = new THREE.Mesh(floorArcA(R - 1.6, R - .05, a0, a1), mat); f.position.set(cx, .01, CZ); front.add(f);
+    });
   }
   ring(OC, .09, HS + DOME * Math.cos(TH0), M.metal, 64);
   // daylight through the oculus: a pale disc above it, a soft shaft and a spot on the floor medallion
@@ -109,8 +205,9 @@ export function buildGalleryDome(ctx) {
   point(cx, 4.2, CZ - 4, 16, 0xfff1dc, 18);
   // floor: an inlaid ring tracing the walk and a medallion under the oculus
   const floorMat = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: .35, metalness: .6 });
-  const inlay = (geo) => { const m = add(geo, floorMat); m.position.set(cx, .008, CZ); };
-  inlay(floorArc(RC - .05, RC + .05, .25)); // (the line of the walk, round the back only)
+  const inlay = (geo, parent = scene) => { const m = add(geo, floorMat, parent); m.position.set(cx, .008, CZ); };
+  inlay(floorArc(RC - .05, RC + .05, .25)); // (the line of the walk: round the back, and the front while inside)
+  inlay(floorArcA(RC - .05, RC + .05, Math.PI * 1.5 + .25, Math.PI * 2.5 - .25), front);
   inlay(new THREE.RingGeometry(2.3, 2.4, 96).rotateX(-Math.PI / 2)); inlay(new THREE.RingGeometry(2.7, 2.74, 96).rotateX(-Math.PI / 2));
   // the light rail: a ring hung just inside the wall top
   const railR = R - 1.25, railY = HS - .35;
@@ -137,11 +234,15 @@ export function buildGalleryDome(ctx) {
         gl_FragColor=vec4(uC*((inside*body*.45+rim*.22)*side*bottom+beam)*uS,1.); }`,
   });
   const headMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, metalness: .7, roughness: .35 });
-  const lensMat = glow(1.6, 1.7, 1.85);
+  const LENS = new THREE.Color(1.6, 1.7, 1.85);
+  // every stop's light is its own (pool and lens), so the entrance intro can switch them on one by one
+  const lights = [];
   function lightFor(parent) {
     // (from just under the frame's centre up to the rail; the bright scalloped edge lands just above the frame)
-    const pool = add(new THREE.PlaneGeometry(3, 4.6), poolMat, parent); pool.position.set(0, 1.8, -.04);
+    const pm = poolMat.clone(), lensMat = glow(LENS.r, LENS.g, LENS.b);
+    const pool = add(new THREE.PlaneGeometry(3, 4.6), pm, parent); pool.position.set(0, 1.8, -.04);
     pool.renderOrder = 1;
+    const L = { pm, lensMat }; lights.push(L); parent.userData.light = L;
     // the emitter on the rail, tipped down at the wall
     const head = new THREE.Group(); head.position.set(0, railY - FY - .12, railR - R + 1.25 + 1.12); parent.add(head);
     head.rotation.x = .9; // (its lens, at the bottom, tips down toward the wall)
@@ -178,9 +279,12 @@ export function buildGalleryDome(ctx) {
     label.userData.draw = () => drawLabel(s); signs.push(label);
     slots.push(s);
   }
-  // size a frame to its image (inside FW × FH), then lay its bezel, light line, label and stamp round it
-  function fit(s, aspect) {
-    let w = FW, h = FW / aspect; if (h > FH) { h = FH; w = FH * aspect; }
+  // size a frame to its image (inside the BOX, which layout() grows when the frames are spread wide), then lay its
+  // bezel, light line, label and stamp round it
+  const BOX = { w: FW, h: FH };
+  function fit(s, aspect = s.asp || FW / FH) {
+    s.asp = aspect;
+    let w = BOX.w, h = BOX.w / aspect; if (h > BOX.h) { h = BOX.h; w = BOX.h * aspect; }
     s.w = w; s.h = h;
     s.pic.scale.set(w, h, 1); s.back.scale.set(w + .1, h + .1, 1);
     s.line.scale.x = w; s.line.position.set(0, -h / 2 - .14, .02);
@@ -194,16 +298,16 @@ export function buildGalleryDome(ctx) {
   function drawLabel(s) {
     const g = s.lc.getContext('2d'), it = s.item; if (!it) return;
     g.clearRect(0, 0, 512, 300);
-    g.fillStyle = '#ffd9a0'; g.font = '500 26px "IBM Plex Mono", monospace'; g.letterSpacing = '4px';
+    g.fillStyle = '#ffd9a0'; g.font = '500 26px "Rethink Sans", sans-serif'; g.letterSpacing = '4px';
     g.fillText(`NO. ${String(s.i + 1).padStart(2, '0')} · BTS`, 26, 52);
-    g.fillStyle = '#ecebe7'; g.font = '300 40px "Inter Tight", sans-serif'; g.letterSpacing = '0px';
+    g.fillStyle = '#ecebe7'; g.font = '300 40px "Rethink Sans", sans-serif'; g.letterSpacing = '0px';
     const words = (it.title || 'Behind the scenes').split(' '); let line = '', y = 118;
     for (const w of words) {
       const t = line ? `${line} ${w}` : w;
       if (g.measureText(t).width > 460 && line) { g.fillText(line, 26, y); line = w; y += 48; if (y > 170) break; } else line = t;
     }
     if (y <= 170) g.fillText(line, 26, y);
-    g.fillStyle = 'rgba(236,235,231,.56)'; g.font = '400 24px "IBM Plex Mono", monospace'; g.letterSpacing = '2px';
+    g.fillStyle = 'rgba(236,235,231,.56)'; g.font = '400 24px "Rethink Sans", sans-serif'; g.letterSpacing = '2px';
     g.fillText((it.film || 'Vision Division').toUpperCase().slice(0, 30), 26, 262);
     s.lt.needsUpdate = true;
   }
@@ -212,8 +316,8 @@ export function buildGalleryDome(ctx) {
     g.clearRect(0, 0, 256, 96); s.stamp.visible = n >= 0; if (n < 0) return;
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, 256, 96);
     g.textBaseline = 'middle'; g.fillStyle = '#ffd9a0';
-    g.font = '500 34px "IBM Plex Mono", monospace'; g.fillText(`${n + 1}/${CODE_LEN} ·`, 18, 50);
-    g.font = '600 56px "IBM Plex Mono", monospace'; g.fillText(String(CODE.digits[n]), 176, 50);
+    g.font = '500 34px "Rethink Sans", sans-serif'; g.fillText(`${n + 1}/${CODE_LEN} ·`, 18, 50);
+    g.font = '600 56px "Rethink Sans", sans-serif'; g.fillText(String(CODE.digits[n]), 176, 50);
     s.st.needsUpdate = true; placeStamp(s);
   }
 
@@ -253,9 +357,9 @@ export function buildGalleryDome(ctx) {
     const g = padC.getContext('2d');
     g.fillStyle = '#0b0c0e'; g.fillRect(0, 0, 256, 384);
     g.fillStyle = '#1b1f17'; g.fillRect(24, 22, 208, 56);
-    g.fillStyle = '#9fe08a'; g.font = '500 34px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#9fe08a'; g.font = '500 34px "Rethink Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('_ _ _ _', 128, 52);
-    g.font = '500 30px "IBM Plex Mono", monospace';
+    g.font = '500 30px "Rethink Sans", sans-serif';
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '↵'].forEach((k, i) => {
       const x = 28 + (i % 3) * 70, y = 98 + Math.floor(i / 3) * 70;
       g.fillStyle = '#26292e'; g.fillRect(x, y, 60, 60);
@@ -268,7 +372,7 @@ export function buildGalleryDome(ctx) {
   const pad = add(new THREE.PlaneGeometry(.42, .63), padMat, vaultIn); pad.position.set(-1.9, .05, .365);
   const vaultHit = { kind: 'vault', label: 'The vault · enter the code' };
   leaf.userData = vaultHit; pad.userData = vaultHit; hits.push(leaf, pad);
-  const plaque = sign(['THE VAULT · FOUR FRAMES · FOUR DIGITS'], { font: '500 44px "IBM Plex Mono"', k: .0042, color: '#ffd9a0', op: .8, ls: '6px' });
+  const plaque = sign(['THE VAULT · FOUR FRAMES · FOUR DIGITS'], { font: '500 44px "Rethink Sans"', k: .0042, color: '#ffd9a0', op: .8, ls: '6px' });
   vaultIn.add(plaque); plaque.position.set(0, 1.66, .3);
   const vaultLight = new THREE.PointLight(0xffc27a, 0, 7, 2); vaultLight.position.set(0, 0, 1.2); vaultIn.add(vaultLight);
   lightFor(vaultIn);
@@ -283,20 +387,21 @@ export function buildGalleryDome(ctx) {
   sLeaf.position.set(0, 1.49, .08);
   add(new THREE.CircleGeometry(.17, 32), glow(.45, .5, .58), studio).position.set(0, 2.25, .135);
   add(new THREE.BoxGeometry(1.1, .05, .06), M.metal, studio).position.set(0, 1.08, .17);
-  const word = sign(['STUDIO'], { font: '300 120px Unbounded', k: .0026, color: '#e9e6df', op: .82, ls: '8px' });
+  const word = sign(['STUDIO'], { font: '300 120px "Rethink Sans"', k: .0026, color: '#e9e6df', op: .82, ls: '8px' });
   studio.add(word); word.position.set(0, 1.7, .14);
   add(new THREE.BoxGeometry(.86, .26, .1), M.black, studio).position.set(0, 3.36, .14);
-  const onAir = sign(['ON AIR'], { font: '600 80px "IBM Plex Mono"', k: .0024, color: '#ff4a3a', op: .9, ls: '8px' });
+  const onAir = sign(['ON AIR'], { font: '600 80px "Rethink Sans"', k: .0024, color: '#ff4a3a', op: .9, ls: '8px' });
   studio.add(onAir); onAir.position.set(0, 3.36, .2);
   sLeaf.userData = { kind: 'studio', label: 'The Studio · try a shoot yourself' }; hits.push(sLeaf);
   const studioPool = new THREE.Group(); studioPool.position.y = FY; studio.add(studioPool); lightFor(studioPool);
 
   /* ---- images: cover-free (each frame takes its image's shape), cached by url; a failed one falls back ---- */
   const fallback = GALLERY_FALLBACK.map(([n, title]) => ({ url: `${imgBase}/${n}.avif`, title, film: 'Vision Division', caption: title }));
-  const cache = new Map(), failed = new Set();
+  const cache = new Map(), failed = new Set(), loaded = new Set();
   function texture(url) {
     if (cache.has(url)) return cache.get(url);
     const t = texLoader.load(url, () => {
+      loaded.add(url);
       slots.forEach(s => { if (s.item?.url === url) fit(s, t.image.width / t.image.height); });
     }, undefined, () => {
       if (failed.has(url)) return; failed.add(url);
@@ -326,11 +431,17 @@ export function buildGalleryDome(ctx) {
     // the gaps either side of the vault are wider (its keypad and plaque stand out past the door)
     const gaps = stops.slice(1).map((st, k) => (st.kind === 'vault' || stops[k].kind === 'vault' ? 1.5 : 1));
     const total = gaps.reduce((a, b) => a + b, 0);
+    // frames grow with the space between them (fewer frames round the loop: bigger ones)
+    const span = (A0 - A1) / total * R;
+    BOX.w = clamp(span * .42, FW, FW_MAX); BOX.h = BOX.w * FH / FW;
     let run = 0;
     stops.forEach((st, k) => {
       if (k) run += gaps[k - 1];
       st.a = lerp(A0, A1, run / total);
-      if (st.kind === 'frame') { st.s.a = st.a; st.s.g.visible = true; onWall(st.s.g, st.a, R - .1); }
+      // (whatever hangs on the front half lives in the front group, shown only from inside)
+      const o = st.kind === 'frame' ? st.s.g : st.kind === 'vault' ? vault : studio;
+      (isFront(st.a) ? front : scene).add(o);
+      if (st.kind === 'frame') { st.s.a = st.a; st.s.g.visible = true; onWall(st.s.g, st.a, R - .1); fit(st.s); }
       if (st.kind === 'vault') { vault.position.y = 0; onWall(vault, st.a, R - .12); }
       if (st.kind === 'studio') { studio.position.y = 0; onWall(studio, st.a, R - .08); }
     });
@@ -365,8 +476,22 @@ export function buildGalleryDome(ctx) {
   }
 
   /* ---- walking it in first person ---- */
-  const W = { on: false, f: A0, fT: A0, detail: -1, last: 0, sent: '' };
+  const W = { on: false, door: false, t0: 0, slot: -1, faded: false, intro: true, leaveAt: 0, f: A0, fT: A0, detail: -1, last: 0, sent: '' };
+  const DOOR_FADE = reducedMotion ? .3 : 1.05; // seconds from the click to the fade at the threshold
   const nearest = f => stops.reduce((b, st, k) => Math.abs(st.a - f) < Math.abs(stops[b].a - f) ? k : b, 0);
+  // the first walk of a visit: 'boot' (dark room, the overlay's plan loader, until the frames' images are in), then
+  // 'intro' (the emitters on the rail power up one by one round the loop), then 'lit'
+  const P = { phase: 'lit', t0: 0 };
+  const readyFrac = () => (n ? slots.slice(0, n).filter(s => loaded.has(s.item?.url) || failed.has(s.item?.url)).length / n : 1);
+  const lightOf = st => (st.kind === 'frame' ? st.s.g : st.kind === 'vault' ? vaultIn : studioPool).userData.light;
+  // the visitor on the floor plan (the overlay's minimap): position and heading in its 60 × 60 viewBox
+  const dirV = new THREE.Vector3();
+  function me() {
+    camera.getWorldDirection(dirV);
+    let px = (camera.position.x - cx) / R, pz = (camera.position.z - CZ) / R;
+    const l = Math.hypot(px, pz); if (l > 1.25) { px *= 1.25 / l; pz *= 1.25 / l; }
+    return [Math.round((30 + 22 * px) * 10) / 10, Math.round((30 + 22 * pz) * 10) / 10, Math.round(Math.atan2(dirV.x, -dirV.z) * 180 / Math.PI / 2) * 2];
+  }
   function info() {
     if (!W.on) return null;
     const k = W.detail >= 0 ? W.detail : nearest(W.f), st = stops[k];
@@ -374,6 +499,9 @@ export function buildGalleryDome(ctx) {
     return {
       n, stop: k, stops: stops.length, kind: st.kind, at: st.kind === 'frame' ? st.s.i : -1,
       progress: Math.round(clamp((A0 - W.f) / (A0 - A1)) * 100) / 100,
+      phase: P.phase, ready: Math.round(readyFrac() * 20) / 20,
+      // the floor plan: every stop's kind (f / v / s) and wall angle, and where the visitor stands and looks
+      plan: stops.map(o => [o.kind[0], Math.round(o.a * 100) / 100]), me: me(),
       // the vault code as collected so far, in order (null = not found yet), and whether the vault is open
       code: CODE.digits.map((d, i) => (CODE.found.has(i) ? d : null)),
       vaultOpen: CODE.open || CODE.opening,
@@ -385,13 +513,42 @@ export function buildGalleryDome(ctx) {
     const i = info(), key = JSON.stringify(i);
     if (force || key !== W.sent) { W.sent = key; on.gallery?.(i); }
   }
-  function enter(slot = -1) {
-    if (!W.on) { W.on = true; W.f = W.fT = A0 + .12; } // (starts a step back from the first frame)
-    W.detail = -1;
-    if (slot >= 0) openDetail(stops.findIndex(st => st.kind === 'frame' && st.s.i === slot));
+  // into the walk: from outside it goes through the glass door first (W.door: it slides open, the camera walks up to
+  // it and through, a short fade, then arrive() starts the walk just inside the room's own doorway)
+  function enter(slot = -1, { intro = true } = {}) {
+    if (W.on) {
+      W.detail = -1;
+      if (slot >= 0) openDetail(stops.findIndex(st => st.kind === 'frame' && st.s.i === slot));
+      return emit(true);
+    }
+    W.slot = slot;
+    if (W.door) return;
+    W.door = true; W.t0 = now(); W.faded = false; W.intro = intro; W.leaveAt = 0;
+  }
+  function arrive() {
+    W.door = false; W.on = true; W.f = W.fT = A0 + .12; W.detail = -1; // (a step back from the first frame)
+    let first = false;
+    try { first = !sessionStorage.getItem(INTRO_KEY); sessionStorage.setItem(INTRO_KEY, '1'); } catch { /* no storage: no intro */ }
+    if (first && W.intro && !reducedMotion && !plain) { P.phase = 'boot'; P.t0 = now(); }
+    snap?.(); // (cut straight to the inside, under the fade)
+    if (W.slot >= 0) openDetail(stops.findIndex(st => st.kind === 'frame' && st.s.i === W.slot));
     emit(true);
   }
-  function leave() { if (!W.on) return; W.on = false; W.detail = -1; emit(true); }
+  // straight out (other rooms' transitions call this and bring their own fade)
+  function leave() {
+    if (W.door && W.faded) on.fade?.(false);
+    W.door = false; W.leaveAt = 0;
+    if (!W.on) return;
+    W.on = false; W.detail = -1; P.phase = 'lit'; emit(true);
+  }
+  // out through the door: a fade, then back out on the walkway in front of it (the Leave button, Escape)
+  function exit() {
+    if (W.door) return leave();
+    if (!W.on || W.leaveAt) return;
+    on.fade?.(true); W.leaveAt = now() + .55;
+  }
+  // walk (not fly) to a stop, e.g. from the minimap
+  function goStop(k) { if (!W.on || !stops[k]) return; W.detail = -1; W.fT = stops[k].a; W.last = now(); emit(); }
   // every stop has a card: the frames, the vault and the Studio door
   const carded = k => !!stops[k];
   function openDetail(k) {
@@ -417,6 +574,12 @@ export function buildGalleryDome(ctx) {
   // square on in front of it with the frame left of centre (above centre on portrait screens, where the card is below)
   const camP = new THREE.Vector3(), camL = new THREE.Vector3(), tmp = new THREE.Vector3(), fw = new THREE.Vector3(), rt = new THREE.Vector3();
   function cameraTarget(mouse, aspect, fov) {
+    // through the door: up to it, then on through the opening (the fade cuts to the walk inside)
+    if (W.door) {
+      camP.set(cx + mouse.sx * .05, 1.8, now() - W.t0 < .55 ? FZ + 2.6 : FZ - .6);
+      camL.set(cx, 1.85, FZ - 12);
+      return;
+    }
     if (W.detail >= 0) {
       // what to fit: a frame (with room for its label), or the vault's door and keypad together
       const st = stops[W.detail], a = st.a, th = Math.tan(THREE.MathUtils.degToRad(fov) / 2), por = aspect < 1;
@@ -445,6 +608,43 @@ export function buildGalleryDome(ctx) {
   let done = false;
   function update(t, dt, hover) {
     tunnel.uniforms.uT.value = t;
+    // the door: through it (fade at the threshold, then the walk starts inside), or out (fade, back on the walkway)
+    if (W.door) {
+      const e = now() - W.t0;
+      if (e > DOOR_FADE && !W.faded) { W.faded = true; on.fade?.(true); }
+      if (e > DOOR_FADE + .55) { arrive(); on.fade?.(false); }
+    }
+    if (W.leaveAt && now() >= W.leaveAt) { leave(); snap?.(); on.fade?.(false); }
+    // it parts for the way in, and opens a crack under the pointer
+    const hoverDoor = leaves.some(l => l.slab === hover);
+    DOOR_S.k = damp(DOOR_S.k, W.door || W.on ? 1 : hoverDoor ? .12 : 0, W.door ? 4 : 6, dt);
+    leaves.forEach(l => { l.g.position.x = cx + l.s * (DW / 2 + DOOR_S.k * DW * .96); });
+    if (W.door || W.on || hoverDoor) doorLed.color.setRGB(.25, 1.5, .55); else doorLed.color.setRGB(1.6, .3, .2);
+    seamMat.color.copy(SEAM).multiplyScalar(hoverDoor ? 1.5 : 1);
+    // inside: the room's own front half; outside: the glass front, its door and the jambs
+    front.visible = W.on;
+    facade.visible = !W.on;
+    jambs.forEach(j => { j.visible = !W.on; });
+    // the entrance intro: boot (all dark) until the images are in, then the emitters power up stop by stop
+    if (P.phase === 'boot') {
+      const e = now() - P.t0;
+      if ((e > BOOT && readyFrac() >= 1) || e > BOOT_MAX) { P.phase = 'intro'; P.t0 = now(); }
+    } else if (P.phase === 'intro' && now() - P.t0 > .4 + stops.length * .14 + .6) P.phase = 'lit';
+    const e = now() - P.t0;
+    stops.forEach((st, k) => {
+      const L = lightOf(st); if (!L) return;
+      let p = 1;
+      if (P.phase === 'boot') p = 0;
+      else if (P.phase === 'intro') {
+        p = clamp((e - .4 - k * .14) / .35);
+        // a holo-style stutter while it catches
+        if (p > 0 && p < 1) p *= Math.sin(t * 70 + k * 13) > -.2 ? 1 : .15;
+      }
+      L.pm.uniforms.uS.value = .5 * p;
+      L.lensMat.color.copy(LENS).multiplyScalar(.06 + .94 * p);
+      // (the frames' colours are reset every frame by the hover pass before this runs)
+      if (st.kind === 'frame') st.s.mat.color.multiplyScalar(.12 + .88 * p);
+    });
     if (CODE.opening && CODE.k < 1) CODE.k = Math.min(1, CODE.k + dt / 2.6);
     const k = CODE.k;
     wheel.rotation.z = -easeIO(k / .35) * Math.PI * 2;
@@ -483,13 +683,21 @@ export function buildGalleryDome(ctx) {
     setImages,
     cameraTarget,
     camP, camL,
-    get walking() { return W.on; },
+    // (true from the click on the door: the camera is the gallery's from then on)
+    get walking() { return W.on || W.door; },
     get detailOpen() { return W.detail >= 0; },
     get vaultCardOpen() { return W.detail >= 0 && stops[W.detail].kind === 'vault'; },
     get studioCardOpen() { return W.detail >= 0 && stops[W.detail].kind === 'studio'; },
     // open the Studio door's card (a click on the door while walking)
     goStudio() { if (W.on) openDetail(stops.findIndex(st => st.kind === 'studio')); },
-    enter, leave, step, scroll, closeDetail,
+    enter, leave, exit, step, scroll, closeDetail, goStop,
+    // the hung frames, in wall order, for the overlay's list view
+    items() { return slots.slice(0, n).map(s => ({ i: s.i, url: s.item?.url || '', title: s.item?.title || 'Behind the scenes', film: s.item?.film || '' })); },
+    // a frame picked in the list view: into the walk (without the entrance intro) at its card
+    openSlot(slot) {
+      if (!W.on) return enter(slot, { intro: false });
+      openDetail(stops.findIndex(st => st.kind === 'frame' && st.s.i === slot));
+    },
     // open the vault's card (the collector's button once the code is complete)
     goVault() { if (W.on) openDetail(stops.findIndex(st => st.kind === 'vault')); },
     // a click on a frame: from the walkway it starts the walk at that frame; on the walk it opens its card, and on

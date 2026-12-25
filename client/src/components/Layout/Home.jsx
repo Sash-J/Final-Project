@@ -1,7 +1,14 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../features/auth/context/AuthContext';
+import { showSplash } from '../../utils/splash';
 import './Home.css';
+
+// while the landing's 3D code downloads: keep (or bring back) the Vision Division loading screen
+function LandingFallback() {
+    useEffect(() => { showSplash(); }, []);
+    return <div style={{ position: 'fixed', inset: 0, background: '#000' }} />;
+}
 
 // The public landing page is a real-time 3D walk-through ("The Building").
 // Lazy-loaded so three.js is only downloaded on this route.
@@ -26,7 +33,7 @@ const Home = () => {
     }
 
     return (
-        <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: '#000' }} />}>
+        <Suspense fallback={<LandingFallback />}>
             <BuildingLanding />
         </Suspense>
     );

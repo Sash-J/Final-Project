@@ -6,6 +6,7 @@ import { ensureFonts } from "./fonts";
 import { loadGalleryImages } from "./galleryImages";
 import { CONTACT_INFO } from "./contactInfo";
 import ContactWall from "./ContactWall.jsx";
+import { beginSplashWork, finishSplash, hideSplash, setSplashWork, showSplash } from "../../utils/splash";
 import "./BuildingLanding.css";
 
 // Static assets live in /public: the astronaut's animated skeleton and the building's videos.
@@ -29,6 +30,10 @@ function Rich({ text }) {
 }
 
 const pad = (n) => String(n).padStart(2, "0");
+// the Gallery rotunda's wall from above (60 × 60 viewBox, centre 30, radius 22): one arc from the left of the
+// doorway (bottom) round to its right, in walking order (galleryDome's DOOR = 0.2 rad half-gap)
+const PLAN_WALL = "M25.63 51.56 A22 22 0 1 1 34.37 51.56";
+const ROTATE_KEY = "vdv-gallery-rotate";
 
 export default function BuildingLanding() {
   // read through a ref so the mount-once scene effect below always has the current one
@@ -38,7 +43,6 @@ export default function BuildingLanding() {
   const apiRef = useRef(null);
   const labRef = useRef(null);
   const meRef = useRef(null);
-  const countRef = useRef(null);
   // the Contact wall's panel: the scene writes its transform straight to the element every frame
   const cwRef = useRef(null);
   const cwLastRef = useRef({ el: null, transform: "", opacity: "" });
@@ -79,6 +83,9 @@ export default function BuildingLanding() {
   const [reelErr, setReelErr] = useState(false);
   // Gallery walk: null | { n, stop, stops, kind, at, progress, detail: null | { i, title, film, artist, caption } }
   const [gal, setGal] = useState(null);
+  const [galList, setGalList] = useState(false); // the Gallery's list view (over the walk)
+  const [galRotate, setGalRotate] = useState(false); // "turn your phone sideways" hint
+  const walking = !!gal, galLit = gal?.phase === "lit";
   // past Contact: the particle "soul" scene, in its own layer over the (paused) building
   const soulBoxRef = useRef(null);
   const soulTimers = useRef([]);
@@ -134,6 +141,9 @@ export default function BuildingLanding() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     let api;
+    // the Vision Division loading screen (utils/splash): already up on a fresh page load, brought back when arriving
+    // here from another page; it stays until every asset has loaded and every room has been pre-drawn
+    showSplash();
     try {
       api = createBuildingScene(canvasRef.current, {
         assetBase: ASSET_BASE,
@@ -143,7 +153,9 @@ export default function BuildingLanding() {
         debug: params.has("debug"),
         socials: CONTACT_INFO.socials,
         on: {
-          ready: () => setReady(true),
+          ready: () => { setReady(true); finishSplash(() => setCounted(true)); },
+          // textures, the astronaut's model + animations and fonts downloaded, then every room pre-drawn: 0..1
+          load: (p) => setSplashWork(p),
           // (called every frame at Contact: the element is only touched when something changed, so a settled
           // camera doesn't restyle it 60 times a second)
           contactWall: (transform, opacity, layout) => {
@@ -197,9 +209,11 @@ export default function BuildingLanding() {
       // WebGL unavailable (acceleration off, blocklisted GPU, remote desktop…): show the static page instead
       console.error("3D landing unavailable:", err);
       setNoGL(true);
+      hideSplash();
       return undefined;
     }
     apiRef.current = api;
+    beginSplashWork();
     setZones(api.zones);
     if (cwCarveRef.current && api.setContactCarve(cwCarveRef.current.canvas, cwCarveRef.current.layout)) setCwCarved(true);
     // the Gallery's BTS images come from the published films; it shows the bundled stills until (unless) they arrive
@@ -220,20 +234,6 @@ export default function BuildingLanding() {
     };
   }, []);
 
-  // loading counter: creeps toward 86 while loading, finishes once the man + fonts are ready
-  useEffect(() => {
-    let n = 0;
-    let raf = 0;
-    const tick = () => {
-      const target = ready ? 100 : 86;
-      n = Math.min(target, n + Math.max(ready ? 2 : 0.4, (target - n) * 0.06));
-      if (countRef.current) countRef.current.textContent = String(Math.floor(n)).padStart(3, "0");
-      if (n < 100) raf = requestAnimationFrame(tick);
-      else setCounted(true);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [ready]);
 
   // room text swaps with a short out/in transition
   useEffect(() => {
@@ -288,8 +288,33 @@ export default function BuildingLanding() {
 
   // lightbox, vault keypad and reel block walking input; the lightbox closes on Escape
   useEffect(() => {
-    apiRef.current?.setModal(!!lightbox || padOpen || reel);
-  }, [lightbox, padOpen, reel]);
+    apiRef.current?.setModal(!!lightbox || padOpen || reel || (galList && walking));
+  }, [lightbox, padOpen, reel, galList, walking]);
+
+  // the Gallery always opens on the walk (the list view is only ever opened by its button); leaving closes both
+  useEffect(() => {
+    if (!walking) { setGalList(false); setGalRotate(false); }
+  }, [walking]);
+  useEffect(() => {
+    if (!galList || !walking) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setGalList(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [galList, walking]);
+  // a phone held upright: once the room is lit, a 3 s hint to turn it (once a visit; gone on turning it or a tap)
+  useEffect(() => {
+    if (!galLit || galList) return undefined;
+    const upright = () => window.innerWidth < window.innerHeight && window.innerWidth < 760;
+    let seen = false;
+    try { seen = !!sessionStorage.getItem(ROTATE_KEY); } catch { /* no storage: show it */ }
+    if (seen || !window.matchMedia?.("(pointer: coarse)").matches || !upright()) return undefined;
+    try { sessionStorage.setItem(ROTATE_KEY, "1"); } catch { /* ignore */ }
+    const show = setTimeout(() => setGalRotate(true), 450);
+    const hide = setTimeout(() => setGalRotate(false), 3450);
+    const onResize = () => { if (!upright()) setGalRotate(false); };
+    window.addEventListener("resize", onResize);
+    return () => { clearTimeout(show); clearTimeout(hide); window.removeEventListener("resize", onResize); setGalRotate(false); };
+  }, [galLit, galList]);
   useEffect(() => {
     if (!lightbox) return undefined;
     const onKey = (e) => { if (e.key === "Escape") setLightbox(null); };
@@ -398,7 +423,6 @@ export default function BuildingLanding() {
         aria-label="Enter Vision Division Studios"
         disabled={entered}
       >
-        <span className="vdb-count vdb-mono" ref={countRef}>000</span>
         <span className="vdb-hint vdb-mono">Click anywhere to enter</span>
       </button>
 
@@ -553,13 +577,27 @@ export default function BuildingLanding() {
         </button>
 
         {/* Gallery walk: where you are round the room, and a frame's card once you fly up to it */}
-        <div className={`vdb-gal${gal ? " is-on" : ""}`} aria-hidden={!gal}>
+        <div className={`vdb-gal${gal && gal.phase !== "boot" ? " is-on" : ""}`} aria-hidden={!gal}>
           {gal && (
             <>
               <div className="vdb-gal-where vdb-mono">
-                <svg viewBox="0 0 40 40" aria-hidden="true">
-                  <circle cx="20" cy="20" r="16" />
-                  <circle cx="20" cy="20" r="16" className="is-done" style={{ strokeDashoffset: `${(1 - gal.progress) * 100.5}` }} />
+                {/* the minimap: the rotunda from above (doorway at the bottom), the stops on the wall (click one to
+                    walk there), the part of the loop walked so far, and an arrow for where you stand and look */}
+                <svg className="vdb-gal-map" viewBox="0 0 60 60" aria-hidden="true">
+                  <path className="vdb-gal-map-wall" d={PLAN_WALL} pathLength="100" />
+                  <path className="vdb-gal-map-done" d={PLAN_WALL} pathLength="100" style={{ strokeDashoffset: `${(1 - gal.progress) * 100}` }} />
+                  <circle className="vdb-gal-map-oc" cx="30" cy="30" r="4" />
+                  {gal.plan?.map(([k, a], i) => (
+                    <circle key={i} className={`vdb-gal-map-stop is-${k}${i === gal.stop ? " is-on" : ""}`}
+                      cx={(30 + 17.5 * Math.sin(a)).toFixed(2)} cy={(30 + 17.5 * Math.cos(a)).toFixed(2)} r={k === "f" ? 1.6 : 2.3}
+                      onClick={() => apiRef.current?.galleryGo(i)} />
+                  ))}
+                  {gal.me && (
+                    <g transform={`translate(${gal.me[0]} ${gal.me[1]}) rotate(${gal.me[2]})`}>
+                      <path className="vdb-gal-map-cone" d="M0 0 L-6 -11 A12.5 12.5 0 0 1 6 -11 Z" />
+                      <path className="vdb-gal-map-me" d="M0 -3.6 L2.8 2.6 L0 1.3 L-2.8 2.6 Z" />
+                    </g>
+                  )}
                 </svg>
                 <span aria-live="polite">
                   {gal.kind === "frame" ? <><b>{pad(gal.at + 1)}</b> / {pad(gal.n)}</> : gal.kind === "vault" ? "The vault" : "The Studio"}
@@ -590,10 +628,92 @@ export default function BuildingLanding() {
               <div className="vdb-gal-hint vdb-mono" aria-hidden="true">
                 {gal.detail ? "← → previous / next · Esc to step back" : "Scroll to walk the room · Click a frame"}
               </div>
-              <button type="button" className="vdb-pill vdb-mono vdb-gal-leave" onClick={() => apiRef.current?.galleryLeave()}>Leave the gallery</button>
+              <div className="vdb-gal-acts">
+                <button type="button" className="vdb-pill vdb-mono" aria-pressed={galList} onClick={() => setGalList(true)}>List view</button>
+                <button type="button" className="vdb-pill vdb-mono vdb-gal-leave" onClick={() => apiRef.current?.galleryLeave()}>Leave the gallery</button>
+              </div>
             </>
           )}
         </div>
+
+        {/* Gallery, first walk of a visit: the plan loader while the frames' images come in, then the room powers up
+            (the dark layer lifts while the emitters on the rail switch on one by one) */}
+        <div className={`vdb-gdark${gal?.phase === "boot" ? " is-boot" : gal?.phase === "intro" ? " is-intro" : ""}`} aria-hidden="true">
+          {gal?.phase === "intro" && <span className="vdb-gdark-k vdb-mono">Emitters online</span>}
+        </div>
+        <div className={`vdb-gload${gal?.phase === "boot" ? " is-on" : ""}`} role="status" aria-hidden={gal?.phase !== "boot"}>
+          {gal && (
+            <>
+              <svg className="vdb-gload-plan" viewBox="0 0 60 60" aria-hidden="true">
+                <circle className="vdb-gload-grid" cx="30" cy="30" r="26" />
+                <path className="vdb-gload-ghost" d={PLAN_WALL} pathLength="100" />
+                <path className="vdb-gload-line" d={PLAN_WALL} pathLength="100" style={{ strokeDashoffset: `${(1 - Math.max(0.06, gal.ready)) * 100}` }} />
+                {gal.plan?.map(([k, a], i) => (
+                  <circle key={i} className={`vdb-gload-dot${i / gal.plan.length < gal.ready ? " is-on" : ""}`}
+                    cx={(30 + 17.5 * Math.sin(a)).toFixed(2)} cy={(30 + 17.5 * Math.cos(a)).toFixed(2)} r={k === "f" ? 0.9 : 1.4} />
+                ))}
+                <circle className="vdb-gload-oc" cx="30" cy="30" r="3" />
+              </svg>
+              <span className="vdb-gload-name vdb-display">The Gallery</span>
+              <span className="vdb-gload-k vdb-mono">Initialising the rotunda · {Math.round(gal.ready * 100)}%</span>
+            </>
+          )}
+        </div>
+
+        {/* Gallery list view: every frame as a grid (opened with the walk's List view button) */}
+        <section className={`vdb-glist${galList && gal ? " is-on" : ""}`} aria-label="Gallery, list view" aria-hidden={!(galList && gal)}>
+          {galList && gal && (
+            <>
+              <header className="vdb-glist-head">
+                <div>
+                  <div className="vdb-k vdb-mono">06 · Gallery · {pad(gal.n)} frames</div>
+                  <h2 className="vdb-display">From the <em>floor.</em></h2>
+                </div>
+                <div className="vdb-row">
+                  <button type="button" className="vdb-pill is-solid vdb-mono" onClick={() => setGalList(false)}>Walk the room</button>
+                  <button type="button" className="vdb-pill vdb-mono" onClick={() => { setGalList(false); apiRef.current?.galleryLeave(); }}>Leave the gallery</button>
+                </div>
+              </header>
+              <ul className="vdb-glist-grid">
+                {(apiRef.current?.galleryItems() || []).map((it) => (
+                  <li key={it.i}>
+                    <button type="button" className="vdb-glist-item" onClick={() => { setGalList(false); apiRef.current?.galleryOpen(it.i); }}>
+                      <span className="vdb-glist-thumb">{it.url && <img src={it.url} alt="" loading="lazy" decoding="async" />}</span>
+                      <span className="vdb-glist-no vdb-mono">No. {pad(it.i + 1)}</span>
+                      <span className="vdb-glist-title">{it.title}</span>
+                      {it.film && <span className="vdb-glist-film vdb-mono">{it.film}</span>}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <button type="button" className="vdb-glist-item is-room" onClick={() => { setGalList(false); apiRef.current?.galleryVault(); }}>
+                    <span className="vdb-glist-thumb"><b className="vdb-mono">{gal.vaultOpen ? "Open" : "Sealed"}</b></span>
+                    <span className="vdb-glist-no vdb-mono">Four frames · four digits</span>
+                    <span className="vdb-glist-title">The vault</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" className="vdb-glist-item is-room" onClick={() => { setGalList(false); apiRef.current?.galleryStudio(); }}>
+                    <span className="vdb-glist-thumb"><b className="vdb-mono">On air</b></span>
+                    <span className="vdb-glist-no vdb-mono">Next room</span>
+                    <span className="vdb-glist-title">The Studio</span>
+                  </button>
+                </li>
+              </ul>
+            </>
+          )}
+        </section>
+
+        {/* Gallery on a phone held upright: a short hint to turn it */}
+        {galRotate && (
+          <button type="button" className="vdb-grot" onClick={() => setGalRotate(false)}>
+            <svg viewBox="0 0 80 80" width="76" height="76" aria-hidden="true">
+              <g className="vdb-grot-phone"><rect x="27" y="12" width="26" height="56" rx="5" /><line x1="36" y1="61" x2="44" y2="61" /></g>
+            </svg>
+            <span className="vdb-grot-t vdb-display">Turn your phone sideways</span>
+            <span className="vdb-mono">The rotunda opens wider in landscape</span>
+          </button>
+        )}
         <aside className={`vdb-gal-card${gal?.detail ? " is-on" : ""}`} aria-label={gal?.detail?.kind === "vault" ? "The vault" : gal?.detail?.kind === "studio" ? "The Studio" : "Frame details"} aria-hidden={!gal?.detail}>
           {gal?.detail?.kind === "vault" && (() => {
             // the vault is its own stop in the card sequence: the code so far and the way in

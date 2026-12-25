@@ -3,7 +3,7 @@ import showcaseService, { mediaUrl } from "../../services/showcaseService";
 // The Gallery's key behind-the-scenes images: every "BTS gallery" block of the published films first, then their
 // single image blocks, without repeats. Resolves to [] when there are none or the showcase can't be reached
 // (the gallery then keeps its bundled stills).
-export const MAX_GALLERY_IMAGES = 12; // (the frames on the rotunda wall: galleryDome's GALLERY_MAX)
+export const MAX_GALLERY_IMAGES = 20; // (the frames on the rotunda wall: galleryDome's GALLERY_MAX)
 const MAX_FILMS = 12;
 
 export function collectImages(films, max = MAX_GALLERY_IMAGES) {

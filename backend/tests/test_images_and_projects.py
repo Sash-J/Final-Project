@@ -70,6 +70,11 @@ class _AppTestCase(unittest.TestCase):
         cls.client = app.test_client()
 
     def login_admin(self):
+        # Authorisation reads the account from the database, not the cookie; make it match.
+        account = {"is_approved": True, "session_version": 0, "roles": ["admin"], "permissions": []}
+        patcher = patch("services.auth_operations.get_account_state", return_value=account)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         with self.client.session_transaction() as s:
             s.update({"user_id": 1, "username": "t", "user_role": "admin",
                       "user_roles": ["admin"], "user_permissions": []})

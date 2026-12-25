@@ -1,12 +1,43 @@
-from flask import session, request, jsonify
+from flask import g, session, request, jsonify
 from functools import wraps
+
+_UNSET = object()
+
+
+def _current_account():
+    """The signed-in user's account as the database reports it now, or None.
+
+    Authorisation uses this, not the roles and permissions copied into the
+    cookie at login, so a demotion, deletion or un-approval reaches existing
+    sessions on their next request. A session issued before the account's
+    session_version was bumped (logout) is no longer valid and is cleared.
+    Loaded once per request; services.auth_operations caches it briefly.
+    """
+    account = g.get("_account", _UNSET)
+    if account is not _UNSET:
+        return account
+    account = None
+    user_id = session.get("user_id")
+    if user_id is not None:
+        import services.auth_operations as auth
+
+        account = auth.get_account_state(user_id)
+        if (
+            account is None
+            or not account.get("is_approved")
+            or int(account.get("session_version") or 0) != int(session.get("sv") or 0)
+        ):
+            account = None
+            session.clear()
+    g._account = account
+    return account
 
 
 # Login required decorator
 def login_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if "user_id" not in session:
+        if _current_account() is None:
             return jsonify({"error": "Login required"}), 401
         return f(*args, **kwargs)
 
@@ -20,6 +51,20 @@ def _normalize_role(r):
     return str(r).strip().lower().replace("_", " ")
 
 
+def _roles_match(required, user_roles):
+    """True if any normalised required role is held. "client" matches every
+    client role, and "crew" matches crew and department heads."""
+    norm_user = {_normalize_role(r) for r in user_roles}
+    if required & norm_user:
+        return True
+    for r in required:
+        if r == "client" and any(u.startswith("client") for u in norm_user):
+            return True
+        if r == "crew" and any(u in ("crew", "department head") for u in norm_user):
+            return True
+    return False
+
+
 # Check role decorator (case-insensitive & matches against all assigned DB roles)
 def roles_required(*roles):
     norm_required = {_normalize_role(r) for r in roles}
@@ -30,27 +75,11 @@ def roles_required(*roles):
             if request.method == "OPTIONS":
                 return f(*args, **kwargs)
 
-            if "user_id" not in session:
+            account = _current_account()
+            if account is None:
                 return jsonify({"error": "Login required"}), 401
 
-            # Check both user_roles list and legacy user_role
-            user_roles = list(session.get("user_roles") or [])
-            if session.get("user_role"):
-                user_roles.append(session.get("user_role"))
-
-            norm_user_roles = {_normalize_role(r) for r in user_roles}
-
-            matched = bool(norm_required & norm_user_roles)
-            if not matched:
-                for r in norm_required:
-                    if r == "client" and any(u.startswith("client") for u in norm_user_roles):
-                        matched = True
-                        break
-                    if r == "crew" and any(u in ("crew", "department head") for u in norm_user_roles):
-                        matched = True
-                        break
-
-            if not matched:
+            if not _roles_match(norm_required, account["roles"]):
                 return jsonify({"error": "Unauthorized"}), 403
             return f(*args, **kwargs)
 
@@ -70,37 +99,15 @@ def permissions_required(*permissions):
             if request.method == "OPTIONS":
                 return f(*args, **kwargs)
 
-            user_id = session.get("user_id")
-            if not user_id:
+            account = _current_account()
+            if account is None:
                 return jsonify({"error": "Login required"}), 401
 
             # Admins automatically have full access
-            user_roles = [_normalize_role(r) for r in (session.get("user_roles") or [])]
-            if session.get("user_role"):
-                user_roles.append(_normalize_role(session.get("user_role")))
-
-            if "admin" in user_roles:
+            if "admin" in {_normalize_role(r) for r in account["roles"]}:
                 return f(*args, **kwargs)
 
-            # Check cached session permissions, or hydrate from DB if missing
-            perms_in_session = session.get("user_permissions")
-            if perms_in_session is None:
-                try:
-                    from services.auth_operations import get_user_roles_and_permissions
-                    db_roles, db_perms = get_user_roles_and_permissions(user_id)
-                    session["user_roles"] = db_roles
-                    session["user_permissions"] = db_perms
-                    if db_roles:
-                        session["user_role"] = db_roles[0]
-                    norm_db_roles = [_normalize_role(r) for r in db_roles]
-                    if "admin" in norm_db_roles:
-                        return f(*args, **kwargs)
-                    user_permissions = {p.strip().lower() for p in db_perms}
-                except Exception:
-                    user_permissions = set()
-            else:
-                user_permissions = {p.strip().lower() for p in perms_in_session}
-
+            user_permissions = {p.strip().lower() for p in account["permissions"]}
             if not (norm_required & user_permissions):
                 return jsonify({"error": "Forbidden: missing required permission"}), 403
             return f(*args, **kwargs)
@@ -111,27 +118,20 @@ def permissions_required(*permissions):
 
 
 def set_user_session(user):
-    """Stores user information, database roles, and permissions in the Flask session."""
+    """Stores the user's identity in the Flask session. Roles and permissions are
+    not stored: authorisation reads them from the database (_current_account)."""
     session["user_id"] = user["id"]
     session["username"] = user["username"]
-    
-    # User roles & permissions from DB
-    roles = user.get("roles")
-    if not roles and user.get("role"):
-        roles = [user.get("role")]
-    elif not roles:
-        roles = []
-
-    primary_role = roles[0] if roles else user.get("role", "")
-    session["user_role"] = primary_role
-    session["user_roles"] = roles
-    session["user_permissions"] = user.get("permissions", [])
     session["theme_mode"] = user.get("theme_mode", "dark")
+    # Ties the session to the account's current session_version (see _current_account).
+    session["sv"] = int(user.get("session_version") or 0)
+    g.pop("_account", None)
 
 
 def clear_session():
     """Clears the current Flask session."""
     session.clear()
+    g.pop("_account", None)
 
 
 def get_current_user_id():
@@ -141,69 +141,61 @@ def get_current_user_id():
 
 def get_current_user_role():
     """Returns the primary role of the currently logged-in user, or None."""
-    return session.get("user_role")
+    roles = get_current_user_roles()
+    return roles[0] if roles else None
 
 
 def get_current_user_roles():
     """Returns all assigned DB roles of the currently logged-in user."""
-    return session.get("user_roles", [])
+    account = _current_account()
+    return list(account["roles"]) if account else []
 
 
 def get_current_user_permissions():
     """Returns all assigned DB permissions of the currently logged-in user."""
-    return session.get("user_permissions", [])
+    account = _current_account()
+    return list(account["permissions"]) if account else []
 
 
 def is_logged_in():
-    """Checks if a user is currently logged in."""
-    return "user_id" in session
+    """Checks if a user is currently logged in with a still-valid session."""
+    return _current_account() is not None
 
 
 def has_role(*roles):
     """Helper to check if current user has any of the specified roles."""
-    if not is_logged_in():
+    account = _current_account()
+    if account is None:
         return False
-    norm_required = {_normalize_role(r) for r in roles}
-    user_roles = list(session.get("user_roles") or [])
-    if session.get("user_role"):
-        user_roles.append(session.get("user_role"))
-    norm_user = {_normalize_role(r) for r in user_roles}
-    if norm_required & norm_user:
-        return True
-
-    for r in norm_required:
-        if r == "client" and any(u.startswith("client") for u in norm_user):
-            return True
-        if r == "crew" and any(u in ("crew", "department head") for u in norm_user):
-            return True
-
-    return False
+    return _roles_match({_normalize_role(r) for r in roles}, account["roles"])
 
 
 def has_permission(*permissions):
     """Helper to check if current user has any of the specified permissions."""
-    if not is_logged_in():
+    account = _current_account()
+    if account is None:
         return False
-    user_roles = [_normalize_role(r) for r in (session.get("user_roles") or [])]
-    if "admin" in user_roles or _normalize_role(session.get("user_role")) == "admin":
+    if "admin" in {_normalize_role(r) for r in account["roles"]}:
         return True
-    user_permissions = {p.strip().lower() for p in (session.get("user_permissions") or [])}
+    user_permissions = {p.strip().lower() for p in account["permissions"]}
     norm_required = {p.strip().lower() for p in permissions}
     return bool(norm_required & user_permissions)
 
 
 def get_current_user_data():
     """Returns basic data for the logged-in user, including RBAC info, or None."""
-    if is_logged_in():
-        return {
-            "id": session.get("user_id"),
-            "username": session.get("username"),
-            "role": session.get("user_role"),
-            "roles": session.get("user_roles", []),
-            "permissions": session.get("user_permissions", []),
-            "theme_mode": session.get("theme_mode", "dark"),
-            "profile_image": "",
-        }
-    return None
+    account = _current_account()
+    if account is None:
+        return None
+    roles = list(account["roles"])
+    return {
+        "id": session.get("user_id"),
+        "username": session.get("username"),
+        "role": roles[0] if roles else "",
+        "roles": roles,
+        "permissions": list(account["permissions"]),
+        "theme_mode": session.get("theme_mode", "dark"),
+        "profile_image": "",
+    }
 
 

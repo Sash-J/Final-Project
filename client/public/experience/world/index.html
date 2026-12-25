@@ -3,24 +3,25 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vision Division · The Set</title>
-<link rel="preload" href="../fonts/unbounded-normal-300.woff2" as="font" type="font/woff2" crossorigin>
-<link href="../fonts/fonts.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rethink+Sans:ital,wght@0,400..800;1,400..800&display=swap" rel="stylesheet">
 <style>
 :root{--fg:#F2EFE8;--dim:rgba(242,239,232,.55);--warm:#FFD9A0;--rec:#ff3b30}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--fg);font-family:"Inter Tight",sans-serif;-webkit-font-smoothing:antialiased}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--fg);font-family:"Rethink Sans", sans-serif;-webkit-font-smoothing:antialiased}
 body,a,button,canvas,input,label{cursor:none}
 html,body{-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 input,textarea,select{-webkit-user-select:text;user-select:text}
 a,button{color:inherit;font:inherit;text-decoration:none}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.mono{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.mono{font-family:"Rethink Sans", sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
 .ui{position:fixed;inset:0;pointer-events:none;z-index:10;opacity:0;transition:opacity 1.4s .6s}
 body.live .ui{opacity:1}
 .ui a,.ui button{pointer-events:auto}
 header{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;padding:26px clamp(20px,3vw,44px)}
-.logo{font-family:"Unbounded",sans-serif;font-weight:500;font-size:13px;letter-spacing:.18em}
-.logo small{display:block;font:400 10px "IBM Plex Mono",monospace;letter-spacing:.16em;color:var(--dim);margin-top:6px}
+.logo{font-family:"Rethink Sans", sans-serif;font-weight:500;font-size:13px;letter-spacing:.18em}
+.logo small{display:block;font:400 10px "Rethink Sans", sans-serif;letter-spacing:.16em;color:var(--dim);margin-top:6px}
 header nav{display:flex;gap:28px;align-items:center}
 header nav a,header nav button{background:none;border:0;padding:4px 0;position:relative}
 header nav a::after,header nav button.t::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .6s cubic-bezier(.16,.84,.24,1)}
@@ -29,7 +30,7 @@ header nav a:hover::after,header nav button.t:hover::after{transform:scaleX(1);t
 /* BTS: the director's monitor in the corner (the screen is on the left, this copy sits over the studio to its right) */
 .bts{position:absolute;right:clamp(20px,3vw,44px);bottom:clamp(92px,12vh,128px);width:min(400px,36vw);text-shadow:0 6px 40px rgba(0,0,0,.7)}
 .bts .kick{color:var(--dim);margin-bottom:14px}
-.bts h2{margin:0;font-family:"Unbounded",sans-serif;font-weight:300;font-size:clamp(30px,3.4vw,58px);letter-spacing:-.045em;line-height:.95}
+.bts h2{margin:0;font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:clamp(30px,3.4vw,58px);letter-spacing:-.045em;line-height:.95}
 .bts .sk{color:var(--warm);margin-top:12px}
 .bts p{color:var(--dim);margin:12px 0 0;max-width:40ch;line-height:1.5}
 .dots{display:flex;gap:8px;margin-top:18px}
@@ -50,12 +51,12 @@ body.m-try #playBtn{visibility:hidden}
 .try .kick{color:var(--warm)}
 .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .steps li{padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(242,239,232,.14);color:var(--dim);font-size:10px;line-height:1.35;letter-spacing:.08em;transition:border-color .4s,background .4s,color .4s}
-.steps li b{display:block;font:300 18px "Unbounded",sans-serif;letter-spacing:-.04em;color:var(--fg);margin-bottom:4px}
+.steps li b{display:block;font:300 18px "Rethink Sans", sans-serif;letter-spacing:-.04em;color:var(--fg);margin-bottom:4px}
 .steps li small{display:block;font-size:9px;opacity:.7;margin-top:2px}
 .steps li.on{border-color:var(--warm);color:var(--fg);background:rgba(255,217,160,.08)}
 .steps li.on b{color:var(--warm)}
 .steps li.done b::after{content:" ✓";font-size:12px;color:var(--warm)}
-.try h3{margin:0;font-family:"Unbounded",sans-serif;font-weight:300;font-size:24px;letter-spacing:-.04em}
+.try h3{margin:0;font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:24px;letter-spacing:-.04em}
 .try .note{margin:-6px 0 0;color:var(--dim);line-height:1.5;font-size:14px}
 .chk{list-style:none;margin:0;padding:0;display:grid;gap:7px;font-size:10.5px;color:var(--dim)}
 .chk:empty,.tbody:empty,.acts:empty{display:none}
@@ -69,7 +70,7 @@ body.m-try #playBtn{visibility:hidden}
 .card{display:grid;grid-template-columns:54px 1fr;column-gap:14px;text-align:left;padding:10px;border-radius:14px;border:1px solid rgba(242,239,232,.14);background:rgba(255,255,255,.03);transition:border-color .3s,background .3s}
 .card:hover,.card:focus-visible{border-color:var(--warm);background:rgba(255,217,160,.07);outline:none}
 .card i{grid-row:1/4;border-radius:9px;min-height:64px}
-.card b{font:500 15px "Unbounded",sans-serif;letter-spacing:-.03em}
+.card b{font:500 15px "Rethink Sans", sans-serif;letter-spacing:-.03em}
 .card span{color:var(--warm);font-size:9.5px;margin-top:4px}
 .card p{margin:6px 0 0;color:var(--dim);font-size:12.5px;line-height:1.45}
 .custom{display:grid;gap:14px}
@@ -116,7 +117,7 @@ body.m-try #playBtn{visibility:hidden}
 /* the director reading the script */
 #sub{position:fixed;left:50%;bottom:clamp(100px,15vh,150px);transform:translateX(-50%);z-index:11;width:min(720px,86vw);text-align:center;pointer-events:none}
 #sub span{color:var(--warm)}
-#sub p{margin:10px 0 0;min-height:1.2em;font-family:"Instrument Serif",serif;font-style:italic;font-size:clamp(22px,2.4vw,34px);line-height:1.2;text-shadow:0 4px 30px rgba(0,0,0,.95)}
+#sub p{margin:10px 0 0;min-height:1.2em;font-family:"Rethink Sans", sans-serif;font-style:italic;font-size:clamp(22px,2.4vw,34px);line-height:1.2;text-shadow:0 4px 30px rgba(0,0,0,.95)}
 @media (min-width:900px){ body.m-try #sub{left:calc(50% - 200px);width:min(640px,calc(100vw - 480px))} }
 
 /* exit menu */
@@ -145,7 +146,7 @@ body.focusing .hints,body.pov .hints,body.pov .bar{opacity:0!important;pointer-e
 
 .tag,.lab{position:fixed;left:0;top:0;z-index:9;pointer-events:none;white-space:nowrap;transition:opacity .4s}
 .tag .n,.lab .n{color:var(--warm)}
-.tag strong{display:block;font-family:"Unbounded",sans-serif;font-weight:300;font-size:20px;letter-spacing:-.03em;text-transform:none;margin-top:6px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .6s cubic-bezier(.16,.84,.24,1)}
+.tag strong{display:block;font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:20px;letter-spacing:-.03em;text-transform:none;margin-top:6px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .6s cubic-bezier(.16,.84,.24,1)}
 .tag.hot strong{opacity:1;transform:none}
 .lab{padding-left:14px}
 .lab::before{content:"";position:absolute;left:0;top:50%;width:7px;height:7px;margin-top:-4px;border-radius:50%;border:1px solid var(--warm)}
@@ -157,8 +158,8 @@ body.rolling #rec{opacity:1;transform:translate(-50%,0)}
 #rec .r{color:var(--rec);display:flex;gap:8px;align-items:center}
 #rec .r i{width:8px;height:8px;border-radius:50%;background:var(--rec);animation:blink 1s steps(2) infinite}
 @keyframes blink{50%{opacity:0}}
-#call{position:fixed;inset:0;z-index:30;display:grid;place-items:center;pointer-events:none;font-family:"Unbounded",sans-serif;font-weight:700;font-size:clamp(64px,13vw,240px);letter-spacing:-.07em;opacity:0}
-#call em{font-family:"Instrument Serif",serif;font-style:italic;font-weight:400;letter-spacing:-.03em}
+#call{position:fixed;inset:0;z-index:30;display:grid;place-items:center;pointer-events:none;font-family:"Rethink Sans", sans-serif;font-weight:700;font-size:clamp(64px,13vw,240px);letter-spacing:-.07em;opacity:0}
+#call em{font-family:"Rethink Sans", sans-serif;font-style:italic;font-weight:400;letter-spacing:-.03em}
 #call.go{animation:call 1.5s cubic-bezier(.16,.84,.24,1)}
 @keyframes call{0%{opacity:0;transform:scale(1.3);filter:blur(14px)}14%{opacity:1;transform:scale(1);filter:blur(0)}65%{opacity:1}100%{opacity:0;transform:scale(.97);filter:blur(4px)}}
 
@@ -187,7 +188,7 @@ body.pov .vf{opacity:1}
 .focus{position:fixed;inset:0;z-index:20;pointer-events:none;display:grid;align-content:end;padding:clamp(24px,4vw,60px);opacity:0;transition:opacity .8s;background:linear-gradient(transparent 55%,rgba(0,0,0,.7))}
 .focus.on{opacity:1;pointer-events:auto}
 .focus .k{color:var(--warm);margin-bottom:14px}
-.focus h2{font-family:"Unbounded",sans-serif;font-weight:300;font-size:clamp(44px,7vw,120px);line-height:.95;letter-spacing:-.05em;margin:0;transform:translateY(30px);transition:transform 1.2s cubic-bezier(.16,.84,.24,1)}
+.focus h2{font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:clamp(44px,7vw,120px);line-height:.95;letter-spacing:-.05em;margin:0;transform:translateY(30px);transition:transform 1.2s cubic-bezier(.16,.84,.24,1)}
 .focus.on h2{transform:none}
 .focus p{max-width:46ch;color:var(--dim);margin:18px 0 0}
 .focus .cr{display:flex;gap:28px;margin-top:18px;color:var(--dim)}.focus .cr b{color:var(--fg);font-weight:500;display:block;margin-top:4px}
@@ -199,11 +200,11 @@ body.pov .vf{opacity:1}
 #intro .top{display:flex;justify-content:space-between;color:var(--dim)}
 #intro .mid{display:grid;place-items:center;text-align:center}
 #intro .mid h1{margin:0;line-height:.9}
-#intro .mid h1 em{display:block;font-family:"Instrument Serif",serif;font-style:italic;font-weight:400;font-size:clamp(44px,6vw,104px)}
-#intro .mid h1 span{display:block;font-family:"Unbounded",sans-serif;font-weight:300;font-size:clamp(28px,3.6vw,62px);letter-spacing:-.05em}
+#intro .mid h1 em{display:block;font-family:"Rethink Sans", sans-serif;font-style:italic;font-weight:400;font-size:clamp(44px,6vw,104px)}
+#intro .mid h1 span{display:block;font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:clamp(28px,3.6vw,62px);letter-spacing:-.05em}
 #intro .mid p{color:var(--dim);margin:20px 0 0}
 #intro .row{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap}
-#intro .count{font-family:"Unbounded",sans-serif;font-weight:300;font-size:clamp(60px,10vw,170px);letter-spacing:-.06em;line-height:.8}
+#intro .count{font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:clamp(60px,10vw,170px);letter-spacing:-.06em;line-height:.8}
 .enter{display:flex;gap:12px;opacity:0;transform:translateY(16px);transition:opacity .8s,transform 1s cubic-bezier(.16,.84,.24,1);pointer-events:none}
 #intro.ready .enter{opacity:1;transform:none;pointer-events:auto}
 
@@ -213,7 +214,7 @@ body.pov .vf{opacity:1}
 .cur b{position:absolute;width:46px;height:46px;margin:-23px;border-radius:50%;border:1px solid rgba(255,255,255,.75);transition:width .35s,height .35s,margin .35s,background .35s,border-color .35s}
 .cur.big b{width:78px;height:78px;margin:-39px;background:rgba(255,255,255,.08);border-color:var(--warm)}
 .cur.down b{width:30px;height:30px;margin:-15px}
-.cur em{position:absolute;left:30px;top:16px;font:500 10px "IBM Plex Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:#fff;white-space:nowrap}
+.cur em{position:absolute;left:30px;top:16px;font:500 10px "Rethink Sans", sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#fff;white-space:nowrap}
 @media (pointer:coarse){ .cur{display:none} body,a,button,canvas{cursor:auto} }
 @media (max-width:760px){
   .hints{display:none} header nav .opt{display:none} .bar .r{display:none}
@@ -547,125 +548,7 @@ fixDef.forEach(([x,z,hex],i)=>{
   FIX.push({ g,yoke,head,lens,spot,beam,U,col, aim:new V3(x*.4,0,z*.2), want:new V3(), int:0, hp:new V3() });
 });
 
-/* ---------------- the Vision Division mark: the studio logo rebuilt as a live point-cloud sculpture ----------------
-   The shield is read from the logo's alpha at load (the wordmark under it is left out) and given a real volume: a
-   rounded bevel that swells to full thickness inside each stroke, the whole face bowed back at the sides like a shield.
-   That volume is sampled into tens of thousands of lit beads (front, back and the edge wall). It gathers out of dust as
-   you fly in, breathes, sways, parts and ripples where you touch it, swells on the beat and sheds a few loose motes. */
-const MARK_H=2.6, MARK_N=LOW?24000:56000;
-const logoImg=await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src='../../logo.avif'; });
-function buildMark(img,N){
-  const W=img.naturalWidth, H=img.naturalHeight, cv=document.createElement('canvas'); cv.width=W; cv.height=H;
-  const c2=cv.getContext('2d',{ willReadFrequently:true }); c2.drawImage(img,0,0);
-  const A=c2.getImageData(0,0,W,H).data, inked=(x,y)=>A[(y*W+x)*4+3]>127;
-  // the shield = the first unbroken run of inked rows from the top (the wordmark sits below a clear gap)
-  let y0=-1, y1=H-1, x0=W, x1=0;
-  for(let y=0;y<H;y++){ let any=false;
-    for(let x=0;x<W;x++) if(inked(x,y)){ any=true; if(x<x0) x0=x; if(x>x1) x1=x; }
-    if(any && y0<0) y0=y; else if(!any && y0>=0){ y1=y-1; break; } }
-  // rasterise it onto a grid (2 empty cells of padding all round)
-  const GW=LOW?150:210, cs=(x1-x0+1)/GW, GH=Math.ceil((y1-y0+1)/cs), P=2, NX=GW+P*2, NY=GH+P*2;
-  const m=new Uint8Array(NX*NY);
-  for(let j=0;j<GH;j++) for(let i=0;i<GW;i++){ const px=Math.min(x1,Math.round(x0+(i+.5)*cs)), py=Math.min(y1,Math.round(y0+(j+.5)*cs)); m[(j+P)*NX+i+P]=inked(px,py)?1:0; }
-  // distance inside the shape to its outline (two-pass chamfer), in cells
-  const D=new Float32Array(NX*NY); for(let i=0;i<D.length;i++) D[i]=m[i]?1e6:0;
-  const S2=Math.SQRT2, relax=(i,j,di,dj,w)=>{ const k=(j+dj)*NX+i+di, v=D[k]+w; if(v<D[j*NX+i]) D[j*NX+i]=v; };
-  for(let j=1;j<NY-1;j++) for(let i=1;i<NX-1;i++) if(m[j*NX+i]){ relax(i,j,-1,0,1); relax(i,j,0,-1,1); relax(i,j,-1,-1,S2); relax(i,j,1,-1,S2); }
-  for(let j=NY-2;j>0;j--) for(let i=NX-2;i>0;i--) if(m[j*NX+i]){ relax(i,j,1,0,1); relax(i,j,0,1,1); relax(i,j,1,1,S2); relax(i,j,-1,1,S2); }
-  for(let i=0;i<D.length;i++) if(m[i]) D[i]-=.5;
-  const dAt=(gx,gy)=>{ gx=clamp(gx,0,NX-1.001); gy=clamp(gy,0,NY-1.001); const i=gx|0, j=gy|0, fx=gx-i, fy=gy-j, k=j*NX+i;
-    return (D[k]*(1-fx)+D[k+1]*fx)*(1-fy)+(D[k+NX]*(1-fx)+D[k+NX+1]*fx)*fy; };
-  // the volume: half-thickness over the distance to the outline, and the shield's bow
-  const k=MARK_H/GH, hw=GW*k/2, hh=GH*k/2, B=.13, T=.15, H0=.035;
-  const wx=gx=>(gx-P-GW/2+.5)*k, wy=gy=>(GH/2-(gy-P)-.5)*k;
-  const half=d=>{ const t=Math.min(Math.max(d,0)*k/B,1); return H0+(T-H0)*(1-(1-t)*(1-t)); };
-  const bow=(x,y)=>-.26*(x/hw)*(x/hw)-.06*(y/hh)*(y/hh);
-  const surf=(gx,gy,s)=>bow(wx(gx),wy(gy))+s*half(dAt(gx,gy));
-  const ins=[], edge=[];
-  for(let j=1;j<NY-1;j++) for(let i=1;i<NX-1;i++){ const q=j*NX+i; if(!m[q]) continue; ins.push(q); if(!m[q-1]||!m[q+1]||!m[q-NX]||!m[q+NX]) edge.push(q); }
-  const pos=new Float32Array(N*3), nor=new Float32Array(N*3), rnd=new Float32Array(N*4), occ=new Float32Array(N), n3=new V3();
-  for(let n=0;n<N;n++){
-    let gx, gy, z, ao;
-    if(Math.random()<.13){ // the edge wall: pushed out onto the outline, facing out
-      const q=edge[Math.random()*edge.length|0]; gx=q%NX+Math.random()-.5; gy=(q/NX|0)+Math.random()-.5;
-      const ddx=dAt(gx+1,gy)-dAt(gx-1,gy), ddy=dAt(gx,gy+1)-dAt(gx,gy-1), l=Math.hypot(ddx,ddy)||1, d=dAt(gx,gy);
-      gx-=ddx/l*d; gy-=ddy/l*d; z=bow(wx(gx),wy(gy))+(Math.random()*2-1)*H0; n3.set(-ddx/l,ddy/l,0); ao=.55;
-    } else { // front or back face, normal from the surface slope
-      const q=ins[Math.random()*ins.length|0]; gx=q%NX+Math.random()-.5; gy=(q/NX|0)+Math.random()-.5;
-      const s=Math.random()<.6?1:-1; z=surf(gx,gy,s);
-      const fx=(surf(gx+1,gy,s)-surf(gx-1,gy,s))/(2*k), fy=(surf(gx,gy-1,s)-surf(gx,gy+1,s))/(2*k);
-      n3.set(-fx*s,-fy*s,s).normalize(); ao=.6+.4*Math.min(dAt(gx,gy)*k/(B*1.4),1);
-    }
-    pos[n*3]=wx(gx); pos[n*3+1]=wy(gy); pos[n*3+2]=z; nor[n*3]=n3.x; nor[n*3+1]=n3.y; nor[n*3+2]=n3.z; occ[n]=ao;
-    for(let c=0;c<4;c++) rnd[n*4+c]=Math.random();
-  }
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.BufferAttribute(pos,3)); geo.setAttribute('aN',new THREE.BufferAttribute(nor,3));
-  geo.setAttribute('aR',new THREE.BufferAttribute(rnd,4)); geo.setAttribute('aO',new THREE.BufferAttribute(occ,1));
-  // world point → the surface under it (front or back), for the touch point
-  const surfAt=(x,y,front)=>{ const gx=x/k+P+GW/2-.5, gy=(GH/2-y/k)-.5+P; return dAt(gx,gy)>0?surf(gx,gy,front?1:-1):bow(x,y); };
-  return { geo, w:hw*2, h:hh*2, surfAt };
-}
-const MARK=buildMark(logoImg,MARK_N);
-const BU={ uTime:{value:0}, uHit:{value:new V3(0,0,9)}, uAmt:{value:0}, uHover:{value:0}, uBeat:{value:0}, uForm:{value:0}, uScale:{value:500}, uSize:{value:LOW?.036:.027}, uVis:{value:1} };
-const markMat=new THREE.ShaderMaterial({ uniforms:BU,
-  vertexShader:`uniform float uTime,uAmt,uHover,uBeat,uForm,uScale,uSize,uVis; uniform vec3 uHit;
-    attribute vec3 aN; attribute vec4 aR; attribute float aO;
-    varying vec3 vN; varying float vO,vGlow;
-    ${SNOISE}
-    void main(){
-      vec3 p=position, n=aN;
-      // breathing: a slow noise swell along the surface (livelier under the cursor), and a push on the beat
-      float nz=snoise(p*1.6+vec3(0.,uTime*.22,uTime*.1));
-      p+=n*(nz*(.012+uHover*.02)+uBeat*(.03+.05*aR.y));
-      // touch: the beads part round the finger and a ring wave runs out from it
-      vec3 d=p-uHit; float dl=length(d);
-      float dent=exp(-dl*dl*7.)*uAmt;
-      float wave=sin(dl*15.-uTime*9.)*exp(-dl*2.2)*.035*abs(uAmt);
-      p+=normalize(d+vec3(1e-4))*dent*.22-n*dent*.1+n*wave;
-      vGlow=exp(-dl*dl*5.)*uHover;
-      // a few loose motes slip off and drift down like dust, then settle back in
-      float loose=step(.972,aR.y), lt=fract(uTime*(.05+aR.w*.05)+aR.z);
-      p+=loose*vec3(sin(uTime*.7+aR.w*6.28)*.25,-1.1,(aR.x-.5)*.8)*lt*lt;
-      // assembly: out of a drifting cloud of dust into the mark
-      vec3 dir=normalize(vec3(aR.y,aR.z,aR.w)-.5+1e-3);
-      vec3 cloud=dir*(2.2+aR.x*4.)+vec3(snoise(dir*2.+uTime*.1),snoise(dir*2.-uTime*.1),snoise(dir*3.))*.6;
-      float f=smoothstep(aR.x*.55,aR.x*.55+.45,uForm);
-      p=mix(cloud,p,f);
-      vec4 mv=modelViewMatrix*vec4(p,1.);
-      gl_Position=projectionMatrix*mv;
-      float sz=uSize*(.75+aR.w*.5)*(1.-loose*smoothstep(.5,1.,lt))*(1.+uBeat*.25)*mix(.6,1.,f);
-      gl_PointSize=max(sz*projectionMatrix[1][1]*uScale/-mv.z,1.)*uVis;   // uVis: fades the mark away for a shoot
-      vN=normalize(normalMatrix*n); vO=aO;
-    }`,
-  fragmentShader:`uniform float uBeat; varying vec3 vN; varying float vO,vGlow;
-    void main(){
-      vec2 c=gl_PointCoord*2.-1.; float r2=dot(c,c); if(r2>1.) discard;
-      vec3 b=vec3(c.x,-c.y,sqrt(1.-r2));                   // each bead is a tiny sphere
-      vec3 sn=normalize(vN), N=normalize(mix(sn,b,.45)), V=vec3(0.,0.,1.);
-      vec3 K=normalize((viewMatrix*vec4(.15,1.,.35,0.)).xyz);  // the ring light overhead
-      vec3 F=normalize((viewMatrix*vec4(-.7,.25,.8,0.)).xyz);  // cool fill from the front
-      vec3 R=normalize((viewMatrix*vec4(.4,.5,-1.,0.)).xyz);   // back rim
-      float kd=max(dot(N,K),0.), fd=max(dot(N,F),0.), rm=pow(max(dot(N,R),0.),2.);
-      float sp=pow(max(dot(reflect(-K,N),V),0.),28.), fres=pow(1.-max(dot(sn,V),0.),3.);
-      vec3 alb=vec3(.58,.6,.64);
-      vec3 col=alb*(vec3(1.,.9,.76)*kd*.95+vec3(.42,.5,.66)*fd*.45+vec3(.06,.065,.08))*vO
-        +vec3(.6,.75,1.)*rm*.3+vec3(1.,.93,.82)*sp*.55+vec3(.55,.62,.75)*fres*.22;
-      col*=1.+uBeat*.9;
-      col+=vec3(1.,.72,.42)*vGlow*.45;
-      col*=.8+.2*b.z;
-      gl_FragColor=vec4(col,1.);
-    }` });
-const mark=new THREE.Group(); mark.position.set(0,2.2,0); scene.add(mark);
-const markPts=new THREE.Points(MARK.geo,markMat); markPts.frustumCulled=false; mark.add(markPts);
-// bead size is in world units: scale by whichever target is being drawn (screen, floor mirror, A-cam feed)
-markPts.onBeforeRender=r=>{ const rt=r.getRenderTarget(); BU.uScale.value=(rt?rt.height:r.domElement.height)*.5; };
-const blobHit=new THREE.Mesh(new THREE.BoxGeometry(MARK.w,MARK.h,.6),new THREE.MeshBasicMaterial({ visible:false })); blobHit.userData.kind='blob'; mark.add(blobHit);
-// a faint wire cage round it
-const cageMat=new THREE.LineBasicMaterial({ color:new THREE.Color(.012,.013,.016), transparent:true, depthWrite:false, blending:THREE.AdditiveBlending });
-const cage=new THREE.LineSegments(new THREE.WireframeGeometry(new THREE.IcosahedronGeometry(2.1,2)),cageMat); cage.position.copy(mark.position); scene.add(cage);
-let markYaw=0, markPitch=0;
-/* riser under the mark */
+/* riser at the centre of the set */
 const riser=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.2,.22,96),new THREE.MeshStandardMaterial({ color:0x18181a, metalness:.6, roughness:.25 })); riser.position.y=.11; scene.add(riser);
 const riserRing=new THREE.Mesh(new THREE.TorusGeometry(2.16,.012,8,160),new THREE.MeshBasicMaterial({ color:new THREE.Color(1.2,1,.8) })); riserRing.rotation.x=Math.PI/2; riserRing.position.y=.225; scene.add(riserRing);
 
@@ -1000,11 +883,11 @@ function drawSlate(take){
   [[0,120],[0,250],[0,325]].forEach(([x,y])=>{ sb.beginPath(); sb.moveTo(14,y); sb.lineTo(498,y); sb.stroke(); });
   [[170,120,250],[340,120,250],[256,250,325]].forEach(([x,a,b])=>{ sb.beginPath(); sb.moveTo(x,a); sb.lineTo(x,b); sb.stroke(); });
   sb.fillStyle='#f2efe8'; sb.textBaseline='top';
-  sb.font='700 34px Unbounded, sans-serif'; sb.fillText('VISION DIVISION',24,28); sb.font='500 17px "IBM Plex Mono", monospace'; sb.fillStyle='rgba(242,239,232,.6)'; sb.fillText(`PROD.  MUSIC VIDEO · ${prod}`,26,80);
+  sb.font='700 34px "Rethink Sans", sans-serif'; sb.fillText('VISION DIVISION',24,28); sb.font='500 17px "Rethink Sans", sans-serif'; sb.fillStyle='rgba(242,239,232,.6)'; sb.fillText(`PROD.  MUSIC VIDEO · ${prod}`,26,80);
   sb.fillText('ROLL',26,132); sb.fillText('SCENE',184,132); sb.fillText('TAKE',354,132); sb.fillText('DIRECTOR',26,262); sb.fillText('CAMERA',270,262); sb.fillText('DATE  21.12.26   INT · NIGHT · SYNC',26,342);
   // each value is shrunk to fit its own cell, so nothing runs over a divider into the next one
   const fit=(txt,x,y,w,px,font)=>{ let s=px; do { sb.font=font(s); } while(sb.measureText(txt).width>w && --s>10); sb.fillText(txt,x,y+(px-s)*.5); };
-  const big=s=>`300 ${s}px Unbounded, sans-serif`, mono=s=>`500 ${s}px "IBM Plex Mono", monospace`;
+  const big=s=>`300 ${s}px "Rethink Sans", sans-serif`, mono=s=>`500 ${s}px "Rethink Sans", sans-serif`;
   sb.fillStyle='#f2efe8'; fit('A042',24,160,134,58,big); fit(scn,184,160,144,58,big); sb.fillStyle='#FFD9A0'; fit(String(take).padStart(2,'0'),354,160,138,58,big);
   sb.fillStyle='#f2efe8'; fit('V. DIVISION',26,288,220,22,mono); fit('A-CAM · JIB',270,288,222,22,mono);
   sbT.needsUpdate=true; }
@@ -1160,7 +1043,7 @@ function holdProp(n,prop,toward,drop=0,ahead=0){
   return true;
 }
 const scC=document.createElement('canvas'); scC.width=128; scC.height=176;
-{ const x=scC.getContext('2d'); x.fillStyle='#f4f1ea'; x.fillRect(0,0,128,176); x.fillStyle='#2a2a2a'; x.font='700 11px monospace'; x.fillText('SCENE',14,20);
+{ const x=scC.getContext('2d'); x.fillStyle='#f4f1ea'; x.fillRect(0,0,128,176); x.fillStyle='#2a2a2a'; x.font='700 11px "Rethink Sans", sans-serif'; x.fillText('SCENE',14,20);
   for(let i=0;i<12;i++) x.fillRect(14+(i%4===0?18:0),32+i*11,(i%4===0?60:96)-(i*37%23),3); }
 const scT=new THREE.CanvasTexture(scC); scT.colorSpace=THREE.SRGBColorSpace;
 const script=new THREE.Mesh(new THREE.PlaneGeometry(.21,.29),new THREE.MeshBasicMaterial({ map:scT, color:new THREE.Color(.75,.75,.75), side:THREE.DoubleSide })); script.visible=false; scene.add(script);
@@ -1260,8 +1143,8 @@ function perfActor(A,P,s){
 /* ---------------- state ---------------- */
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2(), fp=new V3(), floorPlane=new THREE.Plane(new V3(0,1,0),0);
 const cur=document.getElementById('cur'), curL=document.getElementById('curL');
-let cx=innerWidth/2, cy=innerHeight/2, rx=cx, ry=cy, live=false, focus=-1, hover=null, hoverKind='', down=false, downAt=null, dragBlob=false, holdT=0;
-let lastFloor=new V3(), moved=0, blobSpin=new THREE.Vector2(), amt=0, amtV=0, pulse=0, ringPulse=0, lastHoverPanel=-1, lastKind='';
+let cx=innerWidth/2, cy=innerHeight/2, rx=cx, ry=cy, live=false, focus=-1, hover=null, hoverKind='', down=false, downAt=null, holdT=0;
+let lastFloor=new V3(), moved=0, pulse=0, ringPulse=0, lastHoverPanel=-1, lastKind='';
 const attract=new V3(0,3,0);
 let playback=false, rolling=false, rollT=0, take=1, energy=0, beatPulse=0, lastBeat=-1, nextBeatAt=0, beatIdx=0;
 let povOn=false, povK=0, clapAng=0, clapT=0, wantClap=false, tcStart=0, slateOpen=false, clapClose=false;
@@ -1270,7 +1153,7 @@ const par=new THREE.Vector2(); let parAk=0;
 const ROLL_BEATS=16, TAKE_DUR=8;
 // studio modes: intro → bts (director's monitor) ⇄ studio (free look) ⇄ try (the guided shoot)
 let mode='intro', tryOn=false, stage=0, P=null, flow=0, fast=false;
-let takeT=0, takePlay=false, takeLoop=false, takeGap=0, tallyAmber=false, markWant=1, markForm=0;
+let takeT=0, takePlay=false, takeLoop=false, takeGap=0, tallyAmber=false;
 const camTgt=new V3(0,2.2,0), ORIGIN_T=new V3(0,2.2,0); let camFov=50, shot=null;
 const pcK={ key:0, fx:0, grade:0, edit:0 }, pcKT={ key:0, fx:0, grade:0, edit:0 }; let pcFullK=0;
 const post={ stage:0, exp:null, full:false, ingest:null, synced:false, printed:1 };
@@ -1295,7 +1178,7 @@ const camLine=()=>{ const C=P&&tryOn?P.cam:{ mm:35, t:2.8, wb:5600 }; return { l
 const vfLensEl=document.getElementById('vfLens'), vfWBEl=document.getElementById('vfWB');
 function drawOverlay(tc){
   { const L=camLine(); if(vfLensEl.textContent!==L.lens) vfLensEl.textContent=L.lens; if(vfWBEl.textContent!==L.wb) vfWBEl.textContent=L.wb; }
-  ov.clearRect(0,0,640,360); ov.font='500 15px "IBM Plex Mono", monospace'; ov.lineWidth=1.5; ov.textAlign='left';
+  ov.clearRect(0,0,640,360); ov.font='500 15px "Rethink Sans", sans-serif'; ov.lineWidth=1.5; ov.textAlign='left';
   if(dirU.uMode.value<.5){
     const b=BTS[btsI], v=vids[btsI].v, d=v.duration||0;
     ov.textBaseline='top'; ov.fillStyle='rgba(255,255,255,.92)';
@@ -1408,7 +1291,7 @@ function inspector(){
     [['Preset','H.264 Master'],['Resolution','1920 × 1080'],['Frame rate','24p'],['File',fileName()]]][post.stage];
 }
 function drawPC(){
-  const g=pc, W=PCW, H=PCH, fg='#F2EFE8', dim='rgba(242,239,232,.5)', warm='#FFD9A0', mono=s=>`500 ${s}px "IBM Plex Mono", monospace`;
+  const g=pc, W=PCW, H=PCH, fg='#F2EFE8', dim='rgba(242,239,232,.5)', warm='#FFD9A0', mono=s=>`500 ${s}px "Rethink Sans", sans-serif`;
   const tc=tcStr(takeT*TAKE_DUR+3600);
   g.clearRect(0,0,W,H); g.textBaseline='middle'; g.textAlign='left';
   if(post.full){
@@ -1418,7 +1301,7 @@ function drawPC(){
     pcT.needsUpdate=true; return; }
   g.fillStyle='#0c0d10'; g.fillRect(0,0,W,H);
   g.fillStyle='#16171b'; g.fillRect(0,0,W,40);
-  g.font='700 16px Unbounded, sans-serif'; g.fillStyle=fg; g.fillText('VD FINISH',18,21);
+  g.font='700 16px "Rethink Sans", sans-serif'; g.fillStyle=fg; g.fillText('VD FINISH',18,21);
   g.font=mono(13); TABS.forEach((t,i)=>{ const x=400+i*104, on=post.stage===i+1, T=t.toUpperCase(); g.fillStyle=on?warm:(post.stage>i+1?fg:dim); g.fillText(T,x,21); if(on) g.fillRect(x,33,g.measureText(T).width,2); });
   g.textAlign='right'; g.fillStyle=dim; g.fillText(P?`PROJECT · ${P.name.toUpperCase()}`:'NO PROJECT',W-18,21); g.textAlign='left';
   // viewer: a hole the shader fills with the picture
@@ -1479,7 +1362,7 @@ function drawPC(){
     g.fillStyle=dim; g.font=mono(11); g.fillText('H.264 MASTER · 1920 × 1080 · 24P · REC.709 · 2.39 MATTE',bx+24,by+86);
     g.fillStyle='rgba(255,255,255,.15)'; g.fillRect(bx+24,by+110,552,6); g.fillStyle=warm; g.fillRect(bx+24,by+110,552*post.exp,6);
     const fr=Math.round(post.exp*FRAMES), left=Math.max(0,(1-post.exp)*TAKE_DUR*.6);
-    g.fillStyle=fg; g.font='300 30px Unbounded, sans-serif'; g.fillText(`${Math.round(post.exp*100)}%`,bx+24,by+152);
+    g.fillStyle=fg; g.font='300 30px "Rethink Sans", sans-serif'; g.fillText(`${Math.round(post.exp*100)}%`,bx+24,by+152);
     g.font=mono(11); g.fillStyle=dim; g.textAlign='right'; g.fillText(`FRAME ${fr} / ${FRAMES} · ${post.exp<1?'41':'—'} FPS · ETA 00:${String(Math.ceil(left)).padStart(2,'0')}`,bx+576,by+150);
     g.textAlign='left'; g.fillText(post.exp<1?'RENDERING…':'COMPLETE · ADDED TO MEDIA POOL',bx+24,by+190);
   }
@@ -1664,7 +1547,7 @@ function startTry(){
   if(!live) return;
   closePanel(); setPov(false); closeExit();
   flow++; fast=false; speechCancel(); subOff();
-  if(!tryOn){ tryOn=true; markWant=0; }
+  if(!tryOn) tryOn=true;
   learnOn=false; tryEls.root.classList.remove('learn'); tryEls.k.textContent='Try it yourself'; tryEls.root.setAttribute('aria-label','Try it yourself');
   setMode('try'); stopTake(); setPlayback(false); rolling=false; tallyAmber=false; rehearsing=false; document.body.classList.remove('rolling');
   post.full=false; post.stage=0; post.exp=null; setPC(0);
@@ -1838,7 +1721,7 @@ function endTry(){
   flow++; tryOn=false; learnOn=false; tryEls.root.classList.remove('learn'); stage=0; fast=false; rehearsing=false; speechCancel(); subOff();
   GS.want=0; GS.litWant=0; lightsPark(); actorTo(ACTOR_REST,ACTOR_REST_FACE);
   if(NPC.dir){ NPC.dir.hold=null; NPC.dir.face=CAST.dir.face; } if(NPC.actor) NPC.actor.clip='idle'; if(acHold) acOut();
-  markWant=1; stopTake(); rolling=false; tallyAmber=false; document.body.classList.remove('rolling'); setPlayback(false); platesOff();
+  stopTake(); rolling=false; tallyAmber=false; document.body.classList.remove('rolling'); setPlayback(false); platesOff();
   post.full=false; post.stage=0; post.exp=null; setPC(0); P=null; drawSlate(take);
   tryEls.body.replaceChildren(); actions([]); checklist([]); tryEls.root.classList.remove('wrap');
 }
@@ -2000,7 +1883,7 @@ function learnMenu(){
   checklist([]);
   const wrap=el('div','cards');
   LESSONS.forEach((L,i)=>{ const b=el('button','card'+(learnDone.has(L.id)?' done':'')); b.type='button';
-    const n=el('i'); n.style.cssText='display:grid;place-items:center;background:rgba(255,217,160,.08);border:1px solid rgba(255,217,160,.3);font:300 22px Unbounded,sans-serif;color:var(--warm)'; n.textContent=String(i+1);
+    const n=el('i'); n.style.cssText='display:grid;place-items:center;background:rgba(255,217,160,.08);border:1px solid rgba(255,217,160,.3);font:300 22px "Rethink Sans", sans-serif;color:var(--warm)'; n.textContent=String(i+1);
     b.append(n,el('b','',L.t),el('span','mono',L.k),el('p','',`${L.steps.length} steps`)); b.onclick=()=>runLesson(i); wrap.appendChild(b); });
   tryEls.body.replaceChildren(wrap);
   actions([{ label:'Try a full shoot', fn:startTry },{ label:'Back to the set', fn:enterStudio }]);
@@ -2032,18 +1915,15 @@ const runLesson=guard(async i=>{
 
 /* ---------------- interaction ---------------- */
 const UI_SEL='a,button,input,label,.focus.on,.try,.bts,header,.studioBar';
-addEventListener('pointermove',e=>{ cx=e.clientX; cy=e.clientY; ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); moved=1;
-  if(dragBlob){ blobSpin.x+=e.movementY*.004; blobSpin.y+=e.movementX*.004; } });
+addEventListener('pointermove',e=>{ cx=e.clientX; cy=e.clientY; ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); moved=1; });
 addEventListener('pointerdown',e=>{
   if(!live||e.target.closest(UI_SEL)) return;
   down=true; downAt=[e.clientX,e.clientY]; holdT=0; cur.classList.add('down');
-  if(mode==='studio'&&hoverKind==='blob'){ dragBlob=true; controls.enabled=false; amtV+=7; S.squish(); addDrop(0,0,.06,.6); }
 },{capture:true});
 addEventListener('pointerup',e=>{
   cur.classList.remove('down');
   if(!down) return; down=false;
   const dy=downAt?e.clientY-downAt[1]:0, click=downAt && Math.hypot(e.clientX-downAt[0],dy)<6;
-  if(dragBlob){ dragBlob=false; if(focus<0&&!povOn&&mode==='studio') controls.enabled=true; return; }
   if(povOn){ if(click) setPov(false); return; }
   if(mode==='bts'){ if(!click && Math.abs(dy)>40) btsStep(dy<0?1:-1); else if(click && hoverKind==='monitor') enterStudio(); return; }
   if(mode!=='studio') return;
@@ -2114,9 +1994,9 @@ document.getElementById('enterQuiet').onclick=()=>enter(false);
 
 /* ---------------- frame loop ---------------- */
 const tmpV=new V3(), tmpV2=new V3(), tmpQ=new THREE.Quaternion(), DOWN=new V3(0,-1,0), ART=new V3(0,2.1,0), headC=new THREE.Color();
-const hitList=[blobHit,ringHit,monScreen,slateHit,rigHit,pcHit,...speakers.map(s=>s.g.children[s.g.children.length-1]),...panels.map(p=>p.m)];
+const hitList=[ringHit,monScreen,slateHit,rigHit,pcHit,...speakers.map(s=>s.g.children[s.g.children.length-1]),...panels.map(p=>p.m)];
 const tcEl=document.getElementById('tc'), recTcEl=document.getElementById('recTc'), vfTcEl=document.getElementById('vfTc'), beatDot=document.getElementById('beatDot');
-const feedHide=[monScreen,sideMon,pcScreen,shaft,cage,script,...FIX.map(f=>f.beam)], feedVis=[];
+const feedHide=[monScreen,sideMon,pcScreen,shaft,script,...FIX.map(f=>f.beam)], feedVis=[];
 FIX.forEach(f=>{ f.c=f.col.clone(); });
 let frame=0, ovTimer=0, pcTimer=0;
 const pinTo=new THREE.Vector2(.5,.58), pinAt=pinTo.clone();   // the edit's punch-in centre (see the monitors below)
@@ -2153,7 +2033,7 @@ app.onFrame(({t,dt})=>{
   energy=damp(energy,beatOn?1:.1,beatOn?6:1.5,dt);
   beatPulse=Math.exp(-fr*7)*energy*(beatN%4===0?1.25:1);
   if(beatN!==lastBeat){ lastBeat=beatN;
-    if(beatOn){ amtV+=beatN%4===0?3:1.4; if(beatN%4===0)addDrop(0,0,.05,.4); speakers.forEach(s=>s.kick=1); }
+    if(beatOn){ if(beatN%4===0)addDrop(0,0,.05,.4); speakers.forEach(s=>s.kick=1); }
     if(rolling && !tryOn){ rollT++; if(rollT>=ROLL_BEATS) cut(); } }
   if(S.on && beatOn){ const now=S.ctx.currentTime; if(nextBeatAt<now){ nextBeatAt=Math.ceil(now/SPB)*SPB; beatIdx=Math.round(nextBeatAt/SPB); }
     while(nextBeatAt<now+.12){ S.beat(nextBeatAt,beatIdx); nextBeatAt+=SPB; beatIdx++; } }
@@ -2237,7 +2117,7 @@ app.onFrame(({t,dt})=>{
   // ---- render-pose: gentle parallax, and the look-through-the-lens blend
   const atPC=tryOn&&stage===3;
   parAk=damp(parAk,mode==='studio'?1:atPC?0:mode==='bts'?.35:.4,3,dt);
-  const parOn=live&&focus===-1&&!dragBlob&&!down&&!shot;
+  const parOn=live&&focus===-1&&!down&&!shot;
   par.x=damp(par.x,parOn?ndc.x:0,2.2,dt); par.y=damp(par.y,parOn?ndc.y:0,2.2,dt);
   tmpV.set(1,0,0).applyQuaternion(baseQ); tmpV2.set(0,1,0).applyQuaternion(baseQ);
   cam.position.addScaledVector(tmpV,par.x*.32*parAk).addScaledVector(tmpV2,par.y*.18*parAk);
@@ -2254,13 +2134,11 @@ app.onFrame(({t,dt})=>{
     if(mode==='studio'){
       const h=ray.intersectObjects(hitList,false)[0];
       if(h){ hoverKind=h.object.userData.kind; attract.copy(h.point);
-        if(hoverKind==='blob'){ const lp=mark.worldToLocal(h.point.clone()); BU.uHit.value.set(lp.x,lp.y,MARK.surfAt(lp.x,lp.y,lp.z>=0)); }
         if(hoverKind==='panel'){ hover=h.object.userData.i; panels[hover].U.uHUV.value.copy(h.uv); } }
       else if(ray.ray.intersectPlane(floorPlane,fp) && fp.length()<16){ hoverKind='floor'; attract.copy(fp).setY(.8);
         if(moved && fp.distanceTo(lastFloor)>.12){ addDrop(fp.x,fp.z,.016,.05); lastFloor.copy(fp); } }
     } else if(mode==='bts' && ray.intersectObject(monScreen,false).length) hoverKind='monitor';
   }
-  if(dragBlob) hoverKind='blob';
   if((hover!==lastHoverPanel && hover!=null)||(hoverKind!==lastKind && hoverKind && hoverKind!=='floor'&&hoverKind!=='panel')) S.tick();
   lastHoverPanel=hover; lastKind=hoverKind; moved=0;
   if(down) holdT+=dt;
@@ -2268,21 +2146,8 @@ app.onFrame(({t,dt})=>{
   // ---- cursor
   rx=damp(rx,cx,16,dt); ry=damp(ry,cy,16,dt); cur.style.transform=`translate(${rx}px,${ry}px)`; cur.querySelector('i').style.transform=`translate(${cx-rx}px,${cy-ry}px)`;
   const label=povOn?'Step off':mode==='bts'?(hoverKind==='monitor'?'Step onto the set':''):mode==='studio'
-    ?({ blob:dragBlob?'Spin':'Touch the mark', ring:'Pulse', panel:'Open', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'BTS reel', rig:'Look through', pc:'Edit bay', floor:down?(holdT>.6?'Release':'Gathering'):'Touch' }[hoverKind] || (focus<0?'Drag':'')):'';
+    ?({ ring:'Pulse', panel:'Open', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'BTS reel', rig:'Look through', pc:'Edit bay', floor:down?(holdT>.6?'Release':'Gathering'):'Touch' }[hoverKind] || (focus<0?'Drag':'')):'';
   curL.textContent=label; cur.classList.toggle('big',!!hoverKind && hoverKind!=='floor');
-
-  // ---- the mark: gathers out of dust on the fly-in, sways, spins when dragged; scatters away for a shoot
-  amtV+=((hoverKind==='blob'?.35:0)-amt)*30*dt; amtV*=Math.exp(-5*dt); amt+=amtV*dt; BU.uAmt.value=amt; BU.uTime.value=t; BU.uBeat.value=beatPulse*energy;
-  BU.uHover.value=damp(BU.uHover.value,hoverKind==='blob'?1:0,4,dt);
-  markForm=damp(markForm,introT<0?0:markWant?Math.min(1,introT*1.2):0,markWant?2.5:2,dt); BU.uForm.value=introT<0?0:markWant&&markForm>.995?1:markForm;
-  BU.uVis.value=damp(BU.uVis.value,markWant?1:0,markWant?3:1.4,dt); markPts.visible=BU.uVis.value>.02;
-  blobSpin.multiplyScalar(Math.exp(-2.2*dt)); markYaw+=blobSpin.y*dt*3; markPitch+=blobSpin.x*dt*3;
-  if(!dragBlob){ const sway=Math.sin(t*.3)*.42+Math.sin(t*.71)*.08, home=sway+Math.round((markYaw-sway)/(Math.PI*2))*Math.PI*2;
-    markYaw=damp(markYaw,home,1.4*clamp(1-Math.abs(blobSpin.y)*1.5),dt); markPitch=damp(markPitch,Math.sin(t*.4)*.05,2,dt); }
-  markPitch=clamp(markPitch,-.6,.6);
-  mark.rotation.set(markPitch,markYaw,0);
-  mark.position.y=2.2+Math.sin(t*.8)*.08+beatPulse*.05;
-  cage.rotation.y-=dt*.05; cage.rotation.x=Math.sin(t*.2)*.1; cage.position.y=mark.position.y; cageMat.color.setRGB(.012,.013,.016).multiplyScalar((1+beatPulse*2+BU.uHover.value)*BU.uVis.value);
 
   // ---- ring + shaft
   ringPulse*=Math.exp(-2.5*dt); const rh=hoverKind==='ring'?1:0;
@@ -2305,10 +2170,10 @@ app.onFrame(({t,dt})=>{
         else if(bar===1) f.want.set(-6+i*2.4,0,-1.5+Math.sin(beatF*Math.PI*.5+i)*2.5);
         else if(bar===2) f.want.set((i%2?1:-1)*(beatN%2?4.5:-4.5),0,1+(i%3));
         else { const a=beatF*Math.PI*.5+i*1.05; f.want.set(Math.cos(a)*5,0,Math.sin(a)*3.8); }
-      } else if(following && hoverKind!=='blob' && (i===0||i===3||i===4)) f.want.copy(attract).setY(hoverKind==='floor'?0:attract.y);
+      } else if(following && (i===0||i===3||i===4)) f.want.copy(attract).setY(hoverKind==='floor'?0:attract.y);
       else if(i===4||i===5) f.want.set(Math.sin(t*.4+i)*.5,ART.y-.6,Math.cos(t*.33+i)*.5);
       else f.want.set(Math.sin(t*.21+i*1.3)*5.6,0,Math.cos(t*.17+i*2.1)*3.6-.6);
-      inten=(i>=4?.42:.6)+(following&&hoverKind!=='blob'&&(i===0||i===3||i===4)?.35:0);
+      inten=(i>=4?.42:.6)+(following&&(i===0||i===3||i===4)?.35:0);
       if(beatOn) inten=bar===2?(beatPulse>.45?1.6:.12):.55+beatPulse*1.1;
       rate=beatOn?7:following?4:1.4; headC.copy(f.col);
     }
@@ -2370,8 +2235,8 @@ app.onFrame(({t,dt})=>{
 
   // ---- water
   stepWater(); FU.tRip.value=rtA.texture; FU.uTime.value=t;
-  curLight.position.copy(attract).setY(Math.max(attract.y,1.2)); if(hoverKind==='blob') curLight.position.lerp(cam.position,.35);
-  curLight.intensity=damp(curLight.intensity,tryOn?2:!live||!hoverKind?8:hoverKind==='blob'?6:hoverKind==='floor'?12:10,4,dt);
+  curLight.position.copy(attract).setY(Math.max(attract.y,1.2));
+  curLight.intensity=damp(curLight.intensity,tryOn?2:!live||!hoverKind?8:hoverKind==='floor'?12:10,4,dt);
   FU.uLight.value.copy(curLight.position); FU.uLightAmt.value=damp(FU.uLightAmt.value,hoverKind==='floor'?1:.3,4,dt);
   scriptLamp.intensity=damp(scriptLamp.intensity,tryOn?7:2,2,dt);
 

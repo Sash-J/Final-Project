@@ -24,7 +24,69 @@
         background-color: #ffffff;
         color: #1f2328;
       }
+      /* Vision Division loading screen: painted with the first HTML, before any JavaScript, on every page load.
+         src/utils/splash.js drives the bar and removes it (the landing page keeps it until the 3D scene is ready). */
+      #vd-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #000;
+        transition: opacity 0.9s ease, visibility 0.9s;
+      }
+      #vd-splash.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
+      /* the stage is square; the logo fills 62% of it and the rest is room for the vortex (galactic-vortex
+         loading animation, see the inline script below). The bar sits 30px under the logo. */
+      #vd-splash { --vd-stage: min(560px, 70vh, 90vw); }
+      #vd-splash .vd-splash-in { display: flex; flex-direction: column; align-items: center; }
+      #vd-splash .vd-splash-stage {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: var(--vd-stage);
+        height: var(--vd-stage);
+      }
+      #vd-splash .vd-splash-logo {
+        width: calc(var(--vd-stage) * 0.62);
+        height: auto;
+        animation: vd-splash-glow 2.8s ease-in-out infinite;
+        transition: opacity 0.6s ease;
+      }
+      #vd-splash .vd-splash-vortex { position: absolute; inset: 0; width: 100%; height: 100%; }
+      /* while the vortex is starting (or running) it draws the logo itself */
+      #vd-splash.vd-vortex-pending .vd-splash-logo,
+      #vd-splash.vd-vortex .vd-splash-logo { opacity: 0; animation: none; }
+      #vd-splash .vd-splash-bar {
+        position: relative;
+        width: min(320px, 70vw);
+        height: 2px;
+        margin-top: calc(30px - var(--vd-stage) * 0.19);
+        overflow: hidden;
+        border-radius: 2px;
+        background: rgba(236, 235, 231, 0.14);
+      }
+      #vd-splash .vd-splash-bar i {
+        position: absolute;
+        inset: 0;
+        transform: scaleX(0);
+        transform-origin: left center;
+        will-change: transform;
+        background: linear-gradient(90deg, rgba(255, 217, 160, 0.55), #ffd9a0);
+        box-shadow: 0 0 12px rgba(255, 217, 160, 0.6);
+      }
+      @keyframes vd-splash-glow {
+        0%, 100% { opacity: 0.85; filter: drop-shadow(0 0 0 rgba(255, 217, 160, 0)); }
+        50% { opacity: 1; filter: drop-shadow(0 0 18px rgba(255, 217, 160, 0.35)); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #vd-splash .vd-splash-logo { animation: none; }
+        #vd-splash { transition-duration: 0.3s; }
+      }
     </style>
+    <link rel="preload" as="image" href="%PUBLIC_URL%/logo.avif" type="image/avif" />
     <script>
       (function () {
         try {
@@ -78,7 +140,267 @@
         }
       } catch (e) {}
     </script>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="vd-splash" role="progressbar" aria-label="Loading Vision Division" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="vd-splash-in">
+        <div class="vd-splash-stage">
+          <img class="vd-splash-logo" src="%PUBLIC_URL%/logo.avif" alt="Vision Division" width="1024" height="1024" />
+        </div>
+        <div class="vd-splash-bar"><i></i></div>
+      </div>
+    </div>
+    <script>
+      // Runs the bar while the app's JavaScript downloads: percent = time since the page was requested / the total
+      // load time this browser measured last visit (src/utils/splash.js saves it, and takes over once it loads).
+      (function () {
+        var s = document.getElementById("vd-splash");
+        if (!s) return;
+        var total = 6000;
+        try {
+          var v = Number(localStorage.getItem("vd_load_ms"));
+          if (v > 300 && v < 120000) total = v;
+        } catch (e) {}
+        var bar = s.querySelector(".vd-splash-bar i");
+        // one linear compositor animation (keeps moving smoothly even while the main thread is busy parsing the
+        // app); the app's own code is never the whole load, so it runs to 90% and holds there until splash.js
+        // takes over and continues from exactly where it is
+        var t0 = performance.now();
+        var m = { from: Math.min(90, (100 * t0) / total), to: 90, start: t0, dur: 0 };
+        m.dur = Math.max(0, ((m.to - m.from) / 100) * total);
+        window.__vdSplashAnim = m;
+        if (bar.animate && m.dur > 0) {
+          bar.style.transform = "scaleX(0.9)";
+          m.anim = bar.animate(
+            [{ transform: "scaleX(" + m.from / 100 + ")" }, { transform: "scaleX(0.9)" }],
+            { duration: m.dur, easing: "linear", fill: "forwards" }
+          );
+        }
+        var last = -1;
+        function tick() {
+          if (window.__vdSplashApp || !document.getElementById("vd-splash")) return;
+          var k = m.dur ? Math.min(1, Math.max(0, (performance.now() - m.start) / m.dur)) : 1;
+          var v = m.from + (m.to - m.from) * k;
+          if (!m.anim) bar.style.transform = "scaleX(" + v / 100 + ")";
+          var n = Math.floor(v);
+          if (n > last) {
+            last = n; // for screen readers only, no visible number
+            s.setAttribute("aria-valuenow", String(n));
+          }
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+        // safety net: never leave the splash up if the app fails to start
+        setTimeout(function () {
+          if (!window.__vdSplashApp) s.classList.add("is-done");
+        }, 45000);
+      })();
+    </script>
+    <script>
+      // Galactic vortex: ~1-2k particles wheel round a glowing core in three spiral arms (with light trails), the
+      // galaxy tightens as the page loads and the arms peel off into the VDV shield; the wordmark fades in at the end.
+      // Progress comes from the same timing as the bar ({from, to, start, dur, ease}: the inline script above, then
+      // src/utils/splash.js via window.__vdVortex.motion), so the vortex works it out from the clock itself. It draws
+      // in a worker (OffscreenCanvas) so it keeps moving while the main thread is busy (the app parsing, the landing
+      // compiling its shaders behind the splash), with a main-thread fallback. With prefers-reduced-motion it plays a
+      // gentle version instead (the particles fade in already in place, no spinning or trails); any failure leaves the
+      // static logo. splash.js calls window.__vdVortex.mount(root, motion) when it builds a fresh splash.
+      (function () {
+        var origin = (performance.timeOrigin || Date.now() - performance.now());
+        var abs = function (m) {
+          m = m || {};
+          return { from: +m.from || 0, to: +m.to || 0, start: origin + (+m.start || 0), dur: +m.dur || 0, ease: !!m.ease };
+        };
+
+        // the animation itself; self-contained (it is also the worker's source, via toString)
+        function vdVortexStart(o) {
+          var c = o.canvas, g = c.getContext("2d"), W = c.width, h = W / 2, L = o.L, N = o.N, pts = o.pts, m = o.motion, word = o.word, gentle = !!o.gentle;
+          var TAU = Math.PI * 2, P = new Float32Array(N * 4), live = true, last = -1, shown = 0, i;
+          var zero = performance.timeOrigin || Date.now() - performance.now();
+          var now = function () { return zero + performance.now(); };
+          var raf = typeof requestAnimationFrame === "function" ? function (f) { requestAnimationFrame(f); } : function (f) { setTimeout(f, 16); };
+          var sm = function (a, b, x) { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+          for (i = 0; i < N; i++) {
+            var r0 = 0.06 + Math.pow(Math.random(), 0.7) * 0.72, jit = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+            P[i * 4] = r0; // orbit radius
+            P[i * 4 + 1] = Math.floor(Math.random() * 3) * (TAU / 3) + r0 * 5 + jit * 0.35; // one of three spiral arms
+            P[i * 4 + 2] = Math.random() * 0.45; // when it peels off
+            P[i * 4 + 3] = 0.8 + Math.random() * 0.4; // orbit speed
+          }
+          var glow = g.createRadialGradient(h, h, 0, h, h, L * 0.28);
+          glow.addColorStop(0, "rgba(255,240,218,1)"); glow.addColorStop(1, "rgba(255,217,160,0)");
+          var t0 = now();
+          var at = function (tt) {
+            if (!(m.dur > 0)) return m.to;
+            var k = Math.min(1, Math.max(0, (tt - m.start) / m.dur));
+            if (m.ease) k = 1 - Math.pow(1 - k, 3);
+            return m.from + (m.to - m.from) * k;
+          };
+          function frame() {
+            if (!live) return;
+            var T = now(), t = (T - t0) / 1000, dt = last < 0 ? 1 / 60 : Math.min(0.1, (T - last) / 1000);
+            last = T;
+            shown = Math.max(shown, Math.min(100, at(T))); // never backwards
+            var p = shown / 100, fade = 1 - Math.pow(0.8, dt * 60); // trail length independent of frame rate
+            if (gentle) {
+              // reduced motion: nothing travels or spins. The particles sit in the shield and fade in with the
+              // progress, twinkling slowly and faintly; no trails, no core flare.
+              g.clearRect(0, 0, W, W);
+              var gs = W / 300;
+              g.fillStyle = "rgb(255,230,193)";
+              for (i = 0; i < N; i++) {
+                var ga = Math.min(1, Math.max(0, (p * 1.4 - P[i * 4 + 2]) / 0.55));
+                if (ga <= 0) continue;
+                g.globalAlpha = 0.85 * ga * (0.9 + 0.1 * Math.sin(t * 0.8 + i * 0.37));
+                g.fillRect(h + pts[i * 2] * L - gs / 2, h + pts[i * 2 + 1] * L - gs / 2, gs, gs);
+              }
+              var gw = sm(0.85, 1, p);
+              if (gw > 0 && word) { g.globalAlpha = gw; g.drawImage(word.img, word.x, word.y, word.w, word.h); }
+              g.globalAlpha = 1;
+              return raf(frame);
+            }
+            g.globalCompositeOperation = "destination-out"; g.globalAlpha = 1;
+            g.fillStyle = "rgba(0,0,0," + fade.toFixed(3) + ")"; g.fillRect(0, 0, W, W);
+            g.globalCompositeOperation = "lighter";
+            var ca = (1 - sm(0.55, 0.95, p)) * 0.6 * fade;
+            if (ca > 0.002) { g.globalAlpha = ca; g.fillStyle = glow; g.fillRect(0, 0, W, W); }
+            var tight = 1 - 0.4 * p, tilt = 0.42 + 0.3 * p, spin = t * 0.15, base = W / 300;
+            g.fillStyle = "rgb(255,230,193)";
+            for (i = 0; i < N; i++) {
+              var q = i * 4, r = P[q] * tight, a = P[q + 1] + spin + (t * P[q + 3] * 0.9) / (P[q] + 0.15);
+              var e = Math.min(1, Math.max(0, (p * 1.4 - P[q + 2]) / 0.55));
+              e = 1 - (1 - e) * (1 - e) * (1 - e);
+              var x = Math.cos(a) * r, y = Math.sin(a) * r * tilt;
+              x += (pts[i * 2] - x) * e; y += (pts[i * 2 + 1] - y) * e;
+              var s = base * (1 + 0.8 * (1 - e));
+              // settled particles twinkle so the finished shield stays alive while loading finishes
+              g.globalAlpha = (0.35 + 0.5 * e) * (e === 1 ? 0.8 + 0.2 * Math.sin(t * 2.5 + i * 0.37) : 1);
+              g.fillRect(h + x * L - s / 2, h + y * L - s / 2, s, s);
+            }
+            g.globalCompositeOperation = "source-over";
+            var wa = sm(0.85, 1, p);
+            if (wa > 0 && word) { g.globalAlpha = wa; g.drawImage(word.img, word.x, word.y, word.w, word.h); }
+            g.globalAlpha = 1;
+            raf(frame);
+          }
+          raf(frame);
+          return { motion: function (n) { m = n; }, stop: function () { live = false; } };
+        }
+        var WORKER_SRC = "var start=(" + vdVortexStart.toString() + ");var inst;" +
+          "onmessage=function(e){var d=e.data;if(d.init)inst=start(d.init);else if(d.motion&&inst)inst.motion(d.motion);};";
+
+        // the shield's pixels as N target points (logo-square units, centred on 0) + the wordmark cut out below it
+        function analyse(img, N) {
+          var Q = 512, sq = document.createElement("canvas"); sq.width = sq.height = Q;
+          var iw = img.naturalWidth, ih = img.naturalHeight, k = Q / Math.max(iw, ih);
+          sq.getContext("2d").drawImage(img, (Q - iw * k) / 2, (Q - ih * k) / 2, iw * k, ih * k);
+          var R = 200, ac = document.createElement("canvas"); ac.width = ac.height = R;
+          var ag = ac.getContext("2d"), d, x, y;
+          ag.drawImage(sq, 0, 0, R, R);
+          try { d = ag.getImageData(0, 0, R, R).data; } catch (e) { return null; }
+          var top = -1, sb = -1; // the shield = the first unbroken run of inked rows (the wordmark sits below a gap)
+          for (y = 0; y < R && sb < 0; y++) {
+            var any = false;
+            for (x = 0; x < R; x++) if (d[(y * R + x) * 4 + 3] > 127) { any = true; break; }
+            if (any && top < 0) top = y; else if (!any && top >= 0) sb = y;
+          }
+          if (top < 0) return null;
+          if (sb < 0) sb = R;
+          var cells = [];
+          for (y = top; y < sb; y++) for (x = 0; x < R; x++) if (d[(y * R + x) * 4 + 3] > 127) cells.push(y * R + x);
+          var pts = new Float32Array(N * 2);
+          for (var i = 0; i < N; i++) {
+            var cl = cells[(Math.random() * cells.length) | 0];
+            pts[i * 2] = ((cl % R) + Math.random() - 0.5) / R - 0.5;
+            pts[i * 2 + 1] = (((cl / R) | 0) + Math.random() - 0.5) / R - 0.5;
+          }
+          var sy = Math.round((sb / R) * Q), wc = document.createElement("canvas");
+          wc.width = Q; wc.height = Math.max(1, Q - sy);
+          wc.getContext("2d").drawImage(sq, 0, sy, Q, Q - sy, 0, 0, Q, Q - sy);
+          return { pts: pts, sb: sb / R, word: wc };
+        }
+
+        var reduce = !window.matchMedia || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var cur = null; // the running vortex: { motion, send(motion), kill(), timer }
+
+        function stop() {
+          if (!cur) return;
+          clearInterval(cur.timer);
+          try { cur.kill(); } catch (e) {}
+          cur = null;
+        }
+
+        function mount(root, m0) {
+          stop();
+          var stage = root && root.querySelector(".vd-splash-stage"), img = stage && stage.querySelector(".vd-splash-logo");
+          if (!stage || !img || !window.Float32Array) return;
+          root.classList.add("vd-vortex-pending");
+          var me = { motion: abs(m0 || { start: performance.now() }), send: function () {}, kill: function () {}, timer: 0 };
+          cur = me;
+          var giveUp = function () { root.classList.remove("vd-vortex-pending"); root.classList.remove("vd-vortex"); };
+          // never hide the logo for long if the vortex can't start
+          var bail = setTimeout(function () { if (!root.classList.contains("vd-vortex")) giveUp(); }, 2500);
+          var started = function () { clearTimeout(bail); root.classList.add("vd-vortex"); root.classList.remove("vd-vortex-pending"); };
+          var go = function () {
+            if (cur !== me || !root.isConnected || root.classList.contains("is-done")) return;
+            var S = stage.clientWidth;
+            if (!S) return giveUp();
+            var dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(S * dpr), L = W * 0.62;
+            var N = S >= 480 ? 2400 : S >= 360 ? 1800 : 1200;
+            if ((navigator.hardwareConcurrency || 8) <= 4) N = Math.round(N * 0.6);
+            var data = analyse(img, N);
+            if (!data) return giveUp();
+            var canvas = document.createElement("canvas");
+            canvas.className = "vd-splash-vortex"; canvas.width = canvas.height = W; canvas.setAttribute("aria-hidden", "true");
+            stage.appendChild(canvas);
+            var o = {
+              canvas: canvas, L: L, N: N, pts: data.pts, motion: me.motion, gentle: reduce,
+              word: { img: data.word, x: W / 2 - L / 2, y: W / 2 - L / 2 + data.sb * L, w: L, h: (1 - data.sb) * L },
+            };
+            var onMain = function () {
+              if (cur !== me) return;
+              var inst = vdVortexStart(o);
+              me.send = function (n) { inst.motion(n); };
+              me.kill = function () { inst.stop(); };
+              started();
+            };
+            me.timer = setInterval(function () { if (!canvas.isConnected) stop(); }, 500); // splash removed: stop drawing
+            if (!canvas.transferControlToOffscreen || !window.Worker || !window.createImageBitmap || !window.Blob) return onMain();
+            createImageBitmap(data.word).then(function (bmp) {
+              if (cur !== me) return;
+              var url, w, off;
+              try {
+                url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
+                w = new Worker(url);
+                off = canvas.transferControlToOffscreen();
+              } catch (e) {
+                if (w) w.terminate();
+                if (url) URL.revokeObjectURL(url);
+                return onMain();
+              }
+              o.canvas = off; o.word.img = bmp; o.motion = me.motion;
+              w.onerror = function () { w.terminate(); canvas.remove(); giveUp(); }; // the canvas belongs to the worker now
+              w.postMessage({ init: o }, [off, bmp]);
+              me.send = function (n) { w.postMessage({ motion: n }); };
+              me.kill = function () { w.terminate(); URL.revokeObjectURL(url); };
+              started();
+            }, onMain);
+          };
+          if (img.complete && img.naturalWidth) go();
+          else { img.addEventListener("load", go); img.addEventListener("error", giveUp); }
+        }
+
+        window.__vdVortex = {
+          mount: mount,
+          // the bar's motion: { from, to, start (performance.now() ms), dur, ease }
+          motion: function (m) { if (!cur) return; cur.motion = abs(m); cur.send(cur.motion); },
+        };
+        var s = document.getElementById("vd-splash");
+        if (s) mount(s, window.__vdSplashAnim);
+      })();
+    </script>
+    <noscript>
+      <style>#vd-splash { display: none; }</style>
+      You need to enable JavaScript to run this app.
+    </noscript>
     <div id="root"></div>
     <div id="modal-root"></div>
     <!--

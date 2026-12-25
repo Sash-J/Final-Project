@@ -15,6 +15,7 @@ from core.session_handler import (
     get_current_user_role,
     has_role,
 )
+from core.project_access import accessible_project_ids
 
 budget_bp = Blueprint("budget_management", __name__)
 
@@ -126,8 +127,12 @@ def budget_items_reorder():
 
 # Budget Values
 @budget_bp.route("/api/budget-values", methods=["GET"])
-@login_required
+@permissions_required("budget.view", "production.view")
 def budget_values_get():
+    # Every project's rows, unpublished versions included: not for clients or
+    # crew, who use /api/budget-values/project/<id> (assignment + publishing).
+    if accessible_project_ids() is not None:
+        return jsonify({"error": "Unauthorized"}), 403
     return jsonify(db.get_budget_values()), 200
 
 

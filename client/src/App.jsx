@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useEffect } from "react";
 import {
   createBrowserRouter,
   Outlet,
@@ -19,6 +19,7 @@ import Starfield from "./components/Starfield/Starfield";
 import DashboardSkeleton from "./components/Skeleton/DashboardSkeleton";
 import RouteError from "./components/RouteError/RouteError";
 import { useAuth } from "./features/auth/context/AuthContext";
+import { hideSplash } from "./utils/splash";
 
 // Trick #5: Route-level code splitting so landing/auth do not download heavy admin/PDF/chart chunks
 const AdminBudget = lazy(() => import("./features/budget/pages/AdminBudget"));
@@ -48,6 +49,12 @@ function RootLayout() {
   const hideFooter = immersive || ["/login", "/register"].includes(location.pathname);
 
   const showcasePage = location.pathname === "/theatre" || location.pathname.startsWith("/films/");
+
+  // the Vision Division loading screen (public/index.html) shows on every page load; the landing page keeps it
+  // until its 3D scene has fully loaded, every other page lets it complete once the app is up
+  useEffect(() => {
+    if (location.pathname !== "/") hideSplash();
+  }, [location.pathname]);
 
   return (
     <div className={`App${showcasePage ? " App--showcase" : ""}`}>

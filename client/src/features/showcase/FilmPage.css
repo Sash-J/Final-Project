@@ -5,9 +5,9 @@
   --line: rgba(236, 235, 231, 0.16);
   --bg: #08090b;
   --accent: #ffd9a0;
-  --serif: "Instrument Serif", serif;
-  --display: "Unbounded", sans-serif;
-  --mono: "IBM Plex Mono", monospace;
+  --serif: "Rethink Sans", sans-serif;
+  --display: "Rethink Sans", sans-serif;
+  --mono: "Rethink Sans", sans-serif;
   position: relative;
   z-index: 2;
   min-height: 100vh;
@@ -15,7 +15,7 @@
   color: var(--ink);
   overflow-x: clip;
 }
-.vdf * { font-family: "Inter Tight", sans-serif !important; box-sizing: border-box; }
+.vdf * { font-family: "Rethink Sans", sans-serif !important; box-sizing: border-box; }
 .vdf .vdf-mono, .vdf .vdf-btn, .vdf .vdf-log, .vdf .vdf-slate, .vdf figcaption, .vdf .vdf-gallery-title, .vdf dt, .vdf .vdf-callsheet th, .vdf .vdf-callsheet caption {
   font-family: var(--mono) !important; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
 }

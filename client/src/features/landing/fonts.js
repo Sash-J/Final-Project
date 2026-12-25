@@ -1,7 +1,8 @@
 // The building, the theatre and the film pages share one Google Fonts stylesheet.
+// All three use Rethink Sans only.
 const FONTS_ID = "vdb-fonts";
 const FONTS_HREF =
-  "https://fonts.googleapis.com/css2?family=Unbounded:wght@300;500&family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@300;400;500&family=Instrument+Serif:ital@0;1&display=swap";
+  "https://fonts.googleapis.com/css2?family=Rethink+Sans:ital,wght@0,400..800;1,400..800&display=swap";
 
 // Inject the stylesheet once; resolves when it has loaded so text drawn on canvas (3D signs, the theatre's
 // title cards) can wait for the real fonts.

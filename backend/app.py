@@ -4,6 +4,7 @@ from flask import Flask, jsonify, request, g
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
 from dotenv import load_dotenv
+from werkzeug.exceptions import RequestEntityTooLarge
 
 load_dotenv()
 
@@ -45,6 +46,12 @@ if _cookie_name:
     cookie_settings["SESSION_COOKIE_NAME"] = _cookie_name
 
 app.config.update(cookie_settings)
+
+# Largest request body accepted (HTTP 413 above it). The biggest legitimate
+# JSON bodies are image uploads: showcase media is capped at a 4 MiB data URL
+# (services/showcase_operations.py), avatars and covers at 2 MB files (~2.7 MB
+# base64). Every JSON body is parsed and sanitised before authentication.
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
 from core.cors_config import ALLOWED_ORIGINS, is_allowed_origin  # noqa: E402
 
@@ -88,8 +95,40 @@ def sanitize_incoming_requests():
             if data is not None:
                 sanitized = sanitize_data(data)
                 request._cached_json = (sanitized, sanitized)
+        except RequestEntityTooLarge:
+            raise
+        except RecursionError:
+            # Nesting deeper than the sanitiser can walk; passing it on
+            # unsanitised would let any markup inside it through.
+            return jsonify({"error": "Request body is nested too deeply"}), 400
         except Exception:
             pass
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def request_too_large(_err):
+    limit_mb = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+    return jsonify({"error": f"Request is too large (limit {limit_mb} MB)"}), 413
+
+
+from core.project_access import can_access_project  # noqa: E402
+from core.session_handler import is_logged_in  # noqa: E402
+
+
+@app.before_request
+def enforce_project_assignment():
+    """Clients and crew may only reach projects they are assigned to. Applied
+    here to every route with <project_id> in its URL, reads and writes, so a
+    new project route can't forget it. Login and permission checks stay in
+    each route's decorators; anonymous requests are left to them (401)."""
+    if request.method == "OPTIONS":
+        return None
+    project_id = (request.view_args or {}).get("project_id")
+    if project_id is None or not is_logged_in():
+        return None
+    if not can_access_project(project_id):
+        return jsonify({"error": "Unauthorized"}), 403
+    return None
 
 
 @app.after_request
