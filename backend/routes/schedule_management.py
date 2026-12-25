@@ -5,6 +5,7 @@ from core.session_handler import (
     permissions_required,
     get_current_user_id,
 )
+from core.project_access import accessible_project_ids, can_access_project
 from routes.notifications_management import notify_project_stakeholders
 
 schedule_bp = Blueprint("schedule_management", __name__)
@@ -168,6 +169,25 @@ def bulk_save_schedule_tasks(year, month, tasks, user_id):
     return True
 
 
+def get_schedule_task(task_id):
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT id, project_id, title FROM schedule_tasks WHERE id = %s", (task_id,))
+    task = cursor.fetchone()
+    cursor.close()
+    conn.close()
+    return task
+
+
+def _task_access_error(task):
+    """404/403 response if the task is missing or on a project the caller can't reach."""
+    if not task:
+        return jsonify({"error": "Task not found"}), 404
+    if task.get("project_id") is not None and not can_access_project(task["project_id"]):
+        return jsonify({"error": "Unauthorized"}), 403
+    return None
+
+
 def get_task_notes(task_id):
     conn = get_connection()
     cursor = conn.cursor(dictionary=True)
@@ -211,6 +231,10 @@ def schedule_tasks_get():
         return jsonify({"error": "year and month are required"}), 400
     try:
         tasks = get_schedule_tasks(year, month)
+        allowed = accessible_project_ids()
+        if allowed is not None:
+            # Tasks without a project are studio-wide and stay visible.
+            tasks = [t for t in tasks if t.get("project_id") is None or t["project_id"] in allowed]
         return jsonify(tasks), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -301,6 +325,9 @@ def schedule_task_put(task_id):
 @permissions_required("schedule.view")
 def task_notes_get(task_id):
     try:
+        denied = _task_access_error(get_schedule_task(task_id))
+        if denied:
+            return denied
         notes = get_task_notes(task_id)
         return jsonify(notes), 200
     except Exception as e:
@@ -317,17 +344,13 @@ def task_notes_post(task_id):
 
     user_id = get_current_user_id()
     try:
+        task = get_schedule_task(task_id)
+        denied = _task_access_error(task)
+        if denied:
+            return denied
         new_id = insert_task_note(task_id, user_id, note_text)
-        conn = get_connection()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute(
-            "SELECT project_id, title FROM schedule_tasks WHERE id = %s", (task_id,)
-        )
-        task = cursor.fetchone()
-        cursor.close()
-        conn.close()
 
-        if task and task["project_id"]:
+        if task["project_id"]:
             proj_name = db.get_project_name(task["project_id"])
             notify_project_stakeholders(
                 task["project_id"],

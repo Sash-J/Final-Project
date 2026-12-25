@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<title>Splash lab · Vision Division (sci-fi)</title>
+<!--
+  Dev-only test bench for sci-fi loading-screen logo ideas. Not linked from the app.
+  Open with the dev server running: http://localhost:3000/splash-lab.html
+  Self-contained (no libraries); the logo is read from /logo.avif (same origin, so canvas can read its pixels).
+  NOTE: files in client/public are copied into the production build — delete this file before deploying.
+-->
+<style>
+  :root { --acc: #ffd9a0; --acc-soft: rgba(255, 217, 160, 0.55); --ink: #ecebe7; --mut: rgba(236, 235, 231, 0.55); --line: rgba(236, 235, 231, 0.12); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05070a; color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center; padding: 14px 22px; background: rgba(5, 7, 10, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 500; }
+  h1 span { color: var(--acc); }
+  .ctl { display: flex; align-items: center; gap: 8px; color: var(--mut); font-size: 12px; }
+  .hint { margin-left: auto; }
+  button, select { font: inherit; font-size: 12px; color: var(--ink); background: #10141a; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover, select:hover { border-color: var(--acc-soft); }
+  button:focus-visible, select:focus-visible, input:focus-visible, .tile:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+  button[aria-pressed="true"] { border-color: var(--acc); color: var(--acc); }
+  input[type="range"] { accent-color: var(--acc); width: 200px; }
+  .pctout { font: 12px ui-monospace, Menlo, Consolas, monospace; min-width: 4ch; color: var(--acc); }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; padding: 22px; }
+  .tile { background: #000; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; cursor: zoom-in; }
+  .tile:hover { border-color: var(--acc-soft); }
+  .view { display: flex; flex-direction: column; align-items: center; padding: 16px 0; }
+  .stage { position: relative; width: var(--s); height: var(--s); flex: none; overflow: hidden; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sbar { position: relative; width: min(220px, 70%); height: 2px; margin-top: 10px; border-radius: 2px; background: rgba(236, 235, 231, 0.14); overflow: hidden; }
+  .sbar i { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); background: linear-gradient(90deg, var(--acc-soft), var(--acc)); box-shadow: 0 0 12px var(--acc-soft); }
+  .spct { margin-top: 10px; font: 11px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.14em; color: rgba(236, 235, 231, 0.5); font-variant-numeric: tabular-nums; }
+  .nobar .sbar { visibility: hidden; }
+  .meta { padding: 12px 16px 14px; border-top: 1px solid var(--line); }
+  .meta h2 { margin: 0 0 3px; font-size: 14px; font-weight: 600; }
+  .meta p { margin: 0; color: var(--mut); font-size: 12px; }
+  .tags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--mut); }
+  .tag.css { border-color: rgba(140, 220, 160, 0.45); color: #9fdcb0; }
+  .tag.js { border-color: var(--acc-soft); color: var(--acc); }
+  .tag.heavy { border-color: rgba(255, 140, 120, 0.45); color: #ffab9a; }
+  #full { position: fixed; inset: 0; z-index: 20; background: #000; display: none; align-items: center; justify-content: center; }
+  #full.on { display: flex; }
+  #full .fname { position: absolute; top: 18px; left: 22px; color: var(--mut); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+  #full .fbar { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; }
+  #full .sbar { width: min(320px, 70vw); }
+  #full .spct { margin-top: 12px; }
+  #err { display: none; margin: 22px; padding: 14px 16px; border: 1px solid #a44; border-radius: 8px; color: #fbb; }
+  @keyframes vd-glow {
+    0%, 100% { opacity: 0.85; filter: drop-shadow(0 0 0 rgba(255, 217, 160, 0)); }
+    50% { opacity: 1; filter: drop-shadow(0 0 18px rgba(255, 217, 160, 0.35)); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Splash lab <span>· sci-fi</span></h1>
+  <label class="ctl">Set
+    <select id="set">
+      <option value="nanite" selected>Nanite swarm (9)</option>
+      <option value="scifi">Sci-fi ideas (10)</option>
+    </select>
+  </label>
+  <div class="ctl">
+    <button id="play" type="button" aria-pressed="true">Pause</button>
+    <button id="restart" type="button">Restart</button>
+  </div>
+  <label class="ctl">Progress
+    <input id="prog" type="range" min="0" max="1000" value="0" />
+    <span class="pctout" id="pout">0%</span>
+  </label>
+  <label class="ctl">Simulated load
+    <select id="dur">
+      <option value="2500">2.5 s (cached visit)</option>
+      <option value="6000" selected>6 s (first visit)</option>
+      <option value="12000">12 s (slow connection)</option>
+    </select>
+  </label>
+  <label class="ctl">Accent
+    <select id="pal">
+      <option value="amber" selected>Amber (site)</option>
+      <option value="cyan">Cyan</option>
+      <option value="violet">Violet</option>
+    </select>
+  </label>
+  <button id="rm" type="button" aria-pressed="false">Reduced motion</button>
+  <span class="ctl hint">Click a tile for a full-screen preview · Esc closes</span>
+</header>
+<div id="err" role="alert"></div>
+<main id="grid"></main>
+
+<div id="full" role="dialog" aria-modal="true" aria-labelledby="fname">
+  <div class="fname" id="fname"></div>
+  <div class="fbar">
+    <button type="button" data-size="real" aria-pressed="true">Real size (170 px logo)</button>
+    <button type="button" data-size="large" aria-pressed="false">Large</button>
+    <button type="button" id="fclose">Close</button>
+  </div>
+  <div id="fview"></div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+const LOGO_URL = "logo.avif";
+const FILL = 0.62; // the logo's share of each stage (the rest is room for rings, stars, the HUD…)
+const TILE = 240;  // stage size in the grid, px
+const PALETTES = { amber: [255, 217, 160], cyan: [120, 230, 255], violet: [190, 165, 255] };
+
+/* ---------- helpers ---------- */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (k) => 1 - (1 - k) ** 3;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const hash = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const el = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+const TAU = Math.PI * 2;
+
+let ACC = PALETTES.amber;
+// the accent as rgba(); w mixes it towards white (0…1)
+const acc = (a = 1, w = 0) => `rgba(${(ACC[0] + (255 - ACC[0]) * w) | 0},${(ACC[1] + (255 - ACC[1]) * w) | 0},${(ACC[2] + (255 - ACC[2]) * w) | 0},${clamp(a, 0, 1).toFixed(3)})`;
+
+let SQ;      // the logo drawn "contain" into a 1024² canvas: the source for every canvas effect
+let BOUNDS;  // normalised extents of the ink: top, bot, left, right, shieldBot (the mark ends, the wordmark begins)
+const cache = new Map();
+
+function loadImage(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(`Could not load ${src}`)); i.src = src; });
+}
+
+function alphaGrid(R) {
+  const key = `a${R}`;
+  if (cache.has(key)) return cache.get(key);
+  const c = el("canvas"); c.width = c.height = R;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(SQ, 0, 0, R, R);
+  const d = g.getImageData(0, 0, R, R).data, a = new Float32Array(R * R);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] / 255;
+  cache.set(key, a);
+  return a;
+}
+
+function placedGrid(R) {
+  const key = `p${R}`;
+  if (cache.has(key)) return cache.get(key);
+  const LR = Math.round(R * FILL), off = Math.floor((R - LR) / 2), la = alphaGrid(LR), A = new Float32Array(R * R);
+  for (let y = 0; y < LR; y++) for (let x = 0; x < LR; x++) A[(y + off) * R + x + off] = la[y * LR + x];
+  cache.set(key, A);
+  return A;
+}
+
+// the logo recoloured in the accent (w = how far towards white), 1024²
+function tinted(w = 0.3) {
+  const key = `t${ACC.join()}|${w}`;
+  if (cache.has(key)) return cache.get(key);
+  const c = el("canvas"); c.width = c.height = 1024;
+  const g = c.getContext("2d");
+  g.drawImage(SQ, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = acc(1, w); g.fillRect(0, 0, 1024, 1024);
+  cache.set(key, c);
+  return c;
+}
+
+// sample n points on the shield (the mark only, not the wordmark), in logo-square units centred on 0
+function shieldPoints(n, R = 200) {
+  const A = alphaGrid(R), ys = Math.floor(BOUNDS.shieldBot * R), cells = [];
+  for (let y = 0; y < ys; y++) for (let x = 0; x < R; x++) if (A[y * R + x] > 0.5) cells.push(y * R + x);
+  const out = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const q = cells[(Math.random() * cells.length) | 0];
+    out[i * 2] = ((q % R) + Math.random() - 0.5) / R - 0.5;
+    out[i * 2 + 1] = (((q / R) | 0) + Math.random() - 0.5) / R - 0.5;
+  }
+  return out;
+}
+
+// the wordmark under the shield, faded in by `a`
+function drawWordmark(g, c, L, a) {
+  if (a <= 0) return;
+  const sy = BOUNDS.shieldBot * 1024, sh = 1024 - sy;
+  g.globalAlpha = a;
+  g.drawImage(SQ, 0, sy, 1024, sh, c - L / 2, c - L / 2 + BOUNDS.shieldBot * L, L, (sh / 1024) * L);
+  g.globalAlpha = 1;
+}
+
+function makeCanvas(stage, S) {
+  const c = el("canvas"); c.width = c.height = Math.round(S * DPR);
+  stage.appendChild(c);
+  return { c, g: c.getContext("2d"), W: c.width };
+}
+
+// a per-instance clock: seconds since the last frame (0 while time is frozen by reduced motion)
+function ticker() { let last = null; return (t) => { const dt = last === null ? 0 : clamp(t - last, 0, 0.1); last = t; return dt; }; }
+
+// a soft round glow in the accent, for bokeh, pulses and bot heads (w = how far towards white)
+function glowSprite(w = 0.3) {
+  const key = `g${ACC.join()}|${w}`;
+  if (cache.has(key)) return cache.get(key);
+  const c = el("canvas"); c.width = c.height = 64;
+  const g = c.getContext("2d"), rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rg.addColorStop(0, acc(1, Math.min(1, w + 0.5))); rg.addColorStop(0.25, acc(0.7, w)); rg.addColorStop(1, acc(0));
+  g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+  cache.set(key, c);
+  return c;
+}
+
+// evenly spaced points over the shield (a jittered grid, `step` in logo-square units), centred on 0
+function shieldGrid(step, jitter = 0.35) {
+  const R = 256, A = alphaGrid(R), out = [];
+  for (let y = step / 2; y < BOUNDS.shieldBot; y += step) for (let x = step / 2; x < 1; x += step) {
+    const jx = x + (Math.random() - 0.5) * step * jitter, jy = y + (Math.random() - 0.5) * step * jitter;
+    if (A[clamp((jy * R) | 0, 0, R - 1) * R + clamp((jx * R) | 0, 0, R - 1)] > 0.5) out.push(jx - 0.5, jy - 0.5);
+  }
+  return Float32Array.from(out);
+}
+
+// k nearest neighbours of each point (in the finished shape), flat Int32Array of n*k
+function nearest(T, k) {
+  const n = T.length / 2, NB = new Int32Array(n * k), bd = new Float32Array(k);
+  for (let i = 0; i < n; i++) {
+    bd.fill(1e9);
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const dx = T[i * 2] - T[j * 2], dy = T[i * 2 + 1] - T[j * 2 + 1], d = dx * dx + dy * dy;
+      if (d >= bd[k - 1]) continue;
+      let m = k - 1;
+      while (m > 0 && bd[m - 1] > d) { bd[m] = bd[m - 1]; NB[i * k + m] = NB[i * k + m - 1]; m--; }
+      bd[m] = d; NB[i * k + m] = j;
+    }
+  }
+  return NB;
+}
+
+// separable box blur (edge-clamped), `passes` times
+function blur(src, R, rad, passes) {
+  let a = Float32Array.from(src); const b = new Float32Array(R * R), w = 2 * rad + 1;
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < R; y++) {
+      let s = 0; for (let k = -rad; k <= rad; k++) s += a[y * R + clamp(k, 0, R - 1)];
+      for (let x = 0; x < R; x++) { b[y * R + x] = s / w; s += a[y * R + Math.min(R - 1, x + rad + 1)] - a[y * R + Math.max(0, x - rad)]; }
+    }
+    for (let x = 0; x < R; x++) {
+      let s = 0; for (let k = -rad; k <= rad; k++) s += b[clamp(k, 0, R - 1) * R + x];
+      for (let y = 0; y < R; y++) { a[y * R + x] = s / w; s += b[Math.min(R - 1, y + rad + 1) * R + x] - b[Math.max(0, y - rad) * R + x]; }
+    }
+  }
+  return a;
+}
+
+// 0 → 1 with an overshoot and settle, for things that snap into place
+const spring = (x) => 1 - Math.exp(-6 * x) * Math.cos(11 * x);
+const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+
+/* ---------- the ideas ---------- */
+const SCIFI = [
+  {
+    name: "0 · Current (baseline)",
+    desc: "Today's splash: the flat logo with a soft glow. Here for comparison.",
+    tags: [["css", "CSS only"]],
+    make(stage, S) {
+      const L = S * FILL, im = el("img");
+      im.src = LOGO_URL; im.alt = "";
+      im.style.cssText = `position:absolute;left:${(S - L) / 2}px;top:${(S - L) / 2}px;width:${L}px;height:${L}px;object-fit:contain;animation:vd-glow 2.8s ease-in-out infinite`;
+      stage.appendChild(im);
+      return { frame() { im.style.animationPlayState = state.reduce ? "paused" : "running"; } };
+    },
+  },
+  {
+    name: "1 · Hologram projector",
+    desc: "A floor emitter beams the logo up in a cone of light. The image starts torn and glitching and settles into a clean hologram as loading finishes. Matches the building's VDV holograms.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL * 0.9, ox = (W - L) / 2, oy = (W - L) / 2 - W * 0.05, B = BOUNDS, ey = W * 0.9, n = 28;
+      const top = oy + B.top * L, bot = oy + B.bot * L;
+      return {
+        frame(p, t) {
+          const T = tinted(0.3), glitch = (1 - p) ** 1.5, reveal = bot - (bot - top) * ease(clamp(p * 1.2, 0, 1)), seed = Math.floor(t * 10);
+          g.clearRect(0, 0, W, W);
+          g.globalCompositeOperation = "lighter";
+          const ct = Math.max(reveal, top), cg = g.createLinearGradient(0, ey, 0, ct);
+          cg.addColorStop(0, acc(0.32)); cg.addColorStop(1, acc(0.02));
+          g.fillStyle = cg; g.beginPath(); g.moveTo(c - W * 0.04, ey); g.lineTo(ox + B.left * L, ct); g.lineTo(ox + B.right * L, ct); g.lineTo(c + W * 0.04, ey); g.closePath(); g.fill();
+          const eg = g.createRadialGradient(c, ey, 0, c, ey, W * 0.1);
+          eg.addColorStop(0, acc(0.9, 0.5)); eg.addColorStop(1, acc(0));
+          g.fillStyle = eg; g.fillRect(c - W * 0.1, ey - W * 0.1, W * 0.2, W * 0.2);
+          g.fillStyle = acc(1, 0.7); g.beginPath(); g.ellipse(c, ey, W * 0.05, W * 0.01, 0, 0, TAU); g.fill();
+          const fl = 0.8 + 0.2 * hash(Math.floor(t * 24));
+          for (let i = 0; i < n; i++) {
+            const dy0 = oy + (i / n) * L, dh = L / n, vy = Math.max(dy0, reveal);
+            if (vy >= dy0 + dh) continue;
+            const f0 = (vy - dy0) / dh, r = hash(i * 7 + seed);
+            const off = r > 0.7 ? (hash(i + seed * 3) - 0.5) * L * 0.3 * glitch : (r - 0.35) * L * 0.02 * glitch;
+            g.globalAlpha = fl * (0.75 + 0.25 * hash(i + seed));
+            g.drawImage(T, 0, ((i + f0) / n) * 1024, 1024, ((1 - f0) / n) * 1024, ox + off, vy, L, dy0 + dh - vy);
+          }
+          g.globalAlpha = 1;
+          g.globalCompositeOperation = "destination-out"; g.fillStyle = "rgba(0,0,0,.45)";
+          const step = Math.max(2, W / 120), lh = Math.max(1, W / 400);
+          for (let y = Math.floor(top); y < ey; y += step) g.fillRect(0, y, W, lh);
+          g.globalCompositeOperation = "source-atop";
+          const sb = top + ((t * 0.35) % 1) * (bot - top), bg = g.createLinearGradient(0, sb - W * 0.03, 0, sb + W * 0.03);
+          bg.addColorStop(0, acc(0)); bg.addColorStop(0.5, acc(0.8, 0.6)); bg.addColorStop(1, acc(0));
+          g.fillStyle = bg; g.fillRect(0, sb - W * 0.03, W, W * 0.06);
+          g.globalCompositeOperation = "source-over";
+        },
+      };
+    },
+  },
+  {
+    name: "2 · Hyperspace jump",
+    desc: "Stars stream past and stretch into light streaks as the speed builds with the progress. The logo flies in from deep space and arrives at 100%.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, N = S > 320 ? 700 : 380, st = new Float32Array(N * 3), tick = ticker();
+      const reset = (i, z) => { const a = Math.random() * TAU, r = 0.04 + Math.random() * 0.96; st[i * 3] = Math.cos(a) * r; st[i * 3 + 1] = Math.sin(a) * r; st[i * 3 + 2] = z; };
+      for (let i = 0; i < N; i++) reset(i, Math.random());
+      return {
+        frame(p, t) {
+          const dt = tick(t), sp = 0.06 + 1.6 * p * p, streak = 0.004 + sp * 0.05, F = W * 0.18;
+          g.clearRect(0, 0, W, W);
+          const rg = g.createRadialGradient(c, c, 0, c, c, W * 0.4);
+          rg.addColorStop(0, acc(0.08 + 0.2 * p)); rg.addColorStop(1, acc(0));
+          g.fillStyle = rg; g.fillRect(0, 0, W, W);
+          g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+          for (let i = 0; i < N; i++) {
+            let z = st[i * 3 + 2] - sp * dt;
+            if (z <= 0.02) { reset(i, 1); z = 1; }
+            st[i * 3 + 2] = z;
+            const x = st[i * 3], y = st[i * 3 + 1], z2 = Math.min(1.3, z + streak);
+            const X1 = c + (x / z) * F, Y1 = c + (y / z) * F;
+            if (X1 < -20 || X1 > W + 20 || Y1 < -20 || Y1 > W + 20) continue;
+            const b = 1 - z;
+            g.strokeStyle = acc(0.15 + b, 0.5 * b); g.lineWidth = Math.max(0.6, (b * W) / 180);
+            g.beginPath(); g.moveTo(c + (x / z2) * F, c + (y / z2) * F); g.lineTo(X1, Y1); g.stroke();
+          }
+          g.globalCompositeOperation = "source-over";
+          const a = smooth(0.3, 1, p), s = L * (0.3 + 0.7 * ease(p));
+          if (a > 0) { g.save(); g.globalAlpha = a; g.shadowColor = acc(0.7); g.shadowBlur = W * 0.04; g.drawImage(SQ, c - s / 2, c - s / 2, s, s); g.restore(); }
+        },
+      };
+    },
+  },
+  {
+    name: "3 · Gyroscope rings",
+    desc: "Three tilted orbital rings spin around the logo and come into line as loading completes, settling into a flat halo. The outer ring fills like a progress dial, so no bar is needed.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"], ["", "Replaces the bar"]],
+    noBar: true,
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, SEG = 96;
+      const rings = [
+        { r: 0.37, ax: 1.1, ay: 0.3, sx: 0.7, sy: 0.4 },
+        { r: 0.415, ax: -0.6, ay: 1.2, sx: -0.5, sy: 0.6 },
+        { r: 0.46, ax: 0.4, ay: -0.9, sx: 0.35, sy: -0.8 },
+      ];
+      return {
+        frame(p, t) {
+          const e = smooth(0, 1, p), k = 1 - e, segs = [];
+          rings.forEach((R, ri) => {
+            const ax = (R.ax + t * R.sx) * k, ay = (R.ay + t * R.sy) * k, cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay);
+            let prev = null;
+            for (let j = 0; j <= SEG; j++) {
+              const a = -Math.PI / 2 + (j / SEG) * TAU, x = Math.cos(a) * R.r, y = Math.sin(a) * R.r;
+              const y2 = y * cx, z2 = y * sx, x3 = x * cy + z2 * sy, z3 = -x * sy + z2 * cy, f = 2.2 / (2.2 - z3);
+              const P = [c + x3 * W * f, c + y2 * W * f, z3];
+              if (prev) segs.push({ z: (prev[2] + z3) / 2, a: prev, b: P, ri, j });
+              prev = P;
+            }
+          });
+          g.clearRect(0, 0, W, W);
+          const draw = (front) => {
+            for (const s of segs) {
+              if ((s.z >= 0) !== front) continue;
+              const lit = s.ri === 2 && s.j / SEG <= p + 1e-6;
+              g.strokeStyle = lit ? acc(0.95, 0.3) : acc(0.16 + 0.3 * (s.z + 0.5));
+              g.lineWidth = lit ? W / 110 : W / 260;
+              g.beginPath(); g.moveTo(s.a[0], s.a[1]); g.lineTo(s.b[0], s.b[1]); g.stroke();
+              if (s.j % 8 === 0) { g.fillStyle = acc(0.7, 0.4); const d = W / 140; g.fillRect(s.a[0] - d / 2, s.a[1] - d / 2, d, d); }
+            }
+          };
+          draw(false);
+          g.save(); g.shadowColor = acc(0.6); g.shadowBlur = W * 0.02 * (0.5 + p * 1.5); g.drawImage(SQ, c - L / 2, c - L / 2, L, L); g.restore();
+          draw(true);
+        },
+      };
+    },
+  },
+  {
+    name: "4 · Target lock HUD",
+    desc: "A ship's targeting display. Corner brackets close in from the edges, scanners sweep, coordinates tick, and the display reads TARGET LOCKED at 100%.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, o = (W - L) / 2, B = BOUNDS, pad = W * 0.04, m = W * 0.035;
+      const tb = { x0: o + B.left * L - pad, y0: o + B.top * L - pad, x1: o + B.right * L + pad, y1: o + B.bot * L + pad };
+      const fs = Math.max(8, W * 0.036);
+      return {
+        frame(p, t) {
+          const e = ease(p), k = 1 - e, done = p >= 0.999;
+          g.clearRect(0, 0, W, W);
+          g.fillStyle = acc(0.13); const st = W / 22, d = Math.max(1, W / 260);
+          for (let y = st / 2; y < W; y += st) for (let x = st / 2; x < W; x += st) g.fillRect(x, y, d, d);
+          g.globalAlpha = 0.25 + 0.75 * smooth(0.2, 1, p); g.drawImage(tinted(0.55), o, o, L, L); g.globalAlpha = 1;
+          if (!done) {
+            const sy = tb.y0 + ((t * 0.6) % 1) * (tb.y1 - tb.y0);
+            g.fillStyle = acc(0.75, 0.4); g.fillRect(tb.x0, sy, tb.x1 - tb.x0, Math.max(1, W / 300));
+          }
+          g.save(); g.translate(c, c); g.lineWidth = W / 300;
+          g.rotate(t * 0.4); g.setLineDash([W * 0.02, W * 0.012]); g.strokeStyle = acc(0.35); g.beginPath(); g.arc(0, 0, W * 0.45, 0, TAU); g.stroke();
+          g.rotate(-t * 1.1); g.setLineDash([W * 0.004, W * 0.03]); g.strokeStyle = acc(0.55); g.beginPath(); g.arc(0, 0, W * 0.41, 0, TAU); g.stroke();
+          g.restore(); g.setLineDash([]);
+          const bx0 = lerp(m, tb.x0, e), by0 = lerp(m * 2.2, tb.y0, e), bx1 = lerp(W - m, tb.x1, e), by1 = lerp(W - m * 2.2, tb.y1, e);
+          const blink = done ? (Math.sin(t * 12) > 0 || state.reduce ? 1 : 0.35) : 1, cl = Math.min(bx1 - bx0, by1 - by0) * 0.18;
+          g.strokeStyle = acc(0.95 * blink, done ? 0.4 : 0); g.lineWidth = W / 140; g.beginPath();
+          for (const [x, y, sx, sy] of [[bx0, by0, 1, 1], [bx1, by0, -1, 1], [bx0, by1, 1, -1], [bx1, by1, -1, -1]]) { g.moveTo(x + sx * cl, y); g.lineTo(x, y); g.lineTo(x, y + sy * cl); }
+          g.stroke();
+          if (k > 0.01) {
+            g.strokeStyle = acc(0.35 * k); g.lineWidth = W / 400; g.beginPath();
+            g.moveTo(c, 0); g.lineTo(c, by0); g.moveTo(c, by1); g.lineTo(c, W); g.moveTo(0, c); g.lineTo(bx0, c); g.moveTo(bx1, c); g.lineTo(W, c); g.stroke();
+          }
+          g.font = `${fs}px ui-monospace, Consolas, monospace`; g.textBaseline = "top"; g.fillStyle = acc(0.9, 0.2);
+          g.textAlign = "left"; g.fillText(done ? "TARGET LOCKED" : "ACQUIRING…", m, m * 0.5);
+          g.textAlign = "right"; g.fillText(`${(p * 100).toFixed(1).padStart(5, "0")}%`, W - m, m * 0.5);
+          const q = Math.floor(t * 8), ra = `RA ${String(10 + ((hash(q) * 13) | 0)).padStart(2, "0")}h ${String((hash(q + 1) * 60) | 0).padStart(2, "0")}m`;
+          g.textBaseline = "bottom"; g.textAlign = "left"; g.fillText(done ? "RA 14h 29m" : ra, m, W - m * 0.5);
+          g.textAlign = "right"; g.fillText(`SIG ${(0.2 + 0.8 * p).toFixed(2)}`, W - m, W - m * 0.5);
+        },
+      };
+    },
+  },
+  {
+    name: "5 · Tomography collapse",
+    desc: "The shield's outline floats as stacked scan slices, like a medical or starship scanner, with a highlight cycling through them. The slices collapse into a solid logo as loading finishes.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, R = 220, A = alphaGrid(R), ys = Math.floor(BOUNDS.shieldBot * R), raw = [];
+      for (let y = 1; y < ys; y++) for (let x = 1; x < R - 1; x++) {
+        const i = y * R + x;
+        if (A[i] > 0.5 && (A[i - 1] <= 0.5 || A[i + 1] <= 0.5 || A[i - R] <= 0.5 || A[i + R] <= 0.5)) raw.push(x / R - 0.5, y / R - 0.5);
+      }
+      const stride = Math.max(1, Math.ceil(raw.length / 2 / (S > 320 ? 1800 : 1000))), pts = [];
+      for (let i = 0; i < raw.length / 2; i += stride) pts.push(raw[i * 2], raw[i * 2 + 1]);
+      const K = 9, mid = (K - 1) / 2, n = pts.length / 2;
+      return {
+        frame(p, t) {
+          const e = ease(clamp(p / 0.92, 0, 1)), k = 1 - e, rx = (0.75 + 0.12 * Math.sin(t * 0.7)) * k, ry = Math.sin(t * 0.45) * 0.7 * k;
+          const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), hot = Math.floor(t * 5) % K, sz = Math.max(1, W / 280);
+          g.clearRect(0, 0, W, W);
+          g.globalCompositeOperation = "lighter";
+          for (let s = 0; s < K; s++) {
+            const z0 = (s - mid) * 0.075 * k, sc = 1 - (Math.abs(s - mid) / mid) * 0.07 * (0.4 + 0.6 * k), isHot = s === hot && k > 0.05;
+            g.fillStyle = acc(isHot ? 0.95 : 0.38, isHot ? 0.5 : 0);
+            for (let i = 0; i < n; i++) {
+              const x = pts[i * 2] * sc, y = pts[i * 2 + 1] * sc;
+              const y2 = y * cx - z0 * sx, z2 = y * sx + z0 * cx, x3 = x * cy + z2 * sy, z3 = -x * sy + z2 * cy, f = 2.4 / (2.4 - z3);
+              g.fillRect(c + x3 * L * f, c + y2 * L * f, sz, sz);
+            }
+          }
+          g.globalCompositeOperation = "source-over";
+          const a = smooth(0.82, 1, p);
+          if (a > 0) { g.save(); g.globalAlpha = a; g.shadowColor = acc(0.6); g.shadowBlur = W * 0.03; g.drawImage(SQ, c - L / 2, c - L / 2, L, L); g.restore(); }
+        },
+      };
+    },
+  },
+  {
+    name: "6 · Nanite swarm",
+    desc: "A drifting swarm of nanobots finds its places and links up into a glowing mesh in the shape of the shield. The wordmark appears at the end.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, N = S > 320 ? 900 : 520, T = shieldPoints(N);
+      const SP = new Float32Array(N * 4); // start x, start y, phase, delay
+      for (let i = 0; i < N; i++) SP.set([(Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, Math.random() * TAU, Math.random() * 0.4], i * 4);
+      const NB = new Int32Array(N * 2); // each bot's two nearest neighbours in the finished shape
+      for (let i = 0; i < N; i++) {
+        let b1 = -1, b2 = -1, d1 = 1e9, d2 = 1e9;
+        for (let j = 0; j < N; j++) {
+          if (j === i) continue;
+          const dx = T[i * 2] - T[j * 2], dy = T[i * 2 + 1] - T[j * 2 + 1], d = dx * dx + dy * dy;
+          if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = j; } else if (d < d2) { d2 = d; b2 = j; }
+        }
+        NB[i * 2] = b1; NB[i * 2 + 1] = b2;
+      }
+      const X = new Float32Array(N), Y = new Float32Array(N), E = new Float32Array(N);
+      return {
+        frame(p, t) {
+          for (let i = 0; i < N; i++) {
+            const o = i * 4, e = ease(clamp((p * 1.35 - SP[o + 3]) / 0.6, 0, 1));
+            const wx = SP[o] + Math.sin(t * 0.6 + SP[o + 2]) * 0.08, wy = SP[o + 1] + Math.cos(t * 0.5 + SP[o + 2] * 1.3) * 0.08;
+            X[i] = c + lerp(wx, T[i * 2], e) * L; Y[i] = c + lerp(wy, T[i * 2 + 1], e) * L; E[i] = e;
+          }
+          g.clearRect(0, 0, W, W);
+          g.strokeStyle = acc(0.45); g.lineWidth = Math.max(0.6, W / 380); g.beginPath();
+          for (let i = 0; i < N; i++) for (let m = 0; m < 2; m++) {
+            const j = NB[i * 2 + m]; // (links aren't symmetric, so every one is drawn; the odd duplicate is harmless)
+            if (E[i] > 0.6 && E[j] > 0.6) { g.moveTo(X[i], Y[i]); g.lineTo(X[j], Y[j]); }
+          }
+          g.stroke();
+          g.globalCompositeOperation = "lighter"; g.fillStyle = acc(1, 0.4);
+          for (let i = 0; i < N; i++) { const s = (W / 240) * (1 + (1 - E[i]) * 0.6); g.globalAlpha = 0.35 + 0.65 * E[i]; g.fillRect(X[i] - s / 2, Y[i] - s / 2, s, s); }
+          g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+          drawWordmark(g, c, L, smooth(0.82, 1, p));
+        },
+      };
+    },
+  },
+  {
+    name: "7 · Wormhole tunnel",
+    desc: "You fly down a twisting tunnel of hexagonal gates that speeds up with the progress. The logo grows at the far end and is waiting for you at 100%.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, M = 22, rz = new Float32Array(M), tick = ticker(), idx = [...Array(M).keys()];
+      for (let i = 0; i < M; i++) rz[i] = (i + 1) / M;
+      return {
+        frame(p, t) {
+          const dt = tick(t), sp = 0.12 + 0.7 * p;
+          for (let i = 0; i < M; i++) { rz[i] -= sp * dt; if (rz[i] <= 0.04) rz[i] += 1; }
+          idx.sort((a, b) => rz[b] - rz[a]);
+          g.clearRect(0, 0, W, W);
+          const rg = g.createRadialGradient(c, c, 0, c, c, W * 0.3);
+          rg.addColorStop(0, acc(0.25 + 0.35 * p, 0.3)); rg.addColorStop(1, acc(0));
+          g.fillStyle = rg; g.fillRect(0, 0, W, W);
+          for (const i of idx) {
+            const z = rz[i], rad = (W * 0.06) / z;
+            if (rad > W * 1.2) continue;
+            const fadeNear = rad < W * 0.7 ? 1 : Math.max(0, 1 - (rad - W * 0.7) / (W * 0.5)), a = Math.min(1, (1 - z) * 1.5) * fadeNear;
+            const a0 = z * 4 + t * 0.25, ox = c + Math.sin(z * 3 + t * 0.7) * W * 0.05 * z, oy = c + Math.cos(z * 2.4 + t * 0.6) * W * 0.04 * z;
+            g.strokeStyle = acc(a * 0.8, 0.2); g.lineWidth = Math.min(W / 70, Math.max(0.7, W / 500 / z)); g.beginPath();
+            for (let v = 0; v <= 6; v++) { const an = a0 + (v / 6) * TAU, x = ox + Math.cos(an) * rad, y = oy + Math.sin(an) * rad; v ? g.lineTo(x, y) : g.moveTo(x, y); }
+            g.stroke();
+            g.fillStyle = acc(a, 0.6); const d = Math.min(W / 40, Math.max(1.5, W / 300 / z));
+            for (let v = 0; v < 6; v++) { const an = a0 + (v / 6) * TAU; g.fillRect(ox + Math.cos(an) * rad - d / 2, oy + Math.sin(an) * rad - d / 2, d, d); }
+          }
+          const s = L * (0.2 + 0.8 * ease(p));
+          g.save(); g.globalAlpha = 0.35 + 0.65 * smooth(0, 0.7, p); g.shadowColor = acc(0.8); g.shadowBlur = W * 0.04; g.drawImage(SQ, c - s / 2, c - s / 2, s, s); g.restore();
+        },
+      };
+    },
+  },
+  {
+    name: "8 · Event horizon",
+    desc: "The logo and a starfield are bent into an Einstein ring around a black hole with an accretion disk. The lensing relaxes as loading finishes and leaves a sharp logo. Leads straight into the landing page's black-hole opening.",
+    tags: [["js", "Progress-driven"], ["heavy", "Per-pixel canvas"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), R = Math.round(clamp(W * 0.55, 140, 280)), A = placedGrid(R), L = W * FILL, c = W / 2;
+      const SG = new Float32Array(R * R);
+      for (let i = 0; i < R * R * 0.006; i++) SG[(Math.random() * R * R) | 0] = 0.25 + Math.random() * 0.6;
+      const sm = el("canvas"); sm.width = sm.height = R; const sg = sm.getContext("2d"), img = sg.createImageData(R, R), d = img.data;
+      return {
+        frame(p, t) {
+          const k = 1 - ease(p), th = R * 0.17 * k, th2 = th * th, h = R / 2, sw = k * R * 0.1, spin = t * 0.25 * k, [ar, ag, ab] = ACC;
+          for (let i = 0, y = 0; y < R; y++) for (let x = 0; x < R; x++, i++) {
+            const dx = x - h + 0.5, dy = y - h + 0.5, r2 = dx * dx + dy * dy + 1, r = Math.sqrt(r2), f = 1 - th2 / r2;
+            const ang = sw / (r + R * 0.05) + spin, ca = Math.cos(ang), sa = Math.sin(ang);
+            const ix = ((dx * ca - dy * sa) * f + h) | 0, iy = ((dx * sa + dy * ca) * f + h) | 0, q = iy * R + ix;
+            let v = ix >= 0 && iy >= 0 && ix < R && iy < R ? Math.min(1, A[q] + SG[q]) : 0;
+            if (r < th * 0.55) v = 0;
+            const warm = Math.min(1, (th2 / r2) * 2), gw = th > 0.5 ? Math.exp(-(((r - th) / (R * 0.012 + th * 0.06)) ** 2)) * k * 0.9 : 0, j = i * 4;
+            d[j] = v * (255 - (255 - ar) * warm) + gw * ar; d[j + 1] = v * (255 - (255 - ag) * warm) + gw * ag; d[j + 2] = v * (255 - (255 - ab) * warm) + gw * ab; d[j + 3] = 255;
+          }
+          sg.putImageData(img, 0, 0);
+          g.imageSmoothingEnabled = true; g.drawImage(sm, 0, 0, W, W);
+          if (k > 0.02) {
+            const rr = ((th * W) / R) * 2.1;
+            g.save(); g.globalCompositeOperation = "lighter"; g.translate(c, c); g.rotate(-0.35); g.scale(1, 0.24);
+            for (let b = 0; b < 3; b++) { g.strokeStyle = acc(0.5 * k * (1 - b * 0.3), 0.2 * b); g.lineWidth = W * 0.012 * k * (3 - b); g.beginPath(); g.arc(0, 0, rr * (1 + b * 0.18), 0, TAU); g.stroke(); }
+            g.restore();
+          }
+          const cf = smooth(0.88, 1, p);
+          if (cf > 0) { g.fillStyle = `rgba(0,0,0,${cf})`; g.fillRect(0, 0, W, W); g.globalAlpha = cf; g.drawImage(SQ, c - L / 2, c - L / 2, L, L); g.globalAlpha = 1; }
+        },
+      };
+    },
+  },
+  {
+    name: "9 · Reactor core charge",
+    desc: "The logo sits inside a power core. A 48-cell ring charges up with the progress while energy arcs jump to the mark, and a shockwave goes out at 100%. The ring is the progress bar.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"], ["", "Replaces the bar"]],
+    noBar: true,
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, SEG = 48, Rr = W * 0.44, gap = 0.018;
+      let doneAt = null;
+      return {
+        frame(p, t) {
+          const lit = Math.floor(p * SEG + 1e-6);
+          g.clearRect(0, 0, W, W);
+          const rg = g.createRadialGradient(c, c, 0, c, c, Rr);
+          rg.addColorStop(0, acc(0.1 + 0.3 * p)); rg.addColorStop(1, acc(0));
+          g.fillStyle = rg; g.fillRect(0, 0, W, W);
+          g.lineWidth = W * 0.028;
+          for (let s = 0; s < SEG; s++) {
+            const a0 = -Math.PI / 2 + (s / SEG) * TAU + gap, a1 = a0 + TAU / SEG - 2 * gap;
+            g.strokeStyle = s < lit ? acc(0.95, 0.25) : acc(0.12);
+            g.beginPath(); g.arc(c, c, Rr, a0, a1); g.stroke();
+          }
+          g.save(); g.translate(c, c); g.rotate(t * (0.3 + 1.5 * p)); g.setLineDash([W * 0.01, W * 0.02]);
+          g.strokeStyle = acc(0.4); g.lineWidth = W / 300; g.beginPath(); g.arc(0, 0, W * 0.395, 0, TAU); g.stroke(); g.restore(); g.setLineDash([]);
+          if (lit > 0 && p < 0.999) {
+            const seed = Math.floor(t * 14);
+            g.strokeStyle = acc(0.75, 0.5); g.lineWidth = Math.max(1, W / 300); g.beginPath();
+            for (let q = 0; q < 3; q++) {
+              const s = Math.floor(hash(seed * 3 + q) * lit), ang = -Math.PI / 2 + ((s + 0.5) / SEG) * TAU, r0 = Rr * 0.94, r1 = W * 0.22;
+              const ux = Math.cos(ang), uy = Math.sin(ang);
+              for (let v = 0; v <= 6; v++) {
+                const r = lerp(r0, r1, v / 6), j = v && v < 6 ? (hash(seed * 31 + q * 7 + v) - 0.5) * W * 0.05 : 0;
+                const x = c + ux * r - uy * j, y = c + uy * r + ux * j;
+                v ? g.lineTo(x, y) : g.moveTo(x, y);
+              }
+            }
+            g.stroke();
+          }
+          g.save(); g.shadowColor = acc(0.8); g.shadowBlur = W * 0.015 + W * 0.04 * p * (0.7 + 0.3 * Math.sin(t * 4));
+          g.drawImage(SQ, c - L / 2, c - L / 2, L, L); g.restore();
+          if (p >= 0.999 && !state.reduce) {
+            if (doneAt === null) doneAt = t;
+            const kk = (t - doneAt) / 1.2;
+            if (kk < 1) { g.strokeStyle = acc(1 - kk, 0.4); g.lineWidth = W * 0.012 * (1 - kk); g.beginPath(); g.arc(c, c, Rr + kk * W * 0.4, 0, TAU); g.stroke(); }
+          } else if (p < 0.999) doneAt = null;
+        },
+      };
+    },
+  },
+];
+
+/* ---------- nanite swarm variations ---------- */
+const NANITE = [
+  { ...SCIFI[6], name: "N0 · Nanite swarm (original)", desc: "The first version, for reference: bots drift in, settle into place and link up." },
+  {
+    name: "N1 · Galactic vortex",
+    desc: "Thousands of nanites wheel round a glowing core in three spiral arms, leaving light trails. The galaxy tightens as loading goes on, then each arm peels off into the shield.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"], ["", "Motion trails"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, N = S > 320 ? 2600 : 1400, T = shieldPoints(N), P = new Float32Array(N * 4);
+      for (let i = 0; i < N; i++) {
+        const r0 = 0.06 + Math.pow(Math.random(), 0.7) * 0.72, arm = Math.floor(Math.random() * 3) * (TAU / 3);
+        P.set([r0, arm + r0 * 5 + gauss() * 0.35, Math.random() * 0.45, 0.8 + Math.random() * 0.4], i * 4);
+      }
+      return {
+        frame(p, t) {
+          const fade = state.reduce ? 1 : 0.2;
+          g.globalCompositeOperation = "destination-out"; g.fillStyle = `rgba(0,0,0,${fade})`; g.fillRect(0, 0, W, W);
+          g.globalCompositeOperation = "lighter";
+          const coreA = (1 - smooth(0.55, 0.95, p)) * 0.6 * fade, rg = g.createRadialGradient(c, c, 0, c, c, L * 0.28);
+          rg.addColorStop(0, acc(coreA, 0.7)); rg.addColorStop(1, acc(0));
+          g.fillStyle = rg; g.fillRect(0, 0, W, W);
+          const tight = 1 - 0.4 * p, tilt = 0.42 + 0.3 * p, spin = t * 0.15, base = W / 300;
+          g.fillStyle = acc(1, 0.35);
+          for (let i = 0; i < N; i++) {
+            const o = i * 4, r0 = P[o] * tight, a = P[o + 1] + spin + (t * P[o + 3] * 0.9) / (P[o] + 0.15);
+            const e = ease(clamp((p * 1.4 - P[o + 2]) / 0.55, 0, 1));
+            const x = lerp(Math.cos(a) * r0, T[i * 2], e), y = lerp(Math.sin(a) * r0 * tilt, T[i * 2 + 1], e), s = base * (1 + 0.8 * (1 - e));
+            g.globalAlpha = 0.35 + 0.5 * e;
+            g.fillRect(c + x * L - s / 2, c + y * L - s / 2, s, s);
+          }
+          g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+          drawWordmark(g, c, L, smooth(0.85, 1, p));
+        },
+      };
+    },
+  },
+  {
+    name: "N2 · Assembly line",
+    desc: "Four docking ports fire streams of builder bots. Each bot flies an arc to its slot and welds in white-hot before cooling to the accent. A laser line tracks the build height as the shield goes up from the bottom.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, step = S > 320 ? 0.018 : 0.026, pts = shieldGrid(step, 0.5), N = pts.length / 2;
+      const ord = [...Array(N).keys()].sort((a, b) => pts[b * 2 + 1] + hash(b) * 0.03 - (pts[a * 2 + 1] + hash(a) * 0.03));
+      const tau = new Float32Array(N); ord.forEach((id, k) => { tau[id] = 0.05 + (k / N) * 0.85; });
+      const ports = [[-0.74, 0.62], [0.74, 0.62], [-0.74, -0.66], [0.74, -0.66]], port = new Uint8Array(N), bend = new Float32Array(N), w = 0.12;
+      for (let i = 0; i < N; i++) { port[i] = (pts[i * 2] < 0 ? 0 : 1) + (hash(i + 5) < 0.35 ? 2 : 0); bend[i] = (hash(i + 9) - 0.5) * 0.7; }
+      const at = (i, k) => {
+        const [x0, y0] = ports[port[i]], x1 = pts[i * 2], y1 = pts[i * 2 + 1], mx = (x0 + x1) / 2 - (y1 - y0) * bend[i], my = (y0 + y1) / 2 + (x1 - x0) * bend[i], u = 1 - k;
+        return [u * u * x0 + 2 * u * k * mx + k * k * x1, u * u * y0 + 2 * u * k * my + k * k * y1];
+      };
+      const ds = step * L * 0.82;
+      return {
+        frame(p, t) {
+          g.clearRect(0, 0, W, W);
+          const spr = glowSprite(0.5);
+          g.globalCompositeOperation = "lighter";
+          ports.forEach(([x, y], k) => {
+            const s = L * 0.16 * (0.8 + 0.2 * Math.sin(t * 6 + k)) * (p < 0.9 ? 1 : 1 - smooth(0.9, 1, p));
+            g.drawImage(spr, c + x * L - s / 2, c + y * L - s / 2, s, s);
+          });
+          g.globalCompositeOperation = "source-over";
+          g.fillStyle = acc(0.85, 0.05);
+          for (let i = 0; i < N; i++) { const d = p - tau[i]; if (d >= 0.07) g.fillRect(c + pts[i * 2] * L - ds / 2, c + pts[i * 2 + 1] * L - ds / 2, ds, ds); }
+          g.fillStyle = acc(1, 1);
+          for (let i = 0; i < N; i++) {
+            const d = p - tau[i];
+            if (d < 0 || d >= 0.07) continue;
+            const h = 1 - d / 0.07, s = ds * (1 + h * 0.5);
+            g.globalAlpha = 0.6 + 0.4 * h; g.fillRect(c + pts[i * 2] * L - s / 2, c + pts[i * 2 + 1] * L - s / 2, s, s);
+          }
+          g.globalAlpha = 1;
+          if (p > 0.05 && p < 0.9) {
+            const id = ord[clamp(Math.floor(((p - 0.05) / 0.85) * N), 0, N - 1)], y = c + pts[id * 2 + 1] * L;
+            g.fillStyle = acc(0.8, 0.5); g.fillRect(c + (BOUNDS.left - 0.5) * L - 6, y - 0.75, (BOUNDS.right - BOUNDS.left) * L + 12, 1.5);
+          }
+          g.globalCompositeOperation = "lighter"; g.strokeStyle = acc(0.45); g.lineWidth = Math.max(1, W / 360); g.beginPath();
+          const heads = [];
+          for (let i = 0; i < N; i++) {
+            if (p < tau[i] - w || p >= tau[i]) continue;
+            const k = (p - (tau[i] - w)) / w, a = at(i, Math.max(0, k - 0.18)), b = at(i, k);
+            g.moveTo(c + a[0] * L, c + a[1] * L); g.lineTo(c + b[0] * L, c + b[1] * L); heads.push(b);
+          }
+          g.stroke();
+          const hs = W * 0.035;
+          for (const [x, y] of heads) g.drawImage(spr, c + x * L - hs / 2, c + y * L - hs / 2, hs, hs);
+          g.globalCompositeOperation = "source-over";
+          drawWordmark(g, c, L, smooth(0.85, 1, p));
+        },
+      };
+    },
+  },
+  {
+    name: "N3 · Murmuration",
+    desc: "The swarm moves like a flock of starlings: one living ribbon that loops, thickens and thins across the screen. Its loops shrink round the centre, and then it dives into the shield.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, N = S > 320 ? 2600 : 1500, T = shieldPoints(N), P = new Float32Array(N * 4);
+      for (let i = 0; i < N; i++) P.set([Math.random() * 1.8, gauss() * 0.07, gauss() * 0.05, Math.random() * 0.4], i * 4);
+      const path = (tt, amp) => [(Math.sin(tt * 0.8) * 0.55 + Math.sin(tt * 1.9) * 0.1) * amp, (Math.sin(tt * 1.3 + 1) * 0.32 + Math.cos(tt * 0.6) * 0.08) * amp];
+      return {
+        frame(p, t) {
+          g.clearRect(0, 0, W, W);
+          const amp = 1 - 0.6 * smooth(0.15, 0.9, p), base = W / 330;
+          g.fillStyle = acc(1, 0.3);
+          for (let i = 0; i < N; i++) {
+            const o = i * 4, lag = P[o], tt = t - lag, [ax, ay] = path(tt, amp), wave = 0.55 + 0.45 * Math.sin(lag * 6 - t * 2), rot = tt * 0.7;
+            const ox = P[o + 1] * wave, oy = P[o + 2] * wave, cr = Math.cos(rot), sr = Math.sin(rot);
+            const e = ease(clamp((p * 1.35 - P[o + 3]) / 0.6, 0, 1));
+            const x = lerp(ax + ox * cr - oy * sr, T[i * 2], e), y = lerp(ay + ox * sr + oy * cr, T[i * 2 + 1], e);
+            const s = base * (1 + 0.6 * Math.sin(lag * 3 + t)) * (1 - e * 0.3) + 0.4;
+            g.globalAlpha = 0.5 + 0.4 * e;
+            g.fillRect(c + x * L - s / 2, c + y * L - s / 2, s, s);
+          }
+          g.globalAlpha = 1;
+          drawWordmark(g, c, L, smooth(0.85, 1, p));
+        },
+      };
+    },
+  },
+  {
+    name: "N4 · Neural mesh",
+    desc: "The nanites link into a living network as they arrive. Data pulses race along the links and make each node flash as they pass, so the shield looks like it's thinking.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, N = S > 320 ? 800 : 480, K = 3, T = shieldPoints(N), NB = nearest(T, K), tick = ticker();
+      const SP = new Float32Array(N * 4);
+      for (let i = 0; i < N; i++) SP.set([(Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5, Math.random() * TAU, Math.random() * 0.4], i * 4);
+      const M = S > 320 ? 70 : 40, pa = new Int32Array(M).fill(-1), pb = new Int32Array(M), pu = new Float32Array(M);
+      const X = new Float32Array(N), Y = new Float32Array(N), E = new Float32Array(N), flash = new Float32Array(N);
+      return {
+        frame(p, t) {
+          const dt = tick(t);
+          for (let i = 0; i < N; i++) {
+            const o = i * 4, e = ease(clamp((p * 1.35 - SP[o + 3]) / 0.6, 0, 1));
+            X[i] = c + lerp(SP[o] + Math.sin(t * 0.6 + SP[o + 2]) * 0.08, T[i * 2], e) * L;
+            Y[i] = c + lerp(SP[o + 1] + Math.cos(t * 0.5 + SP[o + 2] * 1.3) * 0.08, T[i * 2 + 1], e) * L;
+            E[i] = e; flash[i] *= Math.exp(-dt * 4);
+          }
+          g.clearRect(0, 0, W, W);
+          g.strokeStyle = acc(0.22); g.lineWidth = Math.max(0.6, W / 420); g.beginPath();
+          for (let i = 0; i < N; i++) for (let m = 0; m < K; m++) { const j = NB[i * K + m]; if (E[i] > 0.5 && E[j] > 0.5) { g.moveTo(X[i], Y[i]); g.lineTo(X[j], Y[j]); } }
+          g.stroke();
+          const spr = glowSprite(0.6), hs = W * 0.03;
+          g.globalCompositeOperation = "lighter"; g.strokeStyle = acc(0.85, 0.5); g.lineWidth = Math.max(1, W / 300);
+          for (let m = 0; m < M; m++) {
+            if (pa[m] < 0 || E[pa[m]] < 0.9 || E[pb[m]] < 0.9) {
+              pa[m] = -1;
+              for (let tries = 0; tries < 6; tries++) { const i = (Math.random() * N) | 0; if (E[i] >= 0.9) { pa[m] = i; pb[m] = NB[i * K + ((Math.random() * K) | 0)]; pu[m] = Math.random(); break; } }
+              if (pa[m] < 0) continue;
+            }
+            pu[m] += dt * 2.5;
+            if (pu[m] >= 1) { flash[pb[m]] = 1; pa[m] = pb[m]; pb[m] = NB[pa[m] * K + ((Math.random() * K) | 0)]; pu[m] = 0; }
+            const a = pa[m], b = pb[m], x = lerp(X[a], X[b], pu[m]), y = lerp(Y[a], Y[b], pu[m]);
+            g.beginPath(); g.moveTo(X[a], Y[a]); g.lineTo(x, y); g.stroke();
+            g.drawImage(spr, x - hs / 2, y - hs / 2, hs, hs);
+          }
+          g.fillStyle = acc(1, 0.4);
+          for (let i = 0; i < N; i++) { const s = (W / 260) * (1 + flash[i] * 1.5 + (1 - E[i]) * 0.5); g.globalAlpha = 0.35 + 0.65 * E[i]; g.fillRect(X[i] - s / 2, Y[i] - s / 2, s, s); }
+          g.globalAlpha = 1;
+          const fs = W * 0.05;
+          for (let i = 0; i < N; i++) if (flash[i] > 0.3) { g.globalAlpha = flash[i]; g.drawImage(spr, X[i] - fs / 2, Y[i] - fs / 2, fs, fs); }
+          g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+          drawWordmark(g, c, L, smooth(0.82, 1, p));
+        },
+      };
+    },
+  },
+  {
+    name: "N5 · Core detonation",
+    desc: "The whole swarm is packed into a spinning core that heats up and shakes harder as it charges, while energy rings collapse into it. At about 72% it detonates with a flash and a shockwave, and every nanite springs into place.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"], ["", "Big moment"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, N = S > 320 ? 2200 : 1300, T = shieldPoints(N), P = new Float32Array(N * 4);
+      for (let i = 0; i < N; i++) {
+        const th = Math.random() * TAU, ph = Math.acos(2 * Math.random() - 1), r = Math.cbrt(Math.random());
+        P.set([Math.sin(ph) * Math.cos(th) * r, Math.cos(ph) * r, Math.sin(ph) * Math.sin(th) * r, Math.random() * 0.12], i * 4);
+      }
+      return {
+        frame(p, t) {
+          g.clearRect(0, 0, W, W);
+          const charge = clamp(p / 0.72, 0, 1), xg = clamp((p - 0.72) / 0.28, 0, 1), spr = glowSprite(0.6);
+          const R0 = 0.11 * (1 - 0.25 * charge), rot = t * (1 + 4 * charge), cy = Math.cos(rot), sy = Math.sin(rot), cx = Math.cos(rot * 0.6), sx = Math.sin(rot * 0.6), jit = 0.014 * charge * charge;
+          g.globalCompositeOperation = "lighter";
+          if (xg === 0) {
+            g.lineWidth = Math.max(1, W / 260);
+            for (let q = 0; q < 3; q++) { const k = (t * 0.8 + q / 3) % 1; g.strokeStyle = acc(k * charge * 0.6, 0.3); g.beginPath(); g.arc(c, c, L * 0.55 * (1 - k) + L * 0.08, 0, TAU); g.stroke(); }
+          }
+          const cs = L * (0.45 + 0.35 * charge) * (1 - xg) * (1 + 0.08 * Math.sin(t * 10) * charge);
+          if (cs > 0) g.drawImage(spr, c - cs / 2, c - cs / 2, cs, cs);
+          g.fillStyle = acc(1, 0.55);
+          for (let i = 0; i < N; i++) {
+            const o = i * 4, x0 = P[o], y0 = P[o + 1], z0 = P[o + 2];
+            const x1 = x0 * cy + z0 * sy, z1 = -x0 * sy + z0 * cy, y1 = y0 * cx - z1 * sx;
+            const kx = x1 * R0 + Math.sin(t * 40 + i) * jit, ky = y1 * R0 + Math.cos(t * 37 + i * 1.3) * jit;
+            const xi = clamp((xg - P[o + 3]) / 0.88, 0, 1), s = spring(xi);
+            const x = kx + (T[i * 2] - kx) * s, y = ky + (T[i * 2 + 1] - ky) * s, sz = (W / 320) * (1 + (1 - xi) * 0.7);
+            g.globalAlpha = xi > 0 ? 0.45 + 0.45 * xi : 0.5 + 0.4 * charge;
+            g.fillRect(c + x * L - sz / 2, c + y * L - sz / 2, sz, sz);
+          }
+          g.globalAlpha = 1;
+          if (xg > 0 && xg < 1) {
+            g.strokeStyle = acc((1 - xg) * 0.85, 0.5); g.lineWidth = W * 0.012 * (1 - xg);
+            g.beginPath(); g.arc(c, c, L * (0.1 + 1.1 * ease(xg)), 0, TAU); g.stroke();
+            const fl = smooth(0, 0.03, xg) * (1 - smooth(0.03, 0.3, xg));
+            if (fl > 0) { g.fillStyle = acc(fl * 0.7, 0.85); g.fillRect(0, 0, W, W); }
+          }
+          g.globalCompositeOperation = "source-over";
+          drawWordmark(g, c, L, smooth(0.85, 1, p));
+        },
+      };
+    },
+  },
+  {
+    name: "N6 · Liquid metal",
+    desc: "The nanites are drops of liquid chrome. They flow in mercury-like blobs that merge and split, then pour together into a molten shield that sharpens into the logo.",
+    tags: [["js", "Progress-driven"], ["css", "CSS blur + contrast"], ["", "Gooey"]],
+    make(stage, S) {
+      const { c: cv, g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, step = S > 320 ? 0.022 : 0.028, T = shieldGrid(step, 0.2), N = T.length / 2;
+      // the gooey trick: blur merges nearby drops, contrast snaps the blur back to a hard edge (kept small so the V-D-V cut-outs survive)
+      cv.style.filter = `blur(${(S * 0.0075).toFixed(1)}px) contrast(24)`;
+      const chrome = el("div"); chrome.style.cssText = "position:absolute;inset:0;mix-blend-mode:multiply;pointer-events:none;background-size:100% 300%";
+      const crisp = el("img"); crisp.src = LOGO_URL; crisp.alt = "";
+      crisp.style.cssText = `position:absolute;left:${(S - S * FILL) / 2}px;top:${(S - S * FILL) / 2}px;width:${S * FILL}px;height:${S * FILL}px;object-fit:contain;opacity:0`;
+      stage.append(chrome, crisp);
+      const P = new Float32Array(N * 4);
+      for (let i = 0; i < N; i++) P.set([i % 4, gauss() * 0.11, gauss() * 0.11, Math.random() * 0.35], i * 4);
+      const rb = step * L * 0.62;
+      let accKey = "";
+      return {
+        frame(p, t) {
+          const k = ACC.join();
+          if (k !== accKey) {
+            accKey = k;
+            chrome.style.backgroundImage = `linear-gradient(160deg,#fff 0%,${acc(1, 0.2)} 18%,${acc(1)} 30%,rgba(40,40,48,1) 46%,${acc(1, 0.5)} 58%,#fff 66%,${acc(1, 0.1)} 80%,rgba(40,40,48,1) 100%)`;
+          }
+          chrome.style.backgroundPosition = `0 ${((t * 10) % 100).toFixed(1)}%`;
+          g.fillStyle = "#000"; g.fillRect(0, 0, W, W); g.fillStyle = "#fff";
+          for (let i = 0; i < N; i++) {
+            const o = i * 4, q = P[o], e = ease(clamp((p * 1.3 - P[o + 3]) / 0.65, 0, 1));
+            const cxk = Math.sin(t * 0.5 + q * 1.7) * 0.42, cyk = Math.cos(t * 0.43 + q * 2.3) * 0.36;
+            const fx = cxk + P[o + 1] * (1 + 0.3 * Math.sin(t * 1.3 + i)), fy = cyk + P[o + 2] * (1 + 0.3 * Math.cos(t * 1.1 + i));
+            const x = lerp(fx, T[i * 2] + Math.sin(t * 2 + i) * 0.004, e), y = lerp(fy, T[i * 2 + 1] + Math.cos(t * 2.2 + i) * 0.004, e);
+            g.beginPath(); g.arc(c + x * L, c + y * L, rb * (0.9 + 0.5 * (1 - e)), 0, TAU); g.fill();
+          }
+          crisp.style.opacity = smooth(0.9, 1, p).toFixed(3);
+          crisp.style.filter = `drop-shadow(0 0 ${(S * 0.03).toFixed(1)}px ${acc(0.5)})`;
+        },
+      };
+    },
+  },
+  {
+    name: "N7 · Rack-focus bokeh",
+    desc: "A 3D ring of nanites orbits the camera, drawn as soft out-of-focus bokeh. As loading goes on the focus pulls forward, and the swarm comes into sharp focus as a bevelled 3D shield that turns in space.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"], ["", "Cinematic"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, N = S > 320 ? 1400 : 800, T = shieldPoints(N), R = 200, Hb = blur(alphaGrid(R), R, 2, 2);
+      const P = new Float32Array(N * 6); // ring angle, ring radius, ring height, delay, target z, speed
+      for (let i = 0; i < N; i++) {
+        const tx = T[i * 2], ty = T[i * 2 + 1], q = clamp(((ty + 0.5) * R) | 0, 0, R - 1) * R + clamp(((tx + 0.5) * R) | 0, 0, R - 1);
+        P.set([Math.random() * TAU, 0.6 + gauss() * 0.1, gauss() * 0.08, Math.random() * 0.4, (Math.random() < 0.6 ? 1 : -1) * 0.06 * Hb[q] - 0.14 * tx * tx, 0.7 + Math.random() * 0.6], i * 6);
+      }
+      return {
+        frame(p, t) {
+          g.clearRect(0, 0, W, W);
+          const spr = glowSprite(0.45), done = smooth(0.9, 1, p), ry = Math.sin(t * 0.4) * 0.6 * (1 - 0.65 * done), cr = Math.cos(ry), sr = Math.sin(ry);
+          const tl = 0.35 * (1 - p), ct = Math.cos(tl), st = Math.sin(tl), focus = lerp(-0.55, 0, ease(p)), base = W / 120;
+          g.globalCompositeOperation = "lighter";
+          for (let i = 0; i < N; i++) {
+            const o = i * 6, a = P[o] + t * 0.3 * P[o + 5], e = ease(clamp((p * 1.35 - P[o + 3]) / 0.6, 0, 1));
+            const fx = Math.cos(a) * P[o + 1], fy0 = P[o + 2], fz0 = Math.sin(a) * P[o + 1];
+            const fy = fy0 * ct - fz0 * st, fz = fy0 * st + fz0 * ct;
+            const x = lerp(fx, T[i * 2], e), y = lerp(fy, T[i * 2 + 1], e), z = lerp(fz, P[o + 4], e);
+            const X = x * cr + z * sr, Z = -x * sr + z * cr, f = 2.4 / (2.4 - Z);
+            const s = base * f + Math.abs(Z - focus) * W * 0.09;
+            g.globalAlpha = clamp(0.9 * Math.pow((base * f) / s, 1.2), 0.04, 0.9);
+            g.drawImage(spr, c + X * L * f - s / 2, c + y * L * f - s / 2, s, s);
+          }
+          g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+          drawWordmark(g, c, L, done);
+        },
+      };
+    },
+  },
+  {
+    name: "N8 · Hex-code swarm",
+    desc: "Each nanite is a flickering hex digit carried in streams of data. As loading goes on each one locks into a mosaic tile of the shield with a white flash and stops changing. The mosaic then resolves into the logo.",
+    tags: [["js", "Progress-driven"], ["js", "Canvas 2D"], ["", "Glyph atlas"]],
+    make(stage, S) {
+      const { g, W } = makeCanvas(stage, S), c = W / 2, L = W * FILL, step = S > 320 ? 0.03 : 0.042, T = shieldGrid(step, 0), N = T.length / 2;
+      const cs = Math.ceil(step * L * 1.05), GL = "0123456789ABCDEF", atlas = el("canvas"); atlas.width = cs * 16; atlas.height = cs * 2;
+      const ag = atlas.getContext("2d");
+      let accKey = "";
+      const P = new Float32Array(N * 5); // lane y, stream offset, speed, delay, locked glyph
+      for (let i = 0; i < N; i++) P.set([(Math.floor(Math.random() * 9) - 4) * 0.16 + gauss() * 0.02, Math.random() * 2.4, 0.2 + Math.random() * 0.35, Math.random() * 0.45, (Math.random() * 16) | 0], i * 5);
+      return {
+        frame(p, t) {
+          const k = ACC.join();
+          if (k !== accKey) {
+            accKey = k; ag.clearRect(0, 0, atlas.width, atlas.height);
+            ag.font = `700 ${Math.round(cs * 0.82)}px ui-monospace, Consolas, monospace`; ag.textAlign = "center"; ag.textBaseline = "middle";
+            for (let r = 0; r < 2; r++) { ag.fillStyle = r ? acc(1, 0.85) : acc(1, 0.05); for (let j = 0; j < 16; j++) ag.fillText(GL[j], j * cs + cs / 2, r * cs + cs / 2 + cs * 0.04); }
+          }
+          g.clearRect(0, 0, W, W);
+          const mosaic = 1 - 0.75 * smooth(0.9, 1, p);
+          for (let i = 0; i < N; i++) {
+            const o = i * 5, raw = (p * 1.35 - P[o + 3]) / 0.5, e = ease(clamp(raw, 0, 1)), locked = raw >= 1;
+            const fx = ((P[o + 1] + t * P[o + 2]) % 2.4) - 1.2, x = lerp(fx, T[i * 2], e), y = lerp(P[o], T[i * 2 + 1], e);
+            const fl = locked ? 1 - smooth(1, 1.3, raw) : 0, ch = locked ? P[o + 4] : (hash(i * 13 + Math.floor(t * 12 + i)) * 16) | 0;
+            const row = !locked || fl > 0.3 ? 1 : 0, sz = cs * (locked ? 1 : 0.8);
+            g.globalAlpha = (locked ? 0.9 : 0.4 + 0.4 * e) * mosaic;
+            g.drawImage(atlas, ch * cs, row * cs, cs, cs, c + x * L - sz / 2, c + y * L - sz / 2, sz, sz);
+          }
+          g.globalAlpha = 1;
+          const a = smooth(0.88, 1, p);
+          if (a > 0) { g.save(); g.globalAlpha = a; g.shadowColor = acc(0.7); g.shadowBlur = W * 0.03; g.drawImage(SQ, c - L / 2, c - L / 2, L, L); g.restore(); }
+        },
+      };
+    },
+  },
+];
+
+const SETS = { nanite: NANITE, scifi: SCIFI };
+let EFFECTS = NANITE;
+
+/* ---------- app ---------- */
+const state = { p: 0, t: 0, playing: true, dur: 6000, reduce: window.matchMedia("(prefers-reduced-motion: reduce)").matches };
+const $ = (id) => document.getElementById(id);
+const views = [];
+let full = null; // { view, eff, size }
+let clock = 0;
+
+function buildView(eff, S) {
+  const view = el("div", `view${eff.noBar ? " nobar" : ""}`), stage = el("div", "stage");
+  stage.style.setProperty("--s", `${S}px`);
+  const bar = el("div", "sbar"), bi = el("i"), pct = el("div", "spct");
+  bar.appendChild(bi); pct.textContent = "0%";
+  view.append(stage, bar, pct);
+  return { view, stage, bar, bi, pct, last: -1, visible: true, inst: eff.make(stage, S) };
+}
+
+function paint(v) {
+  v.inst.frame(state.p, state.t);
+  v.bi.style.transform = `scaleX(${state.p.toFixed(4)})`;
+  const w = Math.floor(state.p * 100 + 1e-6);
+  if (w !== v.last) { v.last = w; v.pct.textContent = `${w}%`; }
+}
+
+// splash.js-like timeline: glide to 99%, hold, ease to 100%, hold, loop
+function autoP(ms) {
+  const D = state.dur;
+  if (ms < D) return (0.99 * ms) / D;
+  ms -= D; if (ms < 500) return 0.99;
+  ms -= 500; if (ms < 450) return 0.99 + 0.01 * ease(ms / 450);
+  ms -= 450; if (ms < 1600) return 1;
+  return null;
+}
+
+function setPlaying(on) {
+  state.playing = on;
+  $("play").textContent = on ? "Pause" : "Play";
+  $("play").setAttribute("aria-pressed", String(on));
+  if (on) clock = state.p >= 0.999 ? 0 : (state.p / 0.99) * state.dur; // resume from the slider's position
+}
+
+function syncSlider() {
+  $("prog").value = String(Math.round(state.p * 1000));
+  $("pout").textContent = `${Math.floor(state.p * 100 + 1e-6)}%`;
+}
+
+function setPalette(name) {
+  ACC = PALETTES[name] || PALETTES.amber;
+  const root = document.documentElement.style;
+  root.setProperty("--acc", `rgb(${ACC.join(",")})`);
+  root.setProperty("--acc-soft", `rgba(${ACC.join(",")},0.55)`);
+}
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(100, now - lastT); lastT = now;
+  if (!state.reduce) state.t += dt / 1000;
+  if (state.playing) {
+    clock += dt;
+    let p = autoP(clock);
+    if (p === null) { clock = 0; p = 0; }
+    state.p = p; syncSlider();
+  }
+  if (full) paint(full.view);
+  else for (const v of views) if (v.visible) paint(v);
+  requestAnimationFrame(loop);
+}
+
+function openFull(eff, size = "real") {
+  const fv = $("fview"); fv.textContent = "";
+  const S = size === "real" ? Math.round(170 / FILL) : Math.round(Math.min(560, window.innerHeight * 0.7, window.innerWidth * 0.9));
+  const view = buildView(eff, S);
+  // match the real splash: the bar sits 30 px under the logo (the stage has margin round the logo)
+  view.bar.style.marginTop = `${Math.round(30 - (S * (1 - FILL)) / 2)}px`;
+  fv.appendChild(view.view);
+  full = { view, eff, size };
+  $("fname").textContent = eff.name;
+  for (const b of document.querySelectorAll("#full [data-size]")) b.setAttribute("aria-pressed", String(b.dataset.size === size));
+  $("full").classList.add("on");
+  $("fclose").focus();
+}
+function closeFull() {
+  if (!full) return;
+  const i = EFFECTS.indexOf(full.eff);
+  full = null; $("full").classList.remove("on"); $("fview").textContent = "";
+  if (views[i]) views[i].tile.focus();
+}
+
+async function init() {
+  try {
+    const img = await loadImage(LOGO_URL);
+    SQ = el("canvas"); SQ.width = SQ.height = 1024;
+    const s = 1024 / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+    SQ.getContext("2d").drawImage(img, (1024 - w) / 2, (1024 - h) / 2, w, h);
+    const R = 256, a = alphaGrid(R);
+    let top = -1, bot = -1, l = R, r = 0, shield = -1;
+    for (let y = 0; y < R; y++) {
+      let any = false;
+      for (let x = 0; x < R; x++) if (a[y * R + x] > 0.5) { any = true; if (x < l) l = x; if (x > r) r = x; }
+      if (any) { if (top < 0) top = y; bot = y; } else if (top >= 0 && shield < 0) shield = y; // first clear row after the mark
+    }
+    if (top < 0) throw new Error("The logo image has no visible pixels");
+    BOUNDS = { top: top / R, bot: (bot + 1) / R, left: l / R, right: (r + 1) / R, shieldBot: (shield < 0 ? bot + 1 : shield) / R };
+  } catch (e) {
+    $("err").style.display = "block";
+    $("err").textContent = `${e.message}. Open this page through the dev server (npm start → /splash-lab.html), not as a file.`;
+    return;
+  }
+
+  buildGrid();
+  bindControls();
+  requestAnimationFrame(loop);
+}
+
+const io = new IntersectionObserver((entries) => {
+  for (const en of entries) { const v = views.find((x) => x.tile === en.target); if (v) v.visible = en.isIntersecting; }
+});
+
+function buildGrid() {
+  io.disconnect(); views.length = 0; $("grid").textContent = "";
+  for (const eff of EFFECTS) {
+    const tile = el("article", "tile"); tile.tabIndex = 0;
+    tile.setAttribute("aria-label", `${eff.name}. Open full-screen preview`);
+    const v = buildView(eff, TILE); v.tile = tile;
+    const meta = el("div", "meta"), h2 = el("h2"), p = el("p"), tags = el("div", "tags");
+    h2.textContent = eff.name; p.textContent = eff.desc;
+    for (const [cls, label] of eff.tags) { const t = el("span", `tag ${cls}`); t.textContent = label; tags.appendChild(t); }
+    meta.append(h2, p, tags);
+    tile.append(v.view, meta);
+    tile.addEventListener("click", () => openFull(eff));
+    tile.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openFull(eff); } });
+    $("grid").appendChild(tile);
+    views.push(v); io.observe(tile);
+  }
+}
+
+function bindControls() {
+  $("set").addEventListener("change", (e) => { EFFECTS = SETS[e.target.value] || NANITE; closeFull(); buildGrid(); });
+  $("play").addEventListener("click", () => setPlaying(!state.playing));
+  $("restart").addEventListener("click", () => { state.p = 0; syncSlider(); setPlaying(true); });
+  $("prog").addEventListener("input", (e) => { if (state.playing) setPlaying(false); state.p = Number(e.target.value) / 1000; syncSlider(); });
+  $("dur").addEventListener("change", (e) => { const f = clock / state.dur; state.dur = Number(e.target.value); clock = f * state.dur; });
+  $("pal").addEventListener("change", (e) => setPalette(e.target.value));
+  const rm = $("rm");
+  rm.setAttribute("aria-pressed", String(state.reduce));
+  rm.addEventListener("click", () => { state.reduce = !state.reduce; rm.setAttribute("aria-pressed", String(state.reduce)); });
+  $("fclose").addEventListener("click", closeFull);
+  for (const b of document.querySelectorAll("#full [data-size]")) b.addEventListener("click", () => full && openFull(full.eff, b.dataset.size));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeFull();
+    else if (e.key === " " && full) { e.preventDefault(); setPlaying(!state.playing); }
+  });
+}
+
+init();
+})();
+</script>
+</body>
+</html>

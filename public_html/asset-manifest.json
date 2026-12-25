@@ -1,7 +1,7 @@
 {
   "files": {
     "main.css": "/static/css/main.27de7d70.css",
-    "main.js": "/static/js/main.f7503570.js",
+    "main.js": "/static/js/main.a20448e8.js",
     "static/css/840.8c579f18.chunk.css": "/static/css/840.8c579f18.chunk.css",
     "static/js/840.b10b7a56.chunk.js": "/static/js/840.b10b7a56.chunk.js",
     "static/css/133.6fd09283.chunk.css": "/static/css/133.6fd09283.chunk.css",
@@ -23,14 +23,14 @@
     "static/js/264.aa21debc.chunk.js": "/static/js/264.aa21debc.chunk.js",
     "static/css/488.56419b1b.chunk.css": "/static/css/488.56419b1b.chunk.css",
     "static/js/488.4e03f84c.chunk.js": "/static/js/488.4e03f84c.chunk.js",
-    "static/css/611.abd4f7e6.chunk.css": "/static/css/611.abd4f7e6.chunk.css",
-    "static/js/611.2bc86bc7.chunk.js": "/static/js/611.2bc86bc7.chunk.js",
-    "static/css/330.42dba745.chunk.css": "/static/css/330.42dba745.chunk.css",
-    "static/js/330.0f0b1c1a.chunk.js": "/static/js/330.0f0b1c1a.chunk.js",
+    "static/css/611.fbfb92cf.chunk.css": "/static/css/611.fbfb92cf.chunk.css",
+    "static/js/611.cf0f723e.chunk.js": "/static/js/611.cf0f723e.chunk.js",
+    "static/css/330.aa0c3e15.chunk.css": "/static/css/330.aa0c3e15.chunk.css",
+    "static/js/330.8c4a6649.chunk.js": "/static/js/330.8c4a6649.chunk.js",
     "static/css/243.4cd137e2.chunk.css": "/static/css/243.4cd137e2.chunk.css",
     "static/js/243.300431c1.chunk.js": "/static/js/243.300431c1.chunk.js",
-    "static/css/463.3601eaa9.chunk.css": "/static/css/463.3601eaa9.chunk.css",
-    "static/js/463.c7a89270.chunk.js": "/static/js/463.c7a89270.chunk.js",
+    "static/css/463.2a942c99.chunk.css": "/static/css/463.2a942c99.chunk.css",
+    "static/js/463.b8779109.chunk.js": "/static/js/463.b8779109.chunk.js",
     "static/css/665.73d79a73.chunk.css": "/static/css/665.73d79a73.chunk.css",
     "static/js/665.45ea96eb.chunk.js": "/static/js/665.45ea96eb.chunk.js",
     "static/js/206.d352d9d4.chunk.js": "/static/js/206.d352d9d4.chunk.js",
@@ -49,7 +49,7 @@
     "static/js/434.263c2da9.chunk.js": "/static/js/434.263c2da9.chunk.js",
     "static/js/617.32c6db8c.chunk.js": "/static/js/617.32c6db8c.chunk.js",
     "static/js/67.803c5171.chunk.js": "/static/js/67.803c5171.chunk.js",
-    "static/js/53.2720f0e8.chunk.js": "/static/js/53.2720f0e8.chunk.js",
+    "static/js/53.9d623c92.chunk.js": "/static/js/53.9d623c92.chunk.js",
     "static/js/36.bb52f91a.chunk.js": "/static/js/36.bb52f91a.chunk.js",
     "static/js/589.ad39a55c.chunk.js": "/static/js/589.ad39a55c.chunk.js",
     "static/js/299.ead1d555.chunk.js": "/static/js/299.ead1d555.chunk.js",
@@ -71,14 +71,14 @@
     "static/media/pickup_truck.avif": "/static/media/pickup_truck.7c6cbcab33a529ee7832.avif",
     "static/media/crossover.avif": "/static/media/crossover.b2aa618cc265a6dbb3d3.avif",
     "static/media/mpv.avif": "/static/media/mpv.7c7f5393162b68066419.avif",
+    "index.html": "/index.html",
     "static/media/sedan.avif": "/static/media/sedan.5e824bf3929975313e56.avif",
     "static/media/hatchback.avif": "/static/media/hatchback.cf00aa6b8b32dfff1aec.avif",
     "static/media/mini_car.avif": "/static/media/mini_car.2011ed9095f274e9c15f.avif",
-    "static/media/undraw_selected-options_2x1i.svg": "/static/media/undraw_selected-options_2x1i.e3cb56f441c3b5d39951adf397c0e2b7.svg",
-    "index.html": "/index.html"
+    "static/media/undraw_selected-options_2x1i.svg": "/static/media/undraw_selected-options_2x1i.e3cb56f441c3b5d39951adf397c0e2b7.svg"
   },
   "entrypoints": [
     "static/css/main.27de7d70.css",
-    "static/js/main.f7503570.js"
+    "static/js/main.a20448e8.js"
   ]
 }
