@@ -163,19 +163,25 @@ class AuditedConnection:
         if self._closed:
             return None
         self._closed = True
-        return self._conn.close()
-
-    def release_leaked(self):
-        """Return a connection that a code path forgot to close (e.g. an
-        exception skipped conn.close()). Discard unread results and roll back
-        uncommitted work so the next pool user gets a clean connection."""
-        if self._closed:
-            return
+        # End the transaction before the connection goes back to the pool.
+        # Autocommit is off and the pool doesn't reset sessions (that would
+        # drop init_command), so even a plain SELECT leaves a transaction open,
+        # and under REPEATABLE READ the next borrower would keep reading that
+        # old snapshot instead of rows other workers have committed since.
+        # Every write path commits before closing, so nothing is lost here.
         for step in ("consume_results", "rollback"):
             try:
                 getattr(self._conn, step)()
             except Exception:
                 pass
+        return self._conn.close()
+
+    def release_leaked(self):
+        """Return a connection that a code path forgot to close (e.g. an
+        exception skipped conn.close()). close() discards unread results and
+        rolls back uncommitted work, so the next pool user gets a clean one."""
+        if self._closed:
+            return
         try:
             self.close()
         except Exception:

@@ -9,6 +9,8 @@ from core.session_handler import (
     set_user_session,
     clear_session,
     get_current_user_data,
+    get_current_user_id,
+    is_logged_in,
 )
 
 auth_bp = Blueprint("auth_management", __name__)
@@ -136,14 +138,6 @@ def login():
     user = auth.get_user_by_username(username)
     if _check_password(user, username, password):
         login_throttle.record_success(username)
-        if user["username"].lower() == "admin" and user.get("role") is None:
-            auth.update_user_role(user["id"], "admin")
-            user["role"] = "admin"
-            
-        if user["username"].lower() == "manager" and user.get("role") is None:
-            auth.update_user_role(user["id"], "manager")
-            user["role"] = "manager"
-            
         if not user.get("is_approved"):
             return (
                 jsonify({"error": "Your account is pending admin approval"}),
@@ -184,6 +178,14 @@ def login():
 
 @auth_bp.route("/api/logout", methods=["POST"])
 def logout():
+    # Revoke every copy of this session, not just this browser's cookie. This
+    # signs the user out on all their devices. Only a still-valid session can
+    # do it, so a stale copied cookie can't keep signing the user out.
+    try:
+        if is_logged_in():
+            auth.bump_session_version(get_current_user_id())
+    except Exception as e:
+        print(f"Logout: could not revoke the session server-side: {e}")
     clear_session()
     return jsonify({"message": "Logged out successfully"}), 200
 
@@ -201,10 +203,6 @@ def get_me():
         roles, permissions = auth.get_user_roles_and_permissions(user_id)
         user_data["roles"] = roles
         user_data["permissions"] = permissions
-        session["user_roles"] = roles
-        session["user_permissions"] = permissions
-        if roles:
-            session["user_role"] = roles[0]
         return (
             jsonify(
                 {

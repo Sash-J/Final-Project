@@ -10,7 +10,10 @@ sustainable throughput. Real users pause between clicks; see README.md for
 how throughput converts into concurrent users.
 
 Authentication: signs a Flask session cookie locally with LOADTEST_SECRET_KEY
-(must match run_server.py). Only usable against a local test server.
+(must match run_server.py). Only usable against a local test server. The API
+authorises from the database, not the cookie, so --user-id must be an approved
+account (an admin, for the full mix) and --session-version must equal that
+user's users.session_version (it goes up by one each time they log out).
 """
 
 import argparse
@@ -24,7 +27,7 @@ import time
 from urllib.parse import urlparse
 
 
-def make_session_cookie(secret, user_id, role="admin"):
+def make_session_cookie(secret, user_id, role="admin", session_version=0):
     from flask import Flask
 
     app = Flask("loadtest")
@@ -36,6 +39,7 @@ def make_session_cookie(secret, user_id, role="admin"):
         "user_roles": [role],
         "user_permissions": [],
         "theme_mode": "dark",
+        "sv": session_version,
     }
     return app.session_interface.get_signing_serializer(app).dumps(data)
 
@@ -156,6 +160,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:5055")
     ap.add_argument("--user-id", type=int, default=0, help="sign a local session for this user id")
+    ap.add_argument("--session-version", type=int, default=0,
+                    help="that user's current users.session_version (bumped on each logout)")
     ap.add_argument("--project-id", type=int, default=0)
     ap.add_argument("--paths", default="", help="comma-separated public paths; disables auth mix")
     ap.add_argument("--levels", default="1,5,10,25,50,100")
@@ -170,7 +176,8 @@ def main():
     else:
         if not (args.user_id and args.project_id):
             ap.error("--user-id and --project-id are required unless --paths is given")
-        cookie = make_session_cookie(os.environ.get("LOADTEST_SECRET_KEY", "local-loadtest-only"), args.user_id)
+        cookie = make_session_cookie(os.environ.get("LOADTEST_SECRET_KEY", "local-loadtest-only"), args.user_id,
+                                     session_version=args.session_version)
         mix = build_mix(args.project_id)
     bad = smoke(args.base, cookie, mix, args.timeout)
     if bad:

@@ -220,8 +220,9 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
   rig.add(body);
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(.044, .17), std(0x23252a, .32, .6)); plate.rotation.x = -Math.PI / 2; plate.position.y = .00905; rig.add(plate);
   const buttons = [];
-  [['prev', -.0175, .0078, 0x2b2d33], ['play', 0, .0108, 0xebe6dc], ['next', .0175, .0078, 0x2b2d33]].forEach(([action, x, r, col]) => {
-    const g = new THREE.Group(); g.position.set(x, .0092, -.032);
+  // prev/next side by side near the centre (within the face plate, ±.022), play on its own row below
+  [['prev', -.0105, -.034, .0072, 0x2b2d33], ['next', .0105, -.034, .0072, 0x2b2d33], ['play', 0, -.006, .011, 0xebe6dc]].forEach(([action, x, z, r, col]) => {
+    const g = new THREE.Group(); g.position.set(x, .0092, z);
     const capMat = std(col, .5, .1);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.04, .005, 32), capMat); cap.position.y = .0025; g.add(cap);
     const icoMat = new THREE.MeshBasicMaterial({ map: glyph(action), transparent: true, toneMapped: false, color: 0xffffff });
@@ -229,12 +230,17 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
     cap.userData.action = ico.userData.action = action;
     rig.add(g); buttons.push({ action, g, cap, capMat, icoMat, base: new THREE.Color(col), press: 0 });
   });
-  const labels = canvasTex(256, 32, (g, w, h) => {
-    g.fillStyle = 'rgba(236,235,231,.55)'; g.font = '500 17px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    [['PREV', .17], ['PLAY', .5], ['NEXT', .83]].forEach(([s, x]) => g.fillText(s, w * x, h / 2));
-  });
-  const labelPlane = new THREE.Mesh(new THREE.PlaneGeometry(.046, .0058), new THREE.MeshBasicMaterial({ map: labels, transparent: true, toneMapped: false }));
-  labelPlane.rotation.x = -Math.PI / 2; labelPlane.position.set(0, .0092, -.0165); rig.add(labelPlane);
+  // label strips (canvas x as a fraction of the .044-wide plate): PREV/NEXT under their row, PLAY under the play button
+  const labelRow = (items, z) => {
+    const tex = canvasTex(256, 32, (g, w, h) => {
+      g.fillStyle = 'rgba(236,235,231,.55)'; g.font = '500 17px "Rethink Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      items.forEach(([s, x]) => g.fillText(s, w * (.5 + x / .044), h / 2));
+    });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(.044, .0058), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(0, .0092, z); rig.add(m);
+    return tex;
+  };
+  const labels = [labelRow([['PREV', -.0105], ['NEXT', .0105]], -.0226), labelRow([['PLAY', 0]], .0094)];
   // a small OLED strip at the top: which film is selected
   let oled = null;
   const oledMesh = new THREE.Mesh(new THREE.PlaneGeometry(.04, .011), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false }));
@@ -244,7 +250,7 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
   const irMat = new THREE.MeshBasicMaterial({ color: 0x220808, toneMapped: false });
   const ir = new THREE.Mesh(new THREE.SphereGeometry(.0035, 12, 8), irMat); ir.position.set(0, 0, -.1); rig.add(ir);
   const logo = canvasTex(128, 32, (g, w, h) => {
-    g.fillStyle = 'rgba(236,235,231,.42)'; g.font = '500 18px "Unbounded", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('V D V', w / 2, h / 2);
+    g.fillStyle = 'rgba(236,235,231,.42)'; g.font = '500 18px "Rethink Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('V D V', w / 2, h / 2);
   });
   const logoPlane = new THREE.Mesh(new THREE.PlaneGeometry(.028, .007), new THREE.MeshBasicMaterial({ map: logo, transparent: true }));
   logoPlane.rotation.x = -Math.PI / 2; logoPlane.position.set(0, .0092, .06); rig.add(logoPlane);
@@ -302,22 +308,22 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
     shade.addColorStop(0, 'rgba(0,0,0,.78)'); shade.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = shade; g.fillRect(0, 0, w, h);
     const x = w * .075;
     g.textBaseline = 'alphabetic';
-    g.fillStyle = 'rgba(255,217,160,.9)'; g.font = '500 30px "IBM Plex Mono", monospace';
+    g.fillStyle = 'rgba(255,217,160,.9)'; g.font = '500 30px "Rethink Sans", sans-serif';
     g.fillText(`NOW SELECTING  ·  ${String(i + 1).padStart(2, '0')} / ${String(list.length).padStart(2, '0')}`, x, h * .32);
-    g.fillStyle = '#f4f1ea'; g.font = '500 112px "Unbounded", sans-serif';
+    g.fillStyle = '#f4f1ea'; g.font = '500 112px "Rethink Sans", sans-serif';
     const title = film.title.length > 22 ? `${film.title.slice(0, 21)}…` : film.title;
     g.fillText(title.toUpperCase(), x - 6, h * .5);
-    g.fillStyle = 'rgba(244,241,234,.82)'; g.font = 'italic 64px "Instrument Serif", serif';
+    g.fillStyle = 'rgba(244,241,234,.82)'; g.font = 'italic 64px "Rethink Sans", sans-serif';
     g.fillText([film.artist, film.year].filter(Boolean).join(' · '), x, h * .6);
     if (film.logline) {
-      g.fillStyle = 'rgba(244,241,234,.62)'; g.font = '300 32px "Inter Tight", sans-serif';
+      g.fillStyle = 'rgba(244,241,234,.62)'; g.font = '300 32px "Rethink Sans", sans-serif';
       const words = film.logline.split(/\s+/); let line = '', y = h * .69, lines = 0;
       for (const wd of words) {
         if (g.measureText(`${line} ${wd}`).width > w * .5 && line) { g.fillText(line, x, y); y += 44; line = wd; if (++lines === 2) { line = `${line}…`; break; } } else line = line ? `${line} ${wd}` : wd;
       }
       if (lines < 3) g.fillText(line, x, y);
     }
-    g.fillStyle = 'rgba(236,235,231,.7)'; g.font = '500 26px "IBM Plex Mono", monospace';
+    g.fillStyle = 'rgba(236,235,231,.7)'; g.font = '500 26px "Rethink Sans", sans-serif';
     g.fillText('▶  PRESS PLAY', x, h * .88);
     tex.needsUpdate = true;
   }
@@ -367,9 +373,9 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
     if (!oled) oled = canvasTex(256, 70, () => {});
     const c = oled.userData.canvas, g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#05080a'; g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = '#8fe8ff'; g.font = '500 22px "IBM Plex Mono", monospace'; g.textBaseline = 'middle';
+    g.fillStyle = '#8fe8ff'; g.font = '500 22px "Rethink Sans", sans-serif'; g.textBaseline = 'middle';
     g.fillText(`${String(index + 1).padStart(2, '0')}/${String(list.length).padStart(2, '0')}`, 12, 22);
-    g.fillStyle = 'rgba(143,232,255,.75)'; g.font = '500 20px "IBM Plex Mono", monospace';
+    g.fillStyle = 'rgba(143,232,255,.75)'; g.font = '500 20px "Rethink Sans", sans-serif';
     const t = (film?.title || '').toUpperCase(); g.fillText(t.length > 18 ? `${t.slice(0, 17)}…` : t, 12, 50);
     oled.needsUpdate = true; oledMesh.material.map = oled; oledMesh.material.needsUpdate = true;
   }
@@ -658,12 +664,12 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
   }
 
   // first card + OLED once the fonts are in (canvas text needs them loaded)
-  Promise.resolve(fontsReady).then(() => Promise.all(['500 30px "IBM Plex Mono"', '500 112px "Unbounded"', 'italic 64px "Instrument Serif"', '300 32px "Inter Tight"']
+  Promise.resolve(fontsReady).then(() => Promise.all(['500 30px "Rethink Sans"', '500 112px "Rethink Sans"', 'italic 64px "Rethink Sans"', '300 32px "Rethink Sans"']
     .map(f => document.fonts?.load(f).catch(() => {})))).finally(() => {
     if (disposed) return;
     cards.forEach((t, f) => drawCard(f, list.indexOf(f)));
     refreshOled();
-    redraw(labels); redraw(logo); // relabel in the loaded fonts
+    labels.forEach(redraw); redraw(logo); // relabel in the loaded fonts
     on.ready?.();
   });
   refreshOled();

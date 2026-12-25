@@ -16,10 +16,10 @@
 }
 /* the app sets `* { font-family: … !important }`; these selectors are more specific */
 .vdb,
-.vdb * { font-family: "Inter Tight", sans-serif !important; box-sizing: border-box; }
-.vdb .vdb-mono { font-family: "IBM Plex Mono", monospace !important; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
-.vdb .vdb-display { font-family: "Unbounded", sans-serif !important; }
-.vdb em { font-family: "Instrument Serif", serif !important; font-style: italic; font-weight: 400; }
+.vdb * { font-family: "Rethink Sans", sans-serif !important; box-sizing: border-box; }
+.vdb .vdb-mono { font-family: "Rethink Sans", sans-serif !important; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; }
+.vdb .vdb-display { font-family: "Rethink Sans", sans-serif !important; }
+.vdb em { font-family: "Rethink Sans", sans-serif !important; font-style: italic; font-weight: 400; }
 
 .vdb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 
@@ -84,7 +84,7 @@
   transition: opacity 0.35s, transform 0.4s, visibility 0.35s; }
 .vdb-toast.is-on { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 .vdb-toast b { display: block; font-size: 11px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: #FFD9A0; }
-.vdb-toast p { margin: 6px 0 0; font-family: "Instrument Serif", serif; font-size: 20px; line-height: 1.25; color: #ece8df; }
+.vdb-toast p { margin: 6px 0 0; font-family: "Rethink Sans", sans-serif; font-size: 20px; line-height: 1.25; color: #ece8df; }
 .vdb-skip { position: absolute; right: 34px; bottom: 104px; pointer-events: auto; opacity: 0; visibility: hidden; transform: translateY(10px); transition: opacity 0.4s, transform 0.5s, visibility 0.4s; }
 .vdb-skip.is-on { opacity: 1; visibility: visible; transform: none; transition-delay: 0.5s; }
 .vdb-hall-note { margin: 0; max-width: 340px; color: var(--vdb-mut); font-size: 14px; line-height: 1.5; }
@@ -113,15 +113,14 @@
 .vdb-fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 20; transition: opacity 0.5s; }
 .vdb-fade.is-on { opacity: 1; }
 
-/* loading screen = the live galaxy, nothing else */
+/* intro = the live galaxy behind the click-to-enter hint (the Vision Division loading screen, #vd-splash in
+   public/index.html, covers it until everything has loaded) */
 .vdb-intro { position: absolute; inset: 0; z-index: 30; cursor: wait; background: #000; border: 0; padding: 0; width: 100%; transition: background 1.6s, opacity 0.8s, visibility 0.8s; }
 .vdb-intro.is-lit { background: transparent; }
 .vdb-intro.is-ready { cursor: pointer; }
 .vdb-intro.is-gone { opacity: 0; visibility: hidden; }
-.vdb-intro .vdb-count, .vdb-intro .vdb-hint { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); }
-.vdb-intro .vdb-count { color: rgba(236, 235, 231, 0.4); transition: opacity 0.6s; }
+.vdb-intro .vdb-hint { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); }
 .vdb-intro .vdb-hint { color: rgba(236, 235, 231, 0.7); opacity: 0; transition: opacity 1s; }
-.vdb-intro.is-ready .vdb-count { opacity: 0; }
 .vdb-intro.is-ready .vdb-hint { opacity: 1; animation: vdb-breathe 2.6s ease-in-out infinite; }
 @keyframes vdb-breathe { 50% { color: rgba(236, 235, 231, 0.32); } }
 
@@ -169,9 +168,74 @@
 .vdb-gal > * { pointer-events: auto; }
 .vdb-gal-where { display: flex; align-items: center; gap: 14px; color: var(--vdb-mut); }
 .vdb-gal-where b { color: var(--vdb-ink); font-weight: 500; }
-.vdb-gal-where svg { width: 40px; height: 40px; transform: rotate(-90deg); }
-.vdb-gal-where circle { fill: none; stroke: var(--vdb-line); stroke-width: 1.5; }
-.vdb-gal-where circle.is-done { stroke: var(--vdb-warm); stroke-dasharray: 100.5; transition: stroke-dashoffset 0.25s linear; }
+/* the minimap: a radar-style plan of the rotunda (doorway at the bottom) */
+.vdb-gal-map { width: 76px; height: 76px; overflow: visible; border-radius: 50%; background: radial-gradient(circle, rgba(120, 170, 220, 0.08), rgba(8, 9, 11, 0.55) 70%); box-shadow: inset 0 0 0 1px rgba(236, 235, 231, 0.08); }
+.vdb-gal-map-wall, .vdb-gal-map-done { fill: none; stroke-width: 1.4; stroke-linecap: round; }
+.vdb-gal-map-wall { stroke: var(--vdb-line); }
+.vdb-gal-map-done { stroke: var(--vdb-warm); stroke-dasharray: 100; transition: stroke-dashoffset 0.25s linear; filter: drop-shadow(0 0 2px rgba(255, 217, 160, 0.6)); }
+.vdb-gal-map-oc { fill: none; stroke: rgba(180, 215, 255, 0.35); stroke-width: 0.6; stroke-dasharray: 1.2 1.2; }
+.vdb-gal-map-stop { fill: rgba(236, 235, 231, 0.35); cursor: pointer; transition: fill 0.3s; }
+.vdb-gal-map-stop:hover { fill: var(--vdb-ink); }
+.vdb-gal-map-stop.is-v, .vdb-gal-map-stop.is-s { fill: none; stroke: var(--vdb-warm); stroke-width: 0.8; }
+.vdb-gal-map-stop.is-on { fill: var(--vdb-warm); }
+.vdb-gal-map-cone { fill: rgba(150, 200, 255, 0.16); }
+.vdb-gal-map-me { fill: #bfe0ff; filter: drop-shadow(0 0 2px rgba(150, 200, 255, 0.9)); }
+.vdb-gal-acts { display: flex; gap: 10px; }
+.vdb-gal-acts .vdb-pill[aria-pressed="true"] { border-color: var(--vdb-warm); color: var(--vdb-warm); }
+
+/* the first walk of a visit: dark room, plan loader, then the power-up */
+.vdb-gdark { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse at 50% 60%, rgba(2, 4, 8, 0.86), #010203 75%); opacity: 0; transition: opacity 0.6s; display: flex; align-items: flex-start; justify-content: center; }
+.vdb-gdark.is-boot { opacity: 1; transition: none; }
+.vdb-gdark.is-intro { opacity: 0; transition: opacity 2.8s cubic-bezier(0.55, 0, 0.85, 1); }
+.vdb-gdark-k { margin-top: 18vh; font-size: 11px; letter-spacing: 0.32em; text-transform: uppercase; color: #bfe0ff; text-shadow: 0 0 12px rgba(150, 200, 255, 0.8); animation: vdb-blink 0.7s steps(2) infinite; }
+.vdb-gload { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: none; color: var(--vdb-ink); background: repeating-linear-gradient(0deg, rgba(150, 200, 255, 0.025) 0 1px, transparent 1px 3px), radial-gradient(circle at 50% 46%, #0b1016, #030405 60%); opacity: 0; visibility: hidden; transition: opacity 0.9s, visibility 0.9s; }
+.vdb-gload.is-on { opacity: 1; visibility: visible; transition: none; }
+.vdb-gload-plan { width: clamp(130px, 12vw, 170px); height: auto; margin-bottom: 26px; overflow: visible; }
+.vdb-gload-grid { fill: none; stroke: rgba(150, 200, 255, 0.12); stroke-width: 0.3; stroke-dasharray: 0.6 1.6; animation: vdb-gspin 18s linear infinite; transform-origin: 30px 30px; }
+.vdb-gload-ghost, .vdb-gload-line { fill: none; stroke-linecap: round; }
+.vdb-gload-ghost { stroke: rgba(236, 235, 231, 0.14); stroke-width: 0.8; }
+.vdb-gload-line { stroke: var(--vdb-warm); stroke-width: 1.1; stroke-dasharray: 100; transition: stroke-dashoffset 0.45s ease; filter: drop-shadow(0 0 2.5px rgba(255, 217, 160, 0.7)); }
+.vdb-gload-dot { fill: rgba(236, 235, 231, 0.22); transition: fill 0.4s; }
+.vdb-gload-dot.is-on { fill: #bfe0ff; filter: drop-shadow(0 0 1.5px rgba(150, 200, 255, 0.9)); }
+.vdb-gload-oc { fill: none; stroke: rgba(150, 200, 255, 0.45); stroke-width: 0.5; }
+.vdb-gload-name { font-size: 18px; font-weight: 400; letter-spacing: -0.01em; }
+.vdb-gload-k { font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--vdb-mut); }
+@keyframes vdb-gspin { to { transform: rotate(360deg); } }
+
+/* the list view: every frame as a grid over the (paused) walk */
+.vdb-glist { position: absolute; inset: 0; z-index: 3; overflow-y: auto; padding: 96px 34px 60px; box-sizing: border-box; background: linear-gradient(180deg, rgba(4, 5, 7, 0.94), rgba(6, 8, 11, 0.97)); backdrop-filter: blur(10px); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.45s, visibility 0.45s; }
+.vdb-glist.is-on { opacity: 1; visibility: visible; pointer-events: auto; }
+.vdb-glist-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 20px; max-width: 1280px; margin: 0 auto 34px; }
+.vdb-glist-head .vdb-k { color: var(--vdb-warm); margin: 0 0 12px; }
+.vdb-glist-head h2 { margin: 0; font-weight: 300; font-size: clamp(28px, 3.2vw, 46px); line-height: 1.05; letter-spacing: -0.02em; }
+.vdb-glist-head .vdb-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.vdb-glist-grid { list-style: none; margin: 0 auto; padding: 0; max-width: 1280px; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 26px 20px; }
+.vdb-glist-item { position: relative; width: 100%; display: grid; gap: 6px; padding: 0; border: 0; background: none; color: var(--vdb-ink); text-align: left; cursor: pointer; }
+.vdb-glist-thumb { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 2; overflow: hidden; margin-bottom: 8px; border: 1px solid var(--vdb-line); border-radius: 3px; background: #08090b; box-shadow: inset 0 0 30px rgba(120, 170, 220, 0.05); }
+.vdb-glist-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(0.9); transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.4s; }
+.vdb-glist-thumb b { font-weight: 500; font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--vdb-warm); }
+/* corner brackets light up on hover, like the frame cards */
+.vdb-glist-thumb::before, .vdb-glist-thumb::after { content: ""; position: absolute; width: 12px; height: 12px; border: 1px solid var(--vdb-warm); opacity: 0; transition: opacity 0.3s; z-index: 1; }
+.vdb-glist-thumb::before { left: 6px; top: 6px; border-right: 0; border-bottom: 0; }
+.vdb-glist-thumb::after { right: 6px; bottom: 6px; border-left: 0; border-top: 0; }
+.vdb-glist-item:hover .vdb-glist-thumb::before, .vdb-glist-item:hover .vdb-glist-thumb::after,
+.vdb-glist-item:focus-visible .vdb-glist-thumb::before, .vdb-glist-item:focus-visible .vdb-glist-thumb::after { opacity: 1; }
+.vdb-glist-item:hover img { transform: scale(1.03); filter: saturate(1.05); }
+.vdb-glist-item:focus-visible { outline: 2px solid var(--vdb-warm); outline-offset: 4px; }
+.vdb-glist-no { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--vdb-warm); }
+.vdb-glist-title { font-size: 17px; font-weight: 300; line-height: 1.25; }
+.vdb-glist-film { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--vdb-mut); }
+
+/* a phone held upright: turn it */
+.vdb-grot { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 0; padding: 0; width: 100%; background: rgba(2, 3, 5, 0.78); backdrop-filter: blur(6px); color: var(--vdb-ink); pointer-events: auto; cursor: pointer; animation: vdb-in 0.4s ease both; }
+.vdb-grot .vdb-mono { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--vdb-mut); }
+.vdb-grot-t { font-size: 20px; font-weight: 300; }
+.vdb-grot-phone { fill: none; stroke: #bfe0ff; stroke-width: 2; stroke-linecap: round; transform-origin: 40px 40px; animation: vdb-grot 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite; filter: drop-shadow(0 0 4px rgba(150, 200, 255, 0.6)); }
+@keyframes vdb-grot { 0%, 20% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .vdb-gload-grid, .vdb-grot-phone, .vdb-gdark-k { animation: none; }
+  .vdb-grot-phone { transform: rotate(-90deg); }
+}
 .vdb-gal-hint { color: var(--vdb-mut); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; pointer-events: none; }
 /* the vault code collector: bottom centre, above the hint; each digit drops into its slot when it is found */
 .vdb-gal-code { position: absolute; left: 50%; bottom: calc(100% + 26px); transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 10px 16px; border: 1px solid var(--vdb-line); border-radius: 4px; background: rgba(8, 9, 11, 0.72); backdrop-filter: blur(8px); font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--vdb-mut); white-space: nowrap; transition: border-color 0.5s, box-shadow 0.5s; }
@@ -216,6 +280,13 @@
   .vdb-gal-card.is-on { transform: none; }
   .vdb-gal-card h3 { font-size: 22px; margin-bottom: 10px; }
   .vdb-gal-card dt, .vdb-gal-card dd { padding: 8px 0; }
+  .vdb-gal-map { width: 60px; height: 60px; }
+  .vdb-gal { align-items: flex-end; }
+  .vdb-gal-acts { flex-direction: column; align-items: flex-end; gap: 8px; }
+  .vdb-gal-acts .vdb-pill { padding: 9px 14px; }
+  .vdb-glist { padding: 84px 20px 40px; }
+  .vdb-glist-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
+  .vdb-glist-title { font-size: 15px; }
 }
 
 /* past Contact: the soul scene (its own canvas above the paused building, under the overlay) */
@@ -248,7 +319,7 @@
 .vdb-cw-field input::placeholder, .vdb-cw-field textarea::placeholder { color: rgba(236, 235, 231, 0.3); }
 .vdb-cw-field input:focus, .vdb-cw-field textarea:focus { border-color: var(--vdb-warm); background: rgba(236, 235, 231, 0.07); }
 .vdb-cw-field.is-bad input, .vdb-cw-field.is-bad textarea { border-color: #ff8a7a; }
-.vdb-cw-err { color: #ff9d8f; font-size: 13px; font-style: normal; font-family: "Inter Tight", sans-serif !important; }
+.vdb-cw-err { color: #ff9d8f; font-size: 13px; font-style: normal; font-family: "Rethink Sans", sans-serif !important; }
 .vdb-cw-send { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .vdb-cw-note { color: var(--vdb-mut); font-size: 13px; }
 .vdb-cw-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -293,17 +364,18 @@
 .vdb-cw.is-carved { background: none; border-color: transparent; box-shadow: none; }
 .vdb-cw.is-carved [data-carve="text"] { color: transparent; }
 /* cut lettering needs more size and weight than printed text to read */
-.vdb .vdb-cw.is-carved .vdb-mono[data-carve="text"] { font-size: 13px; font-weight: 500; letter-spacing: 0.16em; }
-.vdb .vdb-cw.is-carved[data-layout="tall"] .vdb-mono[data-carve="text"] { font-size: 11px; letter-spacing: 0.1em; }
+.vdb .vdb-cw.is-carved .vdb-mono[data-carve="text"] { font-size: 14px; font-weight: 700; letter-spacing: 0.16em; }
+.vdb .vdb-cw.is-carved[data-layout="tall"] .vdb-mono[data-carve="text"] { font-size: 11.5px; letter-spacing: 0.1em; }
 .vdb .vdb-cw.is-carved[data-layout="tall"] .vdb-cw-tile .vdb-mono { font-size: 9.5px; letter-spacing: 0.06em; }
 .vdb-cw.is-carved .vdb-cw-field input, .vdb-cw.is-carved .vdb-cw-field textarea { border-color: transparent; background: rgba(0, 0, 0, 0.16); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
 .vdb-cw.is-carved .vdb-cw-field input:focus, .vdb-cw.is-carved .vdb-cw-field textarea:focus { border-color: rgba(255, 217, 160, 0.7); background: rgba(0, 0, 0, 0.26); }
 .vdb-cw.is-carved .vdb-cw-field.is-bad input, .vdb-cw.is-carved .vdb-cw-field.is-bad textarea { border-color: #ff8a7a; }
-.vdb-cw.is-carved .vdb-cw-field textarea::placeholder { color: rgba(236, 235, 231, 0.42); }
+.vdb-cw.is-carved .vdb-cw-field textarea::placeholder { color: rgba(236, 235, 231, 0.7); }
 .vdb-cw.is-carved .vdb-cw-tile { border-color: transparent; background: none; color: transparent; }
 .vdb-cw.is-carved .vdb-cw-tile:hover, .vdb-cw.is-carved .vdb-cw-tile.is-on { transform: none; border-color: var(--vdb-warm); background: rgba(255, 217, 160, 0.08); color: var(--vdb-warm); }
 .vdb-cw.is-carved .vdb-cw-tile:hover > span, .vdb-cw.is-carved .vdb-cw-tile.is-on > span { color: inherit; }
 .vdb-cw.is-carved .vdb-cw-note, .vdb-cw.is-carved .vdb-cw-err { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.vdb-cw.is-carved .vdb-cw-note { color: rgba(236, 235, 231, 0.85); }
 
 /* no WebGL: static version of the Home room */
 .vdb-nogl { overflow-y: auto; background: radial-gradient(120% 90% at 20% 100%, #1a1612 0%, #050505 55%, #000 100%); }

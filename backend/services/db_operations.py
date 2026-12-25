@@ -66,6 +66,10 @@ def run_rbac_migration():
             cursor.execute("ALTER TABLE users ADD COLUMN skill VARCHAR(100) DEFAULT NULL")
         if "verified_level" not in user_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN verified_level VARCHAR(50) DEFAULT NULL")
+        # Bumped on logout; sessions carry the value they were issued with
+        # (core/session_handler.py), so older copies of a cookie stop working.
+        if "session_version" not in user_cols:
+            cursor.execute("ALTER TABLE users ADD COLUMN session_version INT NOT NULL DEFAULT 0")
         conn.commit()
 
         # 2. Seed standard roles and synchronize
@@ -2166,6 +2170,29 @@ def create_equipment_department(project_id, name):
     cursor.close()
     conn.close()
     return {'id': str(new_id), 'name': name, 'items': []}
+
+def _project_id_of(query, key):
+    """project_id from a one-column lookup, or None if no row matches (access checks)."""
+    conn = get_connection()
+    cursor = conn.cursor(buffered=True)
+    cursor.execute(query, (key,))
+    row = cursor.fetchone()
+    cursor.close()
+    conn.close()
+    return row[0] if row else None
+
+def get_equipment_department_project_id(department_id):
+    return _project_id_of('SELECT project_id FROM project_equipment_departments WHERE id = %s', department_id)
+
+def get_equipment_item_project_id(item_id):
+    return _project_id_of(
+        'SELECT d.project_id FROM project_equipment_items i '
+        'JOIN project_equipment_departments d ON d.id = i.department_id WHERE i.id = %s',
+        item_id,
+    )
+
+def get_map_route_project_id(route_id):
+    return _project_id_of('SELECT project_id FROM project_map_routes WHERE id = %s', route_id)
 
 def update_equipment_department(department_id, name):
     conn = get_connection()

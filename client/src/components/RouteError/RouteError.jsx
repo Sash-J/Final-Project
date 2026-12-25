@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { isRouteErrorResponse, useRouteError } from "react-router-dom";
+import { hideSplash } from "../../utils/splash";
 
 // Shown by the router instead of its developer error screen when a route throws while rendering.
 export default function RouteError() {
@@ -7,6 +8,9 @@ export default function RouteError() {
   const notFound = isRouteErrorResponse(error) && error.status === 404;
 
   if (error && !notFound) console.error(error);
+
+  // never leave the loading screen covering the error
+  useEffect(() => { hideSplash(); }, []);
 
   const box = {
     minHeight: "100vh",

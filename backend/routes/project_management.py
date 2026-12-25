@@ -17,8 +17,33 @@ from core.session_handler import (
     has_permission,
     has_role,
 )
+from core.project_access import accessible_project_ids, can_access_project
 
 project_bp = Blueprint("project_management", __name__)
+
+
+def _scoped_child_denied(project_id_of, child_id):
+    """Clients and crew are limited to their assigned projects (app.py checks
+    URLs with a project id). These routes name a department or equipment item
+    instead, so resolve its project: 404 if it doesn't exist, 403 if it is on
+    another project. Staff aren't limited and skip the lookup."""
+    if accessible_project_ids() is None:
+        return None
+    project_id = project_id_of(child_id)
+    if project_id is None:
+        return jsonify({"error": "Not found"}), 404
+    if not can_access_project(project_id):
+        return jsonify({"error": "Unauthorized"}), 403
+    return None
+
+
+def _route_on_unassigned_project(route_id):
+    """True if route_id is an existing map route on a project the caller can't
+    reach. The URL's project is checked centrally, but the route id isn't tied to it."""
+    if accessible_project_ids() is None:
+        return False
+    owner = db.get_map_route_project_id(route_id)
+    return owner is not None and not can_access_project(owner)
 
 
 @project_bp.route("/getTable", methods=["GET"])
@@ -502,6 +527,9 @@ def create_equipment_department(project_id):
 @project_bp.route("/api/departments/<int:department_id>", methods=["PUT"])
 @permissions_required("equipment.edit", "production.edit")
 def update_equipment_department(department_id):
+    denied = _scoped_child_denied(db.get_equipment_department_project_id, department_id)
+    if denied:
+        return denied
     data = request.get_json()
     name = data.get('name')
     if not name:
@@ -515,6 +543,9 @@ def update_equipment_department(department_id):
 @project_bp.route("/api/departments/<int:department_id>", methods=["DELETE"])
 @permissions_required("equipment.edit", "production.edit")
 def delete_equipment_department(department_id):
+    denied = _scoped_child_denied(db.get_equipment_department_project_id, department_id)
+    if denied:
+        return denied
     try:
         db.delete_equipment_department(department_id)
         return jsonify({"success": True}), 200
@@ -524,6 +555,9 @@ def delete_equipment_department(department_id):
 @project_bp.route("/api/departments/<int:department_id>/items", methods=["POST"])
 @permissions_required("equipment.edit", "production.edit")
 def create_equipment_item(department_id):
+    denied = _scoped_child_denied(db.get_equipment_department_project_id, department_id)
+    if denied:
+        return denied
     data = request.get_json()
     name = data.get('name', 'New Equipment')
     qty = data.get('qty', 1)
@@ -536,6 +570,9 @@ def create_equipment_item(department_id):
 @project_bp.route("/api/equipment/<int:item_id>", methods=["PUT"])
 @permissions_required("equipment.edit", "production.edit")
 def update_equipment_item(item_id):
+    denied = _scoped_child_denied(db.get_equipment_item_project_id, item_id)
+    if denied:
+        return denied
     data = request.get_json()
     name = data.get('name')
     qty = data.get('qty')
@@ -548,6 +585,9 @@ def update_equipment_item(item_id):
 @project_bp.route("/api/equipment/<int:item_id>", methods=["DELETE"])
 @permissions_required("equipment.edit", "production.edit")
 def delete_equipment_item(item_id):
+    denied = _scoped_child_denied(db.get_equipment_item_project_id, item_id)
+    if denied:
+        return denied
     try:
         db.delete_equipment_item(item_id)
         return jsonify({"success": True}), 200
@@ -558,6 +598,8 @@ def delete_equipment_item(item_id):
 @permissions_required("map.route.edit", "map.route.create", "project.edit")
 @cross_origin(supports_credentials=True, origins=ALLOWED_ORIGINS)
 def update_route(project_id, route_id):
+    if _route_on_unassigned_project(route_id):
+        return jsonify({"error": "Unauthorized"}), 403
     route_data = request.json
     try:
         from services.db_operations import update_project_route
@@ -571,6 +613,8 @@ def update_route(project_id, route_id):
 @permissions_required("map.route.delete", "project.edit")
 @cross_origin(supports_credentials=True, origins=ALLOWED_ORIGINS)
 def delete_route(project_id, route_id):
+    if _route_on_unassigned_project(route_id):
+        return jsonify({"error": "Unauthorized"}), 403
     try:
         from services.db_operations import delete_project_route
         delete_project_route(project_id, route_id)

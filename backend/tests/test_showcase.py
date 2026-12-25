@@ -72,6 +72,11 @@ class TestEndpoints(unittest.TestCase):
             s.clear()
 
     def login(self, role="admin", perms=()):
+        # Authorisation reads the account from the database, not the cookie; make it match.
+        account = {"is_approved": True, "session_version": 0, "roles": [role], "permissions": list(perms)}
+        patcher = patch("services.auth_operations.get_account_state", return_value=account)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         with self.client.session_transaction() as s:
             s.update({"user_id": 1, "username": "t", "user_role": role,
                       "user_roles": [role], "user_permissions": list(perms)})

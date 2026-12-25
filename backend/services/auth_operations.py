@@ -1,3 +1,5 @@
+import threading
+import time
 from contextlib import contextmanager
 from .database import get_connection
 from .avatar import apply_avatar_urls, avatar_url, project_image_url
@@ -30,6 +32,104 @@ def get_user_by_username(username):
     with db_cursor() as cursor:
         cursor.execute("SELECT * FROM users WHERE username = %s", (username,))
         return cursor.fetchone()
+
+
+# --- Account state used to authorise each request (core/session_handler.py) ---
+# Cached per process so a request doesn't re-query roles and permissions. The
+# account writes in this module invalidate their user immediately; other worker
+# processes see a change within ACCOUNT_STATE_TTL seconds.
+ACCOUNT_STATE_TTL = 5.0
+_account_cache = {}  # user_id -> (expires_at, state)
+_account_cache_lock = threading.Lock()
+_account_cache_generation = 0  # bumped on every invalidation
+_has_session_version = True  # False until users.session_version is migrated
+
+
+def _is_unknown_column(err):
+    return getattr(err, "errno", None) == 1054
+
+
+def _session_version_missing():
+    global _has_session_version
+    if _has_session_version:
+        _has_session_version = False
+        print("WARNING: users.session_version is missing, so logout cannot revoke other copies "
+              "of a session. Run the startup migrations (python app.py) once to add it.")
+
+
+def invalidate_account_state(user_id=None):
+    """Drop the cached state of one user, or of everyone when user_id is None."""
+    global _account_cache_generation
+    with _account_cache_lock:
+        _account_cache_generation += 1
+        if user_id is None:
+            _account_cache.clear()
+        else:
+            _account_cache.pop(int(user_id), None)
+
+
+def _load_account_state(user_id):
+    row = None
+    if _has_session_version:
+        try:
+            with db_cursor() as cursor:
+                cursor.execute("SELECT is_approved, session_version FROM users WHERE id = %s", (user_id,))
+                row = cursor.fetchone()
+        except Exception as e:
+            if not _is_unknown_column(e):
+                raise
+            _session_version_missing()
+    if not _has_session_version:
+        with db_cursor() as cursor:
+            cursor.execute("SELECT is_approved FROM users WHERE id = %s", (user_id,))
+            row = cursor.fetchone()
+    if not row:
+        return None
+    roles, permissions = get_user_roles_and_permissions(user_id)
+    return {
+        "is_approved": bool(row["is_approved"]),
+        "session_version": int(row.get("session_version") or 0),
+        "roles": roles,
+        "permissions": permissions,
+    }
+
+
+def get_account_state(user_id, use_cache=True):
+    """The account as the database reports it: {"is_approved", "session_version",
+    "roles", "permissions"}, or None if the user no longer exists."""
+    key = int(user_id)
+    now = time.monotonic()
+    with _account_cache_lock:
+        hit = _account_cache.get(key) if use_cache else None
+        generation = _account_cache_generation
+    if hit and hit[0] > now:
+        return hit[1]
+    state = _load_account_state(key)
+    # A role-less result may come from a failed role query (that function
+    # swallows DB errors), so it is not cached.
+    if state is None or state["roles"]:
+        with _account_cache_lock:
+            # Skip if an invalidation ran while loading: this state may predate it.
+            if generation == _account_cache_generation:
+                if len(_account_cache) > 10000:
+                    _account_cache.clear()
+                _account_cache[key] = (now + ACCOUNT_STATE_TTL, state)
+    return state
+
+
+def bump_session_version(user_id):
+    """Invalidate every existing session of this user, on all devices."""
+    if _has_session_version:
+        try:
+            with db_cursor(commit=True) as cursor:
+                cursor.execute(
+                    "UPDATE users SET session_version = session_version + 1 WHERE id = %s", (user_id,)
+                )
+        except Exception as e:
+            if not _is_unknown_column(e):
+                raise
+            _session_version_missing()
+    invalidate_account_state(user_id)
 
 
 TIER_PRIORITY = {
@@ -203,7 +303,8 @@ def approve_user(user_id):
                 current_roles = [user_row["role"]]
         v_level = get_highest_tier_for_roles(current_roles)
         cursor.execute("UPDATE users SET verified_level = %s WHERE id = %s", (v_level, user_id))
-        return True
+    invalidate_account_state(user_id)
+    return True
 
 
 def delete_user(user_id):
@@ -213,7 +314,8 @@ def delete_user(user_id):
         cursor.execute("DELETE FROM crew_projects WHERE user_id = %s", (user_id,))
         cursor.execute("DELETE FROM user_roles WHERE user_id = %s", (user_id,))
         cursor.execute("DELETE FROM users WHERE id = %s", (user_id,))
-        return True
+    invalidate_account_state(user_id)
+    return True
 
 
 def update_user_role(user_id, role):
@@ -262,7 +364,8 @@ def update_user_role(user_id, role):
 
         v_level = get_highest_tier_for_roles([role_name])
         cursor.execute("UPDATE users SET verified_level = %s WHERE id = %s", (v_level, user_id))
-        return True
+    invalidate_account_state(user_id)
+    return True
 
 
 def get_all_roles():
@@ -815,6 +918,7 @@ def update_user_permissions(user_id, grants=None, revokes=None):
                     (user_id, p_id),
                 )
 
+    invalidate_account_state(user_id)
     return True
 
 
@@ -822,4 +926,5 @@ def reset_user_permissions(user_id):
     """Deletes all custom permission overrides for a user, restoring role defaults."""
     with db_cursor(commit=True) as cursor:
         cursor.execute("DELETE FROM user_permissions WHERE user_id = %s", (user_id,))
+    invalidate_account_state(user_id)
     return True

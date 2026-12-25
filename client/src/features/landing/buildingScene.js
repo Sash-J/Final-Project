@@ -120,7 +120,7 @@ function createApp(canvas, o, listen) {
 
 /**
  * Mounts the building on `canvas`.
- * on: { ready(), active(i), progress(0..1), label(text,x,y), fade(bool), lightbox(url, caption?, mark?), enterSet(), studio(), tour(mode), hall({open,i,n,role,focus,text,arrived} | null),
+ * on: { ready(), load(0..1) (loading screen progress), active(i), progress(0..1), label(text,x,y), fade(bool), lightbox(url, caption?, mark?), enterSet(), studio(), tour(mode), hall({open,i,n,role,focus,text,arrived} | null),
  *       vault() (ask for the code), vaultOpened() (door open / clicked again: play the reel),
  *       contactWall(transform | null, opacity, layout) (the Contact panel: a CSS matrix3d mapping it onto the wall) }
  * socials: [{ id, name, url }] shown as clickable holograms on the Contact wall
@@ -159,7 +159,9 @@ const ZONES = [
     cam:{ox:0,oy:2.1,oz:10.5,lx:0,ly:3.1,lz:-8}, k:'04 · Our projects',
     h:'Step onto <em>the set.</em>', p:'Eight worlds built for eight artists. Walk through the glowing door to see them live.', set:true },
   { id:'about', name:'About', H:10, back:12, fog:[0x0d0d0e,.019],
-    cam:{ox:0,oy:1.9,oz:10,lx:.4,ly:2.8,lz:-14}, k:'05 · About us',
+    // he stops on the corridor's centre line and the camera stays on that line; lx is set by aimAbout() so the
+    // corridor and he both sit straight above About's dot on the bottom track
+    cam:{ox:0,oy:1.9,oz:10,lx:0,ly:2.8,lz:-14}, k:'05 · About us',
     h:'One room, <em>every</em> craft.', p:'Directors, cinematographers, set builders, VFX artists and colourists under one roof. Small crew, no hand-offs.' },
   // a domed rotunda (galleryDome.js): H is the slab above the dome's crown
   { id:'gallery', name:'Gallery', H:12, back:16, fog:[0x0e0e0f,.017],
@@ -171,7 +173,7 @@ const ZONES = [
 ];
 ZONES.forEach((z, i) => { z.cx = i * W; z.stop = z.cx - 2; });
 ZONES[3].stop = ZONES[3].cx; // Projects: he stops dead centre of the door
-ZONES[4].stop = ZONES[4].cx - 2.6;
+ZONES[4].stop = ZONES[4].cx; // About: he stops dead centre of the corridor mouth
 ZONES[6].stop = ZONES[6].cx + 1; // Contact: he stands left of the wall, clear of the copy panel
 // the Vision and Mission rooms are looked up by id, so their order in ZONES can change freely
 const VISION_Z = ZONES.find(z => z.id === 'vision'), MISSION_Z = ZONES.find(z => z.id === 'mission');
@@ -195,8 +197,9 @@ function concreteMat(color, rough = .85, floor = false) {
         vec2 cell = flr ? vec2(4.,4.) : vec2(2.4,1.2);
         vec2 g = fract(q/cell); vec2 dd = min(g,1.-g)*cell;
         float seam = 1.-smoothstep(.0,.02,min(dd.x,dd.y));
-        vec2 tc = (fract(q/(cell*.5))-.5)*cell*.5;
-        float tie = flr ? 0. : 1.-smoothstep(.022,.036,length(tc));
+        // form-tie holes: one small, faint hole per panel (was four dark ones) so carved lettering stays readable
+        vec2 tc = (fract(q/cell)-.5)*cell;
+        float tie = flr ? 0. : (1.-smoothstep(.014,.026,length(tc)))*.4;
         float stain = flr ? 0. : smoothstep(.55,.9,fbm(vec2(q.x*.6,q.y*.12)))*.16;
         diffuseColor.rgb *= (.74+n*.4)*(1.-seam*.45)*(1.-tie*.6)*(1.-stain);
         ${floor ? 'diffuseColor.a = clamp(.66+n*.34-seam*.2,0.,1.);' : ''}`)
@@ -218,19 +221,21 @@ const glow = (r, g, b) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r
    `deep` darkens the floor of the cut (more reads better for small lettering); `edge` is the bevel's blur, lip-shadow
    step and normal step in world units (the logo's defaults suit big shapes; fine lettering needs smaller ones).
    Returns the material and its uniforms (swap U.uMask.value / move U.uLC / U.uLS to re-use it for another mask). */
-function carveMat(mask, x, y, w, h, deep = .16, edge = [.012, .018, .00975]) {
+function carveMat(mask, x, y, w, h, deep = .16, edge = [.012, .018, .00975], flat = 0) {
   const m = concreteMat(0x8c8b88);
   m.transparent = true; m.depthWrite = false;
   m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
+  // `flat` (0..1) evens out the floor of the cut: the wall's mottling, seams and tie holes fade out inside the
+  // lettering so small text reads as one clean dark stroke
   const U = { uMask: { value: mask }, uLC: { value: new THREE.Vector2(x, y) }, uLS: { value: new THREE.Vector2(w, h) }, uDeep: { value: deep },
-    uEdge: { value: new THREE.Vector3(...edge) } };
+    uEdge: { value: new THREE.Vector3(...edge) }, uFlat: { value: flat } };
   const concCompile = m.onBeforeCompile;
   m.onBeforeCompile = s => {
     concCompile(s);
     Object.assign(s.uniforms, U);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D uMask; uniform vec2 uLC, uLS; uniform float uDeep; uniform vec3 uEdge;
+        uniform sampler2D uMask; uniform vec2 uLC, uLS; uniform float uDeep, uFlat; uniform vec3 uEdge;
         float lmA(vec2 p){ return texture2D(uMask,p).a; }
         float lmB(vec2 p){ vec2 r=uEdge.x/uLS;
           return (lmA(p)*2.+lmA(p+r)+lmA(p+vec2(-r.x,r.y))+lmA(p+vec2(r.x,-r.y))+lmA(p-r))/6.; }`)
@@ -241,6 +246,7 @@ function carveMat(mask, x, y, w, h, deep = .16, edge = [.012, .018, .00975]) {
         // shadow thrown into the recess by the lip on the light side (upper left)
         vec2 lDir=normalize(vec2(-.55,.85))*uEdge.y/uLS; float lsh=0.;
         for(int k=1;k<=4;k++){ float fk=float(k); lsh=max(lsh,(1.-lmA(luv+lDir*fk))*(1.-fk*.12)); }
+        diffuseColor.rgb=mix(diffuseColor.rgb, diffuse*.86, uFlat*lb);
         diffuseColor.rgb*=(1.-uDeep*lb)*(1.-.72*lsh);
         diffuseColor.a=smoothstep(.15,.5,lm);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -289,7 +295,7 @@ const signs = [];
 function sign(lines, o = {}) {
   // k: fixed world units per canvas px (instead of a fixed width w), so signs in different fonts share one scale;
   // anchor 'left': position is the sign's left edge, so a change of width (e.g. when the web font loads) doesn't shift it
-  const { font = '300 120px Unbounded', w = 6, k = 0, anchor = 'center', color = '#e9e6df', lh = 1.12, align = 'center', op = .92, ls = '0px' } = o;
+  const { font = '300 120px "Rethink Sans"', w = 6, k = 0, anchor = 'center', color = '#e9e6df', lh = 1.12, align = 'center', op = .92, ls = '0px' } = o;
   const geo = new THREE.PlaneGeometry(1, 1); if (anchor === 'left') geo.translate(.5, 0, 0);
   const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: op }));
   m.userData.draw = () => {
@@ -309,7 +315,10 @@ function sign(lines, o = {}) {
   m.userData.draw(); scene.add(m); signs.push(m); return m;
 }
 
-const texL = new THREE.TextureLoader();
+// every texture, model and font the scene needs counts toward the loading screen (see "loading / intro")
+const loadMgr = new THREE.LoadingManager();
+const trackLoad = (p, key) => { loadMgr.itemStart(key); return Promise.resolve(p).finally(() => loadMgr.itemEnd(key)); };
+const texL = new THREE.TextureLoader(loadMgr);
 const tex = url => { const t = texL.load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 const hits = []; // interactive meshes
 
@@ -507,9 +516,9 @@ function vhsBoard(x, y, z, title, caption, ry = 0) {
     g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     let fs = 150; g.letterSpacing = '18px';
-    do { g.font = `500 ${fs}px Unbounded, sans-serif`; } while (g.measureText(title).width > c.width - 110 && (fs -= 6) > 60);
+    do { g.font = `500 ${fs}px "Rethink Sans", sans-serif`; } while (g.measureText(title).width > c.width - 110 && (fs -= 6) > 60);
     g.fillStyle = '#f00'; g.fillText(title, c.width / 2 + 9, 80);
-    g.font = '500 26px "IBM Plex Mono", monospace'; g.letterSpacing = '10px'; g.fillStyle = '#0f0'; g.fillText(caption, c.width / 2 + 5, 178);
+    g.font = '500 26px "Rethink Sans", sans-serif'; g.letterSpacing = '10px'; g.fillStyle = '#0f0'; g.fillText(caption, c.width / 2 + 5, 178);
     tt.needsUpdate = true;
   };
   const vhs = new THREE.ShaderMaterial({
@@ -635,13 +644,13 @@ function sweep(r0, r1, a0, a1, y0, y1, th, cz, cx, N = 96, mat = null) {
 const LETTER_SETS = [];
 let letterFont = null;
 const loadLetterFont = () => letterFont || (letterFont = new Promise(res =>
-  new FontLoader().load(`${assetBase}/fonts/helvetiker_bold.typeface.json`, res, undefined, () => res(null))));
+  new FontLoader(loadMgr).load(`${assetBase}/fonts/helvetiker_bold.typeface.json`, res, undefined, () => res(null))));
 const letterGeos = {};
 // zone: the room; lines: the text, one entry per line; S: letter size (m);
 // at(aspect) → [x, y, z, scale] where the finished text rests; scatter: { cz, rz, y0, y1 } the drift ellipse;
 // full (optional): [x0, x1] offsets from the room's centre between which the text stays fully built
-function letterSet(zone, lines, { S, at, scatter, full }) {
-  const L = { zone, at, sc: scatter, full, g: new THREE.Group(), L: [], k: 0, a: new V3(), b: new V3(),
+function letterSet(zone, lines, { S, at, scatter, full, still = false }) {
+  const L = { zone, at, sc: scatter, full, still, g: new THREE.Group(), L: [], k: 0, a: new V3(), b: new V3(),
     mat: new THREE.MeshStandardMaterial({ color: 0xece7de, roughness: .38, metalness: .15, emissive: 0xbdd4ff, emissiveIntensity: .08 }) };
   scene.add(L.g); L.g.visible = false; LETTER_SETS.push(L);
   const rnd = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
@@ -686,6 +695,7 @@ function letterFrame(L, t, dt) {
   const f_ = M_.x < lo ? (M_.x - eL) / (lo - eL) : M_.x > hi ? (eR - M_.x) / (eR - hi) : 1;
   const kT = started && !hall && !entering ? clamp(f_ / .97) : 0;
   L.k = damp(L.k, kT, 9, dt); if (Math.abs(L.k - kT) < .001) L.k = kT;
+  if (L.still) L.k = 1; // a `still` set is plain wall text: always built, no fly-in / scatter
   L.g.visible = n > 0 && !hall && Math.abs(zoneF(M_.x) - ZONES.indexOf(z)) < 1.1; // (only drawn in and next to the room)
   if (!L.g.visible) return;
   L.mat.emissiveIntensity = .08 + .45 * clamp((L.k - .75) / .25);
@@ -713,14 +723,15 @@ letterSet(VISION_Z, VISION_Z.h.replace(/<[^>]+>/g, '').toUpperCase().match(/[^.]
   full: [-6.5, 5.8],
   at: asp => [VISION_Z.cx, 3.35, VIS_CZ, clamp(asp / 1.7, .55, 1) * 1.25],
 });
-// Mission: three sentences in the air in front of the slabs, right of the copy panel (nearer the middle and smaller
-// on narrow screens). The letters drift in front of the slabs, under the lowest of them.
+// Mission: three sentences mounted flat on the back wall, in the open panel under the MISSION slab
+// (about cx - 3.6 … cx + 7.2, y 1 … 5.3). Static wall text: no fly-in / scatter (the other letter sets keep theirs);
+// smaller on narrow screens so it stays in frame.
 const MISSION_LINES = ['EVERY TRACK DESERVES A WORLD.', 'WE BUILD IT FROM LIGHT AND SILENCE.', 'THEN WE LET YOU WALK IN.'];
 letterSet(MISSION_Z, MISSION_LINES, {
   S: .5, scatter: { cz: -4.6, rz: .3, y0: 2.4, y1: 8.2 },
-  // whole from his stop until he reaches the side wall on the right (box at cx + 10); it comes apart only past that
-  full: [-2, 10],
-  at: asp => [MISSION_Z.cx + lerp(-1.2, 2, clamp((asp - .8) / .9)), 6.4, -4, clamp(asp / 1.7, .5, 1)],
+  still: true,
+  // z: just proud of the back wall face (-z.back) by half a letter's depth
+  at: asp => [MISSION_Z.cx + 1.8, 3.2, -MISSION_Z.back + .12, .72 * clamp(asp / 1.6, .6, 1)],
 });
 
 /* VDV logo holograms: the Studio's point-cloud mark (logoHologram.js), floating over emitters dotted round the building.
@@ -746,7 +757,7 @@ const LOGO_HOLOS = [];
     const pivot = new THREE.Group(); pivot.position.y = .55 + s.h / 2; pivot.scale.setScalar(s.h); pivot.rotation.y = s.yaw; g.add(pivot);
     LOGO_HOLOS.push({ zi, x, pivot, yaw: s.yaw, k, pts: null, U: null, form: 0 });
   });
-  loadLogoMark(logoUrl, { low: LOW }).then(mark => {
+  trackLoad(loadLogoMark(logoUrl, { low: LOW }), 'logo-mark').then(mark => {
     if (!mark || disposed) return;
     LOGO_HOLOS.forEach(H => {
       const { mat, U } = logoHoloMaterial(LOW ? .02 : .016, H.k * 7.3);
@@ -798,6 +809,13 @@ const BEACON = { on: false, done: false, ph: 0, dim: 0, light: null, lux: 18 };
 // photosensitive seizures (WCAG 2.3.1), and the door fills a big part of the screen, so this is a hard ceiling
 const BEACON_MAX_HZ = 3;
 const REDUCED_MOTION = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+// WebGL drawn in software (no usable GPU): the Gallery skips its entrance intro
+const SOFT_GL = (() => {
+  try {
+    const gl = app.renderer.getContext(), ri = gl.getExtension('WEBGL_debug_renderer_info');
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(ri ? ri.UNMASKED_RENDERER_WEBGL : gl.RENDERER)));
+  } catch { return false; }
+})();
 let doorMat;
 {
   const z = ZONES[3], cx = z.cx;
@@ -860,15 +878,15 @@ let doorMat;
       [[14, 14, 1, 1], [W_ - 14, 14, -1, 1], [14, H_ - 14, 1, -1], [W_ - 14, H_ - 14, -1, -1]].forEach(([px, py, sx, sy]) => {
         cg.beginPath(); cg.moveTo(px + sx * 54, py); cg.lineTo(px, py); cg.lineTo(px, py + sy * 54); cg.stroke();
       });
-      cg.globalAlpha = .7; cg.font = '500 24px "IBM Plex Mono", monospace'; cg.letterSpacing = '5px';
+      cg.globalAlpha = .7; cg.font = '500 24px "Rethink Sans", sans-serif'; cg.letterSpacing = '5px';
       cg.fillText(`VD // TESTIMONY ${String(k + 1).padStart(2, '0')} — ${String(TESTIMONIES.length).padStart(2, '0')}`, L_, 74);
-      cg.globalAlpha = 1; cg.font = '300 46px "Inter Tight", sans-serif'; cg.letterSpacing = '0px';
+      cg.globalAlpha = 1; cg.font = '300 46px "Rethink Sans", sans-serif'; cg.letterSpacing = '0px';
       const lines = [''], TW = W_ - L_ * 2;
       `“${r.quote}”`.split(' ').forEach(w => { const t2 = lines.at(-1) ? `${lines.at(-1)} ${w}` : w; if (cg.measureText(t2).width > TW && lines.at(-1)) lines.push(w); else lines[lines.length - 1] = t2; });
       lines.slice(0, 5).forEach((l, i) => cg.fillText(l, L_, 150 + i * 62));
       cg.globalAlpha = .45; cg.fillRect(L_, H_ - 128, TW, 2); cg.globalAlpha = 1; cg.fillRect(L_, H_ - 130, 110, 6);
-      cg.font = '500 30px "IBM Plex Mono", monospace'; cg.letterSpacing = '5px'; cg.fillText(`— ${r.name.toUpperCase()}`, L_, H_ - 74);
-      cg.globalAlpha = .65; cg.font = '400 22px "IBM Plex Mono", monospace'; cg.letterSpacing = '4px'; cg.fillText(r.role.toUpperCase(), L_, H_ - 38);
+      cg.font = '500 30px "Rethink Sans", sans-serif'; cg.letterSpacing = '5px'; cg.fillText(`— ${r.name.toUpperCase()}`, L_, H_ - 74);
+      cg.globalAlpha = .65; cg.font = '400 22px "Rethink Sans", sans-serif'; cg.letterSpacing = '4px'; cg.fillText(r.role.toUpperCase(), L_, H_ - 38);
       cg.globalAlpha = 1; cg.letterSpacing = '0px'; ct.needsUpdate = true;
     };
     panel.userData.draw(); signs.push(panel);
@@ -925,10 +943,10 @@ const ROOM = { mouth: [0, 0], door: [0, 0], stand: [0, 0], z0: 0, cx: 0, px: 0, 
   light: null, win: null, mood: null, clock: null, rec: null, can: null, plant: null, drops: null, book: null, phone: null, zz: null,
   canSpot: [0, 0], plantSpot: [0, 0], plantYaw: 0, manHit: null, phoneX: 0,
   free: { x0: 0, x1: 0, z0: 0, z1: 0, boxes: [], circles: [] } };
-// the lounge's mood dimmer settings (warm is how the room was designed; darkroom is a red safelight)
+// the lounge's mood dimmer settings (cool matches Vision / Mission and is the default; darkroom is a red safelight)
 const MOODS = [
+  { name: 'Cool', main: [0xdde7ff, 14], side: [0xc8d8f4, 8], cove: [.8, 1.2, 1.6], key: 0xeef2ff, led: [.8, 1.2, 1.6] },
   { name: 'Warm', main: [0xffd6a8, 14], side: [0xffb978, 8], cove: [1.1, .7, .36], key: 0xf4f1ea, led: [1.6, 1.1, .6] },
-  { name: 'Neutral', main: [0xf3f1ec, 13], side: [0xe9e6df, 7], cove: [1.05, 1, .92], key: 0xf6f6f6, led: [1.4, 1.4, 1.4] },
   { name: 'Darkroom', main: [0xff3018, 8], side: [0xff2010, 6], cove: [1.4, .06, .03], key: 0xff5a46, led: [1.8, .1, .05] },
 ];
 // placeholder copy: the book's quotes and the phone's teasers
@@ -949,14 +967,14 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
   // photograph, sideboard and deck centre along the right wall: its back section, between the plant in the corner and
   // the crew screen (which faces the sofa)
   const wz = B1 + 2.05;
-  const wood2 = new THREE.MeshStandardMaterial({ color: 0x4a2f1f, roughness: .5 });
+  const wood2 = new THREE.MeshStandardMaterial({ color: 0x2c2e32, roughness: .5 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: .4, metalness: .2 });
   const mesh = (geo, mat, x, y, z, parent = scene) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
 
   // a framed photograph over the sideboard, on the right wall
   const wy = 2.5, pw = 1.8, pht = 1.05;
   mesh(new THREE.BoxGeometry(.05, pht + .16, pw + .16), dark, xR - .035, wy, wz); // frame
-  mesh(new THREE.BoxGeometry(.02, pht, pw), new THREE.MeshStandardMaterial({ color: 0xd9d2c6, roughness: .9 }), xR - .062, wy, wz); // mat
+  mesh(new THREE.BoxGeometry(.02, pht, pw), new THREE.MeshStandardMaterial({ color: 0xd3d6db, roughness: .9 }), xR - .062, wy, wz); // mat
   const photo = mesh(new THREE.PlaneGeometry(pw - .12, pht - .12),
     new THREE.MeshBasicMaterial({ map: tex(`${imgBase}/ring-light.avif`), color: new THREE.Color(.84, .82, .78) }), xR - .074, wy, wz);
   photo.rotation.y = -Math.PI / 2; photo.castShadow = photo.receiveShadow = false;
@@ -966,9 +984,9 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
   const dx = B1 + .55;
   rb(.03, .26, .16, xL + .02, 1.38, dx, new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: .5, metalness: .4 }), .012);
   const knob = cyl(.035, .035, .035, xL + .05, 1.34, dx, dark, 24); knob.rotation.z = Math.PI / 2;
-  const tick = mesh(new THREE.BoxGeometry(.008, .026, .008), glow(1.4, 1.2, 1), 0, -.014, .014, knob); tick.rotation.z = -Math.PI / 2;
-  const led = new THREE.Mesh(new THREE.SphereGeometry(.012, 12, 8), glow(1.6, 1.1, .6)); led.position.set(xL + .04, 1.45, dx); scene.add(led);
-  const msign = sign(['MOOD'], { font: '500 90px IBM Plex Mono', w: .16, ls: '6px', color: '#FFD9A0' }); msign.position.set(xL + .07, 1.58, dx); msign.rotation.y = Math.PI / 2;
+  const tick = mesh(new THREE.BoxGeometry(.008, .026, .008), glow(1, 1.2, 1.4), 0, -.014, .014, knob); tick.rotation.z = -Math.PI / 2;
+  const led = new THREE.Mesh(new THREE.SphereGeometry(.012, 12, 8), glow(.8, 1.2, 1.6)); led.position.set(xL + .04, 1.45, dx); scene.add(led);
+  const msign = sign(['MOOD'], { font: '500 90px "Rethink Sans"', w: .16, ls: '6px', color: '#CFE0FF' }); msign.position.set(xL + .07, 1.58, dx); msign.rotation.y = Math.PI / 2;
   ROOM.mood = { i: 0, knob, led: led.material, spinAxis: 'x', hit: hit(.12, .6, .5, xL + .08, 1.42, dx, 'mood', 'Mood: neutral') };
 
   // wall clock on the left wall, between the frame and the glass wall: keeps the visitor's own time
@@ -979,7 +997,7 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
     g.fillStyle = '#151516'; g.beginPath(); g.arc(128, 128, 128, 0, Math.PI * 2); g.fill();
     for (let i = 0; i < 60; i++) {
       const a = i / 60 * Math.PI * 2, big = i % 5 === 0, r0 = big ? 96 : 108;
-      g.strokeStyle = big ? '#FFD9A0' : 'rgba(255,217,160,.45)'; g.lineWidth = big ? 6 : 2;
+      g.strokeStyle = big ? '#CFE0FF' : 'rgba(207,224,255,.45)'; g.lineWidth = big ? 6 : 2;
       g.beginPath(); g.moveTo(128 + Math.sin(a) * r0, 128 - Math.cos(a) * r0); g.lineTo(128 + Math.sin(a) * 118, 128 - Math.cos(a) * 118); g.stroke();
     }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
@@ -987,8 +1005,8 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
   }
   mesh(new THREE.TorusGeometry(.315, .022, 12, 48), M.metal, 0, 0, .01, ck);
   const hand = (w, l, mat, z) => mesh(new THREE.BoxGeometry(w, l, .008).translate(0, l / 2 - .03, 0), mat, 0, 0, z, ck);
-  const cream = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.05, .98) });
-  ROOM.clock = { h: hand(.024, .19, cream, .02), m: hand(.016, .27, cream, .03), s: hand(.006, .29, glow(1.6, 1.15, .6), .04), g: ck,
+  const cream = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 1.04, 1.1) });
+  ROOM.clock = { h: hand(.024, .19, cream, .02), m: hand(.016, .27, cream, .03), s: hand(.006, .29, glow(.8, 1.2, 1.6), .04), g: ck,
     hit: hit(.12, .75, .75, xL + .08, 3.0, ckZ, 'clock', 'What’s the time?') };
   mesh(new THREE.CylinderGeometry(.02, .02, .02, 16).rotateX(Math.PI / 2), M.metal, 0, 0, .045, ck);
 
@@ -999,7 +1017,7 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
   const plat = new THREE.Group(); plat.position.set(xR - .27, .825, wz + .28); scene.add(plat);
   mesh(new THREE.CylinderGeometry(.16, .16, .012, 48), M.metal, 0, 0, 0, plat);
   mesh(new THREE.CylinderGeometry(.148, .148, .006, 48), new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: .25, metalness: .3 }), 0, .009, 0, plat);
-  mesh(new THREE.CylinderGeometry(.05, .05, .007, 32), new THREE.MeshStandardMaterial({ color: 0xd19c45, roughness: .7 }), 0, .01, 0, plat);
+  mesh(new THREE.CylinderGeometry(.05, .05, .007, 32), new THREE.MeshStandardMaterial({ color: 0x9fb4cc, roughness: .7 }), 0, .01, 0, plat);
   mesh(new THREE.BoxGeometry(.008, .002, .04), new THREE.MeshBasicMaterial({ color: 0xf3eee4 }), 0, .0145, .02, plat);
   const arm = new THREE.Group(); arm.position.set(xR - .4, .84, wz + .52); scene.add(arm);
   mesh(new THREE.CylinderGeometry(.018, .02, .05, 16), M.metal, 0, 0, 0, arm);
@@ -1025,7 +1043,7 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
 
   // a leafy plant in the back-right corner, beside the glass wall
   const px = xR - .5, pz = B1 + .65;
-  cyl(.2, .15, .38, px, .19, pz, new THREE.MeshStandardMaterial({ color: 0xa4573a, roughness: .85 }), 28);
+  cyl(.2, .15, .38, px, .19, pz, concreteMat(0x7a7976), 28);
   cyl(.185, .185, .01, px, .375, pz, new THREE.MeshStandardMaterial({ color: 0x2a1a10, roughness: 1 }), 28);
   const pg = new THREE.Group(); pg.position.set(px, .37, pz); scene.add(pg);
   const leaves = [];
@@ -1050,9 +1068,9 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
 
   // the book on the coffee table opens on a quote; the phone buzzes now and then with a message
   const bk = new THREE.Group(); bk.position.set(tx + .12, .515, SZ - .14); bk.rotation.y = -.1; scene.add(bk);
-  const cov = new THREE.MeshStandardMaterial({ color: 0xb64a2e, roughness: .75 });
+  const cov = new THREE.MeshStandardMaterial({ color: 0x34465c, roughness: .75 });
   mesh(new THREE.BoxGeometry(.3, .008, .22), cov, 0, .004, 0, bk);
-  mesh(new THREE.BoxGeometry(.28, .03, .2), new THREE.MeshStandardMaterial({ color: 0xf1ead8, roughness: .9 }), 0, .023, 0, bk);
+  mesh(new THREE.BoxGeometry(.28, .03, .2), new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: .9 }), 0, .023, 0, bk);
   const piv = new THREE.Group(); piv.position.set(-.15, .04, 0); bk.add(piv);
   mesh(new THREE.BoxGeometry(.3, .008, .22), cov, .15, 0, 0, piv);
   ROOM.book = { piv, open: false, k: 0, i: -1, hit: hit(.38, .14, .3, tx + .12, .55, SZ - .14, 'book', 'Read a page') };
@@ -1064,7 +1082,7 @@ function loungeExtras({ cx, X_, B1, SZ, tx, rb, cyl, hit }) {
   // Z's over his helmet when he dozes off on the sofa
   {
     const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
-    g.fillStyle = '#FFD9A0'; g.font = '600 52px Unbounded, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('z', 32, 34);
+    g.fillStyle = '#CFE0FF'; g.font = '600 52px "Rethink Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('z', 32, 34);
     const zm = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0 });
     ROOM.zz = [0, 1, 2].map(() => { const s = new THREE.Sprite(zm.clone()); s.visible = false; scene.add(s); return s; });
   }
@@ -1296,22 +1314,22 @@ function crewCard(k) {
   // the photo slot on the right (portrait), the text column to its left
   const { PW, PH, PX, PY } = CARD_SLOT, TW = PX - 44 - L_;
   const c = document.createElement('canvas'); c.width = W_; c.height = H_; const g = c.getContext('2d');
-  const warm = '#FFD9A0', ls = v => { g.letterSpacing = v; };
-  g.fillStyle = 'rgba(255,217,160,0.04)'; g.fillRect(12, 12, W_ - 24, H_ - 24);
-  g.strokeStyle = 'rgba(255,217,160,0.3)'; g.lineWidth = 2; g.strokeRect(12, 12, W_ - 24, H_ - 24);
+  const warm = '#CFE0FF', ls = v => { g.letterSpacing = v; };
+  g.fillStyle = 'rgba(207,224,255,0.04)'; g.fillRect(12, 12, W_ - 24, H_ - 24);
+  g.strokeStyle = 'rgba(207,224,255,0.3)'; g.lineWidth = 2; g.strokeRect(12, 12, W_ - 24, H_ - 24);
   g.strokeStyle = warm; g.lineWidth = 5;
   [[12, 12, 1, 1], [W_ - 12, 12, -1, 1], [12, H_ - 12, 1, -1], [W_ - 12, H_ - 12, -1, -1]].forEach(([x, y, sx, sy]) => {
     g.beginPath(); g.moveTo(x + sx * 60, y); g.lineTo(x, y); g.lineTo(x, y + sy * 60); g.stroke();
   });
-  g.fillStyle = warm; g.font = '500 26px "IBM Plex Mono"'; ls('4px');
+  g.fillStyle = warm; g.font = '500 26px "Rethink Sans"'; ls('4px');
   g.fillText(`VD // CREW FILE ${two(k + 1)} — ${two(CREW.length)}`, L_, 96);
   g.textAlign = 'right'; g.fillText(k === 0 ? '● LEAD' : '● ON SET', R_, 96); g.textAlign = 'left';
   const T = role.toUpperCase(); let fs = 96; ls('2px');
-  do { g.font = `300 ${fs}px Unbounded`; } while (g.measureText(T).width > TW && (fs -= 4) > 40);
+  do { g.font = `300 ${fs}px "Rethink Sans"`; } while (g.measureText(T).width > TW && (fs -= 4) > 40);
   g.fillStyle = '#ecebe7'; g.fillText(T, L_, 236);
-  g.fillStyle = warm; g.font = '400 28px "IBM Plex Mono"'; ls('6px'); g.fillText(focus.toUpperCase(), L_, 298);
-  g.fillStyle = 'rgba(255,217,160,0.4)'; g.fillRect(L_, 334, TW, 2); g.fillStyle = warm; g.fillRect(L_, 332, 130, 6);
-  g.fillStyle = 'rgba(236,235,231,0.84)'; g.font = '400 32px "Inter Tight"'; ls('0px');
+  g.fillStyle = warm; g.font = '400 28px "Rethink Sans"'; ls('6px'); g.fillText(focus.toUpperCase(), L_, 298);
+  g.fillStyle = 'rgba(207,224,255,0.4)'; g.fillRect(L_, 334, TW, 2); g.fillStyle = warm; g.fillRect(L_, 332, 130, 6);
+  g.fillStyle = 'rgba(236,235,231,0.84)'; g.font = '400 32px "Rethink Sans"'; ls('0px');
   const lines = [''];
   text.split(' ').forEach(w => { const s = lines.at(-1) ? `${lines.at(-1)} ${w}` : w; if (g.measureText(s).width > TW && lines.at(-1)) lines.push(w); else lines[lines.length - 1] = s; });
   lines.forEach((l, i) => g.fillText(l, L_, 392 + i * 44));
@@ -1325,17 +1343,17 @@ function crewCard(k) {
     g.fillStyle = 'rgba(0,0,0,0.33)'; g.fillRect(PX, PY, PW, PH);
     g.restore();
   } else {
-    g.fillStyle = 'rgba(255,217,160,0.05)'; g.fillRect(PX, PY, PW, PH);
-    g.save(); g.strokeStyle = 'rgba(255,217,160,0.35)'; g.lineWidth = 2; g.setLineDash([10, 8]); g.strokeRect(PX + 1, PY + 1, PW - 2, PH - 2); g.restore();
-    g.fillStyle = 'rgba(255,217,160,0.5)'; g.font = '400 20px "IBM Plex Mono"'; ls('6px'); g.textAlign = 'center';
+    g.fillStyle = 'rgba(207,224,255,0.05)'; g.fillRect(PX, PY, PW, PH);
+    g.save(); g.strokeStyle = 'rgba(207,224,255,0.35)'; g.lineWidth = 2; g.setLineDash([10, 8]); g.strokeRect(PX + 1, PY + 1, PW - 2, PH - 2); g.restore();
+    g.fillStyle = 'rgba(207,224,255,0.5)'; g.font = '400 20px "Rethink Sans"'; ls('6px'); g.textAlign = 'center';
     g.fillText('PHOTO', PX + PW / 2, PY + PH / 2 + 7); g.textAlign = 'left';
   }
-  g.strokeStyle = 'rgba(255,217,160,0.45)'; g.lineWidth = 2; g.strokeRect(PX - 8, PY - 8, PW + 16, PH + 16);
+  g.strokeStyle = 'rgba(207,224,255,0.45)'; g.lineWidth = 2; g.strokeRect(PX - 8, PY - 8, PW + 16, PH + 16);
   g.strokeStyle = warm; g.lineWidth = 4;
   [[PX - 8, PY - 8, 1, 1], [PX + PW + 8, PY - 8, -1, 1], [PX - 8, PY + PH + 8, 1, -1], [PX + PW + 8, PY + PH + 8, -1, -1]].forEach(([x, y, sx, sy]) => {
     g.beginPath(); g.moveTo(x + sx * 28, y); g.lineTo(x, y); g.lineTo(x, y + sy * 28); g.stroke();
   });
-  g.fillStyle = 'rgba(255,217,160,0.6)'; g.font = '400 20px "IBM Plex Mono"'; ls('4px'); g.fillText('SECTOR 05 · ABOUT US', L_, 590);
+  g.fillStyle = 'rgba(207,224,255,0.6)'; g.font = '400 20px "Rethink Sans"'; ls('4px'); g.fillText('SECTOR 05 · ABOUT US', L_, 590);
   for (let b = 0; b < 22; b++) { const h = 6 + ((b * 37 + k * 11) % 23); g.fillRect(R_ - 6 - b * 12, 592 - h, 6, h); }
   return c;
 }
@@ -1528,8 +1546,8 @@ function holoPhoto({ c, cut, gain }, h, k) {
     part(new THREE.TorusGeometry(.33, .008, 8, 64).rotateX(Math.PI / 2), holoRing, .9);
     // the projected light, narrow at the emitter and fading as it widens (flipped, so the bright end is at the bottom)
     shaft(x, .92, 2.35, pz, .14, .55, 1, 1, 0x8fd3ff, .035, Math.PI);
-    const t1 = sign([role.toUpperCase()], { font: '500 70px IBM Plex Mono', k: .0013, ls: '6px', color: '#cfeeff', op: .9 });
-    const t2 = sign([focus.toUpperCase()], { font: '400 54px IBM Plex Mono', k: .0011, ls: '5px', color: '#FFD9A0', op: .75 });
+    const t1 = sign([role.toUpperCase()], { font: '500 70px "Rethink Sans"', k: .0013, ls: '6px', color: '#cfeeff', op: .9 });
+    const t2 = sign([focus.toUpperCase()], { font: '400 54px "Rethink Sans"', k: .0011, ls: '5px', color: '#CFE0FF', op: .75 });
     t1.position.set(0, 2.42, 0); t2.position.set(0, 2.28, 0); g.add(t1, t2);
     HALL_BUSTS.list[k] = { g, m: null };
   });
@@ -1548,15 +1566,15 @@ function holoPhoto({ c, cut, gain }, h, k) {
   };
   CREW.forEach(([, , , f], k) => { if (!f) HALL_BUSTS.set(k, crewSilhouette()); });
 
-  /* the crew lounge: a low, warm room through a doorway at the end of the corridor */
+  /* the crew lounge: a low, cool concrete room through a doorway at the end of the corridor */
   const RH = 4.4, F1 = bz - L, F0 = F1 - .5, B1 = F0 - 11, X_ = 6; // ceiling, front wall faces, back wall face, half width
-  // warm plaster-toned concrete inside, a timber floor (it covers the mirror floor, so no reflections in here)
-  const warmWall = concreteMat(0x9a8672), warmCeil = concreteMat(0x6e6052);
+  // the same grey concrete as Vision / Mission inside, and Vision's matte concrete floor (it covers the mirror floor,
+  // so no reflections in here)
   // front wall with the doorway, and the corridor's end wall above the lounge ceiling
-  boxE(cx - X_ - .5, cx - 1.6, 0, RH + .5, F0, F1, warmWall); boxE(cx + 1.6, cx + X_ + .5, 0, RH + .5, F0, F1, warmWall);
-  boxE(cx - 1.6, cx + 1.6, 3.4, RH + .5, F0, F1, warmWall); boxE(cx - 4.2, cx + 4.2, RH + .5, 7.4, F0 + .01, F1, M.wall);
-  boxE(cx - X_ - .5, cx - X_, 0, RH + .5, B1, F0, warmWall); boxE(cx + X_, cx + X_ + .5, 0, RH + .5, B1, F0, warmWall);
-  boxE(cx - X_ - .5, cx + X_ + .5, RH, RH + .5, B1 - .5, F0, warmCeil);
+  boxE(cx - X_ - .5, cx - 1.6, 0, RH + .5, F0, F1, M.wall); boxE(cx + 1.6, cx + X_ + .5, 0, RH + .5, F0, F1, M.wall);
+  boxE(cx - 1.6, cx + 1.6, 3.4, RH + .5, F0, F1, M.wall); boxE(cx - 4.2, cx + 4.2, RH + .5, 7.4, F0 + .01, F1, M.wall);
+  boxE(cx - X_ - .5, cx - X_, 0, RH + .5, B1, F0, M.wall); boxE(cx + X_, cx + X_ + .5, 0, RH + .5, B1, F0, M.wall);
+  boxE(cx - X_ - .5, cx + X_ + .5, RH, RH + .5, B1 - .5, F0, M.ceil);
   // the back wall is floor-to-ceiling glass: the same galaxy as Home's screen fills the night beyond it
   {
     const wallGal = GAL.mat.clone(); wallGal.fog = false; shaftMats.push(wallGal);
@@ -1591,32 +1609,23 @@ function holoPhoto({ c, cut, gain }, h, k) {
     box(2 * X_, .09, .12, cx, RH - .045, B1 + .06, M.black);
     box(2 * X_, .06, .14, cx, .03, B1 + .07, M.black);
     [xL + .025, xR - .025, cx - 2, cx + 2].forEach(x => box(x === cx - 2 || x === cx + 2 ? .06 : .05, RH, .08, x, RH / 2, B1 + .04, M.black));
-    // a soft warm spill from the black hole's disk onto the lounge floor
-    point(cx, 2.4, B1 + 1.4, 10, 0xc8a27f, 12);
+    // a soft, cool spill from the glass wall onto the lounge floor
+    point(cx, 2.4, B1 + 1.4, 10, 0xc4d2ec, 12);
   }
   {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
-    // planks: warm oak strips with a little tone variation and dark seams
-    for (let r = 0; r < 8; r++) for (let s = 0; s < 3; s++) {
-      const off = (r % 2) * 170, x = s * 340 - off, v = 120 + ((r * 7 + s * 13) % 9) * 6;
-      g.fillStyle = `rgb(${v},${(v * .66) | 0},${(v * .42) | 0})`; g.fillRect(x, r * 64, 340, 64);
-      for (let k = 0; k < 14; k++) { g.fillStyle = `rgba(40,22,10,${.04 + (k % 3) * .02})`; g.fillRect(x, r * 64 + 4 + k * 4.3, 340, 1.4); }
-      g.fillStyle = 'rgba(30,16,8,.8)'; g.fillRect(x, r * 64, 2, 64);
-    }
-    g.fillStyle = 'rgba(30,16,8,.8)'; for (let r = 0; r <= 8; r++) g.fillRect(0, r * 64 - 1, 512, 2);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
-    t.repeat.set(2 * X_ / 2, (F0 - B1) / 2);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(2 * X_, F0 - B1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, roughness: .62, color: 0x9c8f86 }));
+    // Vision's matte concrete floor: world-space mottling and 4 m slab seams, same colour and roughness
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(2 * X_, F0 - B1).rotateX(-Math.PI / 2), concreteMat(0x66625b, .95));
     fl.position.set(cx, .006, (F0 + B1) / 2); fl.receiveShadow = true; scene.add(fl);
   }
-  // warm light around the doorway (seen glowing at the far end of the cool corridor)
-  const doorGlow = glow(2.1, 1.6, 1.05);
+  // cool light around the doorway, matching the corridor's light frames
+  const doorGlow = glow(2.2, 2.3, 2.5);
   [[.05, 3.4, -1.6, 1.7], [.05, 3.4, 1.6, 1.7], [3.25, .05, 0, 3.4]].forEach(([w, h, x, y]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), doorGlow); m.position.set(cx + x, y, F1 + .03); scene.add(m); });
 
-  const fab = new THREE.MeshStandardMaterial({ color: 0x7a4c34, roughness: .95 });
-  const fab2 = new THREE.MeshStandardMaterial({ color: 0x8d5b3e, roughness: .95 });
-  const mustard = new THREE.MeshStandardMaterial({ color: 0xd19c45, roughness: .9 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6a4329, roughness: .55 });
+  // cool, muted upholstery and dark slate surfaces, in step with the grey concrete
+  const fab = new THREE.MeshStandardMaterial({ color: 0x3b3f46, roughness: .95 });
+  const fab2 = new THREE.MeshStandardMaterial({ color: 0x484d55, roughness: .95 });
+  const mustard = new THREE.MeshStandardMaterial({ color: 0xb9c6d6, roughness: .9 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x2c2e32, roughness: .55 });
   const rb = (w, h, d, x, y, zz, mat, r = .06, rx = 0, ry = 0, rz = 0) => {
     const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), mat);
     m.position.set(x, y, zz); m.rotation.set(rx, ry, rz); m.castShadow = m.receiveShadow = true; scene.add(m); return m;
@@ -1626,18 +1635,21 @@ function holoPhoto({ c, cut, gain }, h, k) {
     m.castShadow = m.receiveShadow = true; scene.add(m); return m;
   };
   // rug
-  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 4.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a2d26, roughness: 1 }));
+  const rug = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 4.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 1 }));
   const SZ = (F0 + B1) / 2 + .4, sx = cx - X_ + .55;
   rug.position.set(cx - X_ + 2.1, .008, SZ); rug.receiveShadow = true; scene.add(rug);
   // sofa against the left wall, facing into the room
-  // (seat height matched to his legs, so his feet reach the floor when he sits; SIT refits the pose to the shortened legs)
-  box(.86, .06, 3.2, sx, .03, SZ, M.black);
-  rb(1.0, .3, 3.4, sx, .2, SZ, fab, .08);
-  rb(.86, .16, 1.6, sx + .06, .42, SZ - .81, fab2, .07); rb(.86, .16, 1.6, sx + .06, .42, SZ + .81, fab2, .07);
-  rb(.26, .76, 3.4, sx - .38, .7, SZ, fab, .1);
-  rb(.2, .5, 1.52, sx - .2, .76, SZ - .8, fab2, .09, 0, 0, .14); rb(.2, .5, 1.52, sx - .2, .76, SZ + .8, fab2, .09, 0, 0, .14);
-  rb(1.0, .6, .24, sx, .36, SZ - 1.82, fab, .08); rb(1.0, .6, .24, sx, .36, SZ + 1.82, fab, .08);
-  rb(.14, .38, .38, sx - .06, .72, SZ + 1.4, mustard, .08, 0, .3, .22); rb(.14, .34, .34, sx - .06, .7, SZ - 1.42, mustard, .08, 0, -.25, .2);
+  // (seat matched to his shortened legs, so his thighs rest on the cushions, his knees clear the front edge and his
+  //  feet reach the floor: the seat top is at .38 and its front edge .37 in front of sx, i.e. SEAT_LOWER lower and
+  //  shallower than it was built for the full-length legs. SIT.drop in shortenLegs puts his hips down onto it)
+  const SEAT_LOWER = .12;
+  box(.86 - SEAT_LOWER, .06, 3.2, sx - SEAT_LOWER / 2, .03, SZ, M.black);
+  rb(1.0 - SEAT_LOWER, .3 - SEAT_LOWER + .04, 3.4, sx - SEAT_LOWER / 2, .2 - SEAT_LOWER + .05, SZ, fab, .08);
+  [-.81, .81].forEach(h => rb(.86 - SEAT_LOWER, .16, 1.6, sx + .06 - SEAT_LOWER / 2, .42 - SEAT_LOWER, SZ + h, fab2, .07));
+  rb(.26, .76, 3.4, sx - .38, .7 - SEAT_LOWER, SZ, fab, .1);
+  [-.8, .8].forEach(h => rb(.2, .5, 1.52, sx - .2, .76 - SEAT_LOWER, SZ + h, fab2, .09, 0, 0, .14));
+  [-1.82, 1.82].forEach(h => rb(1.0 - SEAT_LOWER, .6 - SEAT_LOWER + .04, .24, sx - SEAT_LOWER / 2, .36 - SEAT_LOWER + .02, SZ + h, fab, .08));
+  rb(.14, .38, .38, sx - .06, .72 - SEAT_LOWER, SZ + 1.4, mustard, .08, 0, .3, .22); rb(.14, .34, .34, sx - .06, .7 - SEAT_LOWER, SZ - 1.42, mustard, .08, 0, -.25, .2);
   const hit = (w, h, d, x, y, zz, kind, label) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false }));
     m.position.set(x, y, zz); m.userData = { kind, label, lounge: true }; scene.add(m); hits.push(m); return m;
@@ -1662,19 +1674,19 @@ function holoPhoto({ c, cut, gain }, h, k) {
   const lx = sx + .05, lz = SZ - 2.3;
   cyl(.18, .2, .03, lx, .015, lz, M.black); cyl(.018, .018, 1.6, lx, .82, lz, M.metal, 12);
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(.2, .3, .34, 32, 1, true), new THREE.MeshStandardMaterial({
-    color: 0xf3dcb8, emissive: 0xffb46a, emissiveIntensity: 1.3, roughness: .9, side: THREE.DoubleSide }));
+    color: 0xe4eaf2, emissive: 0xcfdcff, emissiveIntensity: .9, roughness: .9, side: THREE.DoubleSide }));
   shade.position.set(lx, 1.66, lz); scene.add(shade);
-  ROOM.lamp = { on: true, k: 1, shade, light: point(lx + .3, 1.45, lz + .3, 9, 0xffb46a, 7) };
+  ROOM.lamp = { on: true, k: 1, shade, light: point(lx + .3, 1.45, lz + .3, 3.5, 0xd6e2ff, 7) };
   ROOM.lamp.hit = hit(.5, .7, .5, lx, 1.55, lz, 'lamp', 'Switch the lamp off');
   // a still from a shoot above the sofa
   box(.04, 1.36, 2.36, cx - X_ + .02, 2.4, SZ, M.black);
   const art = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.24), new THREE.MeshBasicMaterial({ map: tex(`${imgBase}/fog-stage.avif`), color: new THREE.Color(.8, .78, .74) }));
   art.rotation.y = Math.PI / 2; art.position.set(cx - X_ + .05, 2.4, SZ); scene.add(art);
   art.userData = { kind: 'photo', img: 'fog-stage', label: 'Look closer', lounge: true }; hits.push(art);
-  // warm cove light along the top of the left wall, and the room light
-  const cove = new THREE.Mesh(new THREE.BoxGeometry(.05, .05, F0 - B1 - .2), glow(1.1, .7, .36)); cove.position.set(cx - X_ + .05, RH - .06, (F0 + B1) / 2); scene.add(cove);
-  // (the mood dimmer recolours these three)
-  ROOM.light = { cove: cove.material, side: point(cx - X_ + 2.2, RH - 1.2, SZ, 6, 0xffb978, 8), main: point(cx + 1, RH - .5, SZ - 1, 18, 0xffd6a8, 14) };
+  // cool cove light along the top of the left wall, and the room light
+  const cove = new THREE.Mesh(new THREE.BoxGeometry(.05, .05, F0 - B1 - .2), glow(.8, 1.2, 1.6)); cove.position.set(cx - X_ + .05, RH - .06, (F0 + B1) / 2); scene.add(cove);
+  // (the mood dimmer recolours these three; they start on MOODS[0])
+  ROOM.light = { cove: cove.material, side: point(cx - X_ + 2.2, RH - 1.2, SZ, 6, 0xc8d8f4, 8), main: point(cx + 1, RH - .5, SZ - 1, 18, 0xdde7ff, 14) };
   loungeExtras({ cx, X_, B1, RH, SZ, tx, rb, cyl, hit });
 
   // the crew screen: a large wall screen on the right wall, straight across from the sofa; he sits down to watch the
@@ -1748,7 +1760,7 @@ function holoPhoto({ c, cut, gain }, h, k) {
 const screens = []; // frames that brighten under the pointer
 const GALLERY = buildGalleryDome({
   scene, camera: cam, zone: ZONES[5], M, boxE, glow, shaft, spot, point, skyDisc, ceilingWithHole, vhsBoard, sign,
-  hits, screens, signs, shaftMats, imgBase, texLoader: texL, reducedMotion: REDUCED_MOTION,
+  hits, screens, signs, shaftMats, imgBase, texLoader: texL, reducedMotion: REDUCED_MOTION, plain: SOFT_GL, snap: () => { snapCam = true; },
   on: new Proxy(on, { get: (o, k) => k === 'gallery' ? (g => { man.visible = blob.visible = !g; o.gallery?.(g); }) : o[k] }),
 });
 
@@ -1848,7 +1860,7 @@ const CONTACT = { z: -9.48, tall: false, L: {}, social: [], k: 0, shown: false }
   // the panel's headings, labels, outlines and icons carved into the wall, like the logo on the Home wall. The mask is
   // painted from the HTML panel's own layout (carveMask.js) and arrives through api.setContactCarve; it covers the
   // active layout's rectangle exactly, so the transparent HTML on top lines up with the cuts.
-  const cv = carveMat(null, 0, 0, 1, 1, .42, [.005, .005, .004]);
+  const cv = carveMat(null, 0, 0, 1, 1, .6, [.005, .005, .004], 1);
   const carve = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), cv.mat);
   carve.visible = false; carve.receiveShadow = true; scene.add(carve);
   CONTACT.carve = { mesh: carve, U: cv.U, tex: null, layout: null };
@@ -1980,29 +1992,150 @@ const visorMat = new THREE.ShaderMaterial({
     float edge = max(smoothstep(.72, .9, m), 1. - smoothstep(.012, .04, h.y - helmCut(h)));
     gl_FragColor = vec4(mix(c, vec3(.05, .06, .065), edge), 1.); }`,
 });
-// cape cloth: toon-shaded, double sided; the hem sways, trails behind him when he moves and gathers up when he sits.
-// U: { uTime, uSpeed, uSit } uniforms (one set per figure); aD = drop below the shoulders, aA = angle around the body
-function capeMat(U, k) {
-  const m = illo(0xeeebe4, .24, .12); m.side = THREE.DoubleSide;
-  const base = m.onBeforeCompile, K = k.toFixed(4);
-  m.onBeforeCompile = s => {
-    base(s); Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', `#include <common>
-        attribute float aD, aA; uniform float uTime, uSpeed, uSit;`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float cw = aD * aD;
-        transformed.z -= cw * (uSpeed * .09 + .02) * ${K};
-        transformed.y += cw * uSpeed * .035 * ${K};
-        transformed.x += sin(uTime * 1.6 + aA * 2.1 + aD * 3.) * .025 * aD * ${K};
-        transformed.z += sin(uTime * 1.3 + aA * 1.7 + aD * 4.) * .02 * aD * ${K};
-        transformed.y += aD * uSit * .28 * ${K}; transformed.z -= aD * uSit * .16 * ${K};`);
+// cape cloth: toon-shaded, double sided. Its shape is simulated (clothCape below), not animated in a shader.
+const capeMat = () => { const m = illo(0xeeebe4, .24, .12); m.side = THREE.DoubleSide; return m; };
+let heroCape = null; // the hero's cape simulation (set once he is built)
+/* Cape physics: a soft Verlet cloth simulated in world space.
+   - the top rows (down to the glowing clasp) are pinned to the shoulders (Spine2); everything below hangs free
+   - weight and inertia: it swings when he starts, stops and turns, and keeps swinging a moment after
+   - air pushes on the cloth's face (drag along its normal), so it billows and lifts behind him as he moves
+   - soft bending, so it folds and creases over his back, legs and arms instead of keeping a stiff shell shape
+   - tethers stop it stretching; collisions (with friction) round torso, hips, arms and legs; the floor
+   - a gusty breeze with ripples; seated it eases into the gathered shape (there is no sofa collider)
+   grid: (NA + 1) x (NV + 1) vertices, q = i * (NV + 1) + j; W: rest positions (rest-pose space), G: gathered for
+   sitting; v: 0 at the shoulders → 1 at the hem; drop: metres below the shoulders; colliders: [boneA, boneB, r]. */
+function clothCape({ mesh, anchor, NA, NV, W, G, v, ang, drop, colliders }) {
+  const n = W.length / 3, R = NV + 1, geo = mesh.geometry, P = geo.attributes.position;
+  const x = new Float32Array(n * 3), px = new Float32Array(n * 3), tg = new Float32Array(n * 3), tg0 = new Float32Array(n * 3);
+  const nr = new Float32Array(n * 3), loc = new Float32Array(n * 3), gat = new Float32Array(n * 3);
+  const im = new Float32Array(n), keep = new Float32Array(n), teth = new Int32Array(n), tethL = new Float32Array(n);
+  const inv = new THREE.Matrix4().copy(anchor.matrixWorld).invert(), tmp = new V3();
+  const PIN = .17; // pinned down to here (the clasp sits at .16)
+  let jPin = 0; while ((jPin + 1) / NV <= PIN) jPin++;
+  const dist = (A, a, b) => Math.hypot(A[a * 3] - A[b * 3], A[a * 3 + 1] - A[b * 3 + 1], A[a * 3 + 2] - A[b * 3 + 2]);
+  for (let q = 0; q < n; q++) {
+    tmp.fromArray(W, q * 3).applyMatrix4(inv).toArray(loc, q * 3);
+    tmp.fromArray(G, q * 3).applyMatrix4(inv).toArray(gat, q * 3);
+    im[q] = v[q] <= PIN ? 0 : 1;
+    // only a faint memory of the tailored shape (firmer just under the shoulders), so the cloth moves freely
+    keep[q] = .25 * (1 - ss(PIN, .32, v[q])) + .0012;
+    // tether: no further from its column's last pinned vertex than the cloth between them allows
+    const i = Math.floor(q / R), j = q % R, a = i * R + jPin;
+    teth[q] = a; let L = 0; for (let jj = jPin; jj < j; jj++) L += dist(W, i * R + jj, i * R + jj + 1); tethL[q] = L * 1.03;
+  }
+  // constraints: structure (stiff), shear and bending (soft, so it folds and creases)
+  const cA = [], cB = [], cL = [], cS = [];
+  const link = (i0, j0, i1, j1, s) => {
+    if (i1 > NA || j1 > NV || j1 < 0) return;
+    const a = i0 * R + j0, b = i1 * R + j1; if (!im[a] && !im[b]) return;
+    cA.push(a); cB.push(b); cS.push(s); cL.push(dist(W, a, b));
   };
-  m.customProgramCacheKey = () => 'cape';
-  return m;
+  for (let i = 0; i <= NA; i++) for (let j = 0; j <= NV; j++) {
+    link(i, j, i, j + 1, 1); link(i, j, i + 1, j, 1);
+    link(i, j, i + 1, j + 1, .25); link(i, j + 1, i + 1, j, .25);
+    link(i, j, i, j + 2, .1); link(i, j, i + 2, j, .1);
+  }
+  const C = { a: Int32Array.from(cA), b: Int32Array.from(cB), l: Float32Array.from(cL), s: Float32Array.from(cS) };
+  const col = colliders.map(([a, b, r]) => ({ a, b, r, A: new V3(), B: new V3() }));
+  const lastA = new V3(), toMan = new THREE.Matrix4();
+  let fresh = true;
+  const ITER = LOW ? 4 : 6, GRAV = -9.8, MARGIN = .014;
+  const AIR_N = 2.4, AIR_T = .12, DAMP = .996; // drag on the face / along it; general velocity damping per 1/120 s
+  const FRICTION = .35; // share of a touching vertex's sliding speed lost against his body
+  // per-vertex cloth normal from its grid neighbours (world space)
+  function normals() {
+    for (let i = 0; i <= NA; i++) for (let j = 0; j <= NV; j++) {
+      const l = (Math.max(0, i - 1) * R + j) * 3, r = (Math.min(NA, i + 1) * R + j) * 3;
+      const u = (i * R + Math.max(0, j - 1)) * 3, d = (i * R + Math.min(NV, j + 1)) * 3, o = (i * R + j) * 3;
+      const ax = x[r] - x[l], ay = x[r + 1] - x[l + 1], az = x[r + 2] - x[l + 2];
+      const bx = x[d] - x[u], by = x[d + 1] - x[u + 1], bz = x[d + 2] - x[u + 2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx; const m = Math.hypot(nx, ny, nz) || 1;
+      nr[o] = nx / m; nr[o + 1] = ny / m; nr[o + 2] = nz / m;
+    }
+  }
+  function collide(q) {
+    const o = q * 3;
+    let X = x[o], Y = x[o + 1], Z = x[o + 2], hit = false;
+    for (const c of col) {
+      const ax = c.A.x, ay = c.A.y, az = c.A.z, bx = c.B.x - ax, by = c.B.y - ay, bz = c.B.z - az;
+      const bb = bx * bx + by * by + bz * bz;
+      const t = bb > 1e-8 ? clamp(((X - ax) * bx + (Y - ay) * by + (Z - az) * bz) / bb) : 0;
+      const dx = X - (ax + bx * t), dy = Y - (ay + by * t), dz = Z - (az + bz * t), d2 = dx * dx + dy * dy + dz * dz, r = c.r + MARGIN;
+      if (d2 < r * r && d2 > 1e-10) { const f = r / Math.sqrt(d2); X = ax + bx * t + dx * f; Y = ay + by * t + dy * f; Z = az + bz * t + dz * f; hit = true; }
+    }
+    if (Y < .008) { Y = .008; hit = true; } // the floor
+    x[o] = X; x[o + 1] = Y; x[o + 2] = Z;
+    if (hit) for (let e = 0; e < 3; e++) px[o + e] += (x[o + e] - px[o + e]) * FRICTION;
+  }
+  return {
+    // dt: frame time, time: clock (for the breeze), sit: 0 standing → 1 seated
+    step(dt, time, sit) {
+      if (!mesh.parent?.visible) { fresh = true; return; }
+      mesh.parent.updateMatrixWorld(true);
+      const M = anchor.matrixWorld;
+      tg0.set(tg);
+      for (let o = 0; o < n * 3; o += 3) {
+        tmp.set(lerp(loc[o], gat[o], sit), lerp(loc[o + 1], gat[o + 1], sit), lerp(loc[o + 2], gat[o + 2], sit)).applyMatrix4(M);
+        tg[o] = tmp.x; tg[o + 1] = tmp.y; tg[o + 2] = tmp.z;
+      }
+      for (const c of col) { c.A.setFromMatrixPosition(c.a.matrixWorld); c.B.setFromMatrixPosition(c.b.matrixWorld); }
+      // first frame, or he jumped (teleport, back from hiding): start the cloth at rest where he is
+      tmp.setFromMatrixPosition(M);
+      if (fresh || tmp.distanceToSquared(lastA) > .36) { x.set(tg); px.set(tg); tg0.set(tg); fresh = false; }
+      lastA.copy(tmp);
+      if (dt > 0) {
+        const S = clamp(Math.ceil(dt * 120), 1, 4), h = dt / S, h2 = h * h, damp = Math.pow(DAMP, h * 120), sitHold = .3 * sit;
+        // a gusty breeze (world space), slowly turning
+        const gust = .35 + .65 * Math.max(0, Math.sin(time * .41) * Math.sin(time * .23 + 1.3)), wa = time * .07;
+        const WX = Math.cos(wa) * .9 * gust, WZ = Math.sin(wa) * .5 * gust;
+        for (let s = 1; s <= S; s++) {
+          const f = s / S;
+          normals();
+          for (let q = 0, o = 0; q < n; q++, o += 3) {
+            const Tx = lerp(tg0[o], tg[o], f), Ty = lerp(tg0[o + 1], tg[o + 1], f), Tz = lerp(tg0[o + 2], tg[o + 2], f);
+            if (!im[q]) { x[o] = Tx; x[o + 1] = Ty; x[o + 2] = Tz; continue; }
+            const d = drop[q], a = ang[q];
+            // velocity, and the air relative to the cloth (breeze plus small ripples travelling down it)
+            const vx = (x[o] - px[o]) / h, vy = (x[o + 1] - px[o + 1]) / h, vz = (x[o + 2] - px[o + 2]) / h;
+            const rip = Math.sin(time * 2.7 + a * 3.1 - d * 6) * .35 * gust;
+            const rx = vx - WX - rip * Math.cos(a), ry = vy - rip * .3, rz = vz - WZ + rip * Math.sin(a);
+            const N0 = nr[o], N1 = nr[o + 1], N2 = nr[o + 2], vn = rx * N0 + ry * N1 + rz * N2;
+            const ax = -AIR_N * vn * N0 - AIR_T * (rx - vn * N0);
+            const ay = -AIR_N * vn * N1 - AIR_T * (ry - vn * N1) + GRAV;
+            const az = -AIR_N * vn * N2 - AIR_T * (rz - vn * N2);
+            const cx = x[o], cy = x[o + 1], cz = x[o + 2];
+            x[o] = cx + (cx - px[o]) * damp + ax * h2; x[o + 1] = cy + (cy - px[o + 1]) * damp + ay * h2; x[o + 2] = cz + (cz - px[o + 2]) * damp + az * h2;
+            px[o] = cx; px[o + 1] = cy; px[o + 2] = cz;
+            const w = Math.min(1, keep[q] + sitHold);
+            x[o] += (Tx - x[o]) * w; x[o + 1] += (Ty - x[o + 1]) * w; x[o + 2] += (Tz - x[o + 2]) * w;
+          }
+          for (let it = 0; it < ITER; it++) {
+            for (let c = 0; c < C.a.length; c++) {
+              const a = C.a[c] * 3, b = C.b[c] * 3, wa = im[C.a[c]], wb = im[C.b[c]];
+              const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
+              if (l < 1e-9) continue;
+              const kk = (l - C.l[c]) / (l * (wa + wb)) * C.s[c];
+              x[a] += dx * kk * wa; x[a + 1] += dy * kk * wa; x[a + 2] += dz * kk * wa;
+              x[b] -= dx * kk * wb; x[b + 1] -= dy * kk * wb; x[b + 2] -= dz * kk * wb;
+            }
+            // tethers (no stretching however hard it's pulled), then push out of his body
+            for (let q = 0, o = 0; q < n; q++, o += 3) {
+              if (!im[q]) continue;
+              const t = teth[q] * 3, dx = x[o] - x[t], dy = x[o + 1] - x[t + 1], dz = x[o + 2] - x[t + 2], l = Math.hypot(dx, dy, dz);
+              if (l > tethL[q]) { const f = tethL[q] / l; x[o] = x[t] + dx * f; x[o + 1] = x[t + 1] + dy * f; x[o + 2] = x[t + 2] + dz * f; }
+              collide(q);
+            }
+          }
+        }
+      }
+      // write back in the parent's (man's) space, so the mesh stays part of him (clipping, dust sampling)
+      toMan.copy(mesh.parent.matrixWorld).invert();
+      const arr = P.array;
+      for (let o = 0; o < n * 3; o += 3) { tmp.set(x[o], x[o + 1], x[o + 2]).applyMatrix4(toMan); arr[o] = tmp.x; arr[o + 1] = tmp.y; arr[o + 2] = tmp.z; }
+      P.needsUpdate = true; geo.computeVertexNormals();
+    },
+  };
 }
-const capeU = () => ({ uTime: { value: 0 }, uSpeed: { value: 0 }, uSit: { value: 0 } });
-const HERO_CAPE = capeU(), capes = [HERO_CAPE];
 /* shorter legs: the Xbot's legs are long for the astronaut's big helmet and armour, so the thigh and shin bones are cut to
    LEG of their length, in the rest pose and in every clip (each bone has its own position track there), and the hips
    come down by what the legs lost so his feet stay on the floor (their bob and sway scale with the legs). The seated
@@ -2029,10 +2162,11 @@ function shortenLegs(root, clips) {
       v[i] = rest.x + (v[i] - rest.x) * LEG; v[i + 1] = c + (v[i + 1] - c) * LEG; v[i + 2] = rest.z + (v[i + 2] - rest.z) * LEG;
     }
   }
-  // seated: thighs tipped up by th, knees bent by kn (the shins hang at th - kn); the hips drop onto the seat
+  // seated: thighs tipped up by th, knees bent by kn (the shins hang at th - kn). The pose keeps its near-level
+  // thighs (tipping them down to reach the floor drove the knees into the seat); the shorter legs put his hips lower
+  // by what the hip-to-ankle height lost, and the sofa's seat is built that much lower and shallower (SEAT_LOWER)
   const shinA = SIT.th - SIT.kn, E0 = thigh * Math.cos(SIT.th) + shin * Math.cos(shinA);
-  const th = Math.acos(clamp((E0 / LEG - shin * Math.cos(shinA)) / thigh, -1, 1));
-  Object.assign(SIT, { drop: SIT.drop - lost, th, kn: th - shinA });
+  SIT.drop = SIT.drop - lost + (1 - LEG) * E0;
   // crouch over the table: bending the legs (PT.th / PT.sh) lifts the feet and crDrop lowers him to put them back down;
   // the shorter legs lift them less, so he drops less (the feet keep the clearance they had)
   const lift = thigh + shin - thigh * Math.cos(PT.th) - shin * Math.cos(PT.th + PT.sh);
@@ -2195,9 +2329,28 @@ function buildAstronaut(root, { k, cape: capeK = 1 }) {
   for (let i = 0; i <= NA; i++) for (let j = 0; j <= NV; j++) { const c = capeAt(i, j / NV); pos.push(c.p.x, c.p.y, c.p.z); aD.push(c.d); aA.push(c.a); }
   for (let i = 0; i < NA; i++) for (let j = 0; j < NV; j++) { const q = i * (NV + 1) + j, w = q + NV + 1; idx.push(q, w, q + 1, w, w + 1, q + 1); }
   cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  cg.setAttribute('aD', new THREE.Float32BufferAttribute(aD, 1)); cg.setAttribute('aA', new THREE.Float32BufferAttribute(aA, 1));
   cg.setIndex(idx); cg.computeVertexNormals();
-  const cape = put('Spine2', cg, capeMat(HERO_CAPE, k), cTop); cape.name = 'cape'; cape.userData.k = k;
+  // simulated cloth (clothCape): lives in man's space, its vertices rewritten every frame. W: rest positions
+  // (rest-pose space); G: the same gathered up for sitting (hem lifted and tucked back)
+  const W = new Float32Array(pos.length), G = new Float32Array(pos.length), vs = new Float32Array(aD.length);
+  for (let q = 0; q < aD.length; q++) {
+    const o = q * 3, w = cTop.clone().add(new V3(pos[o], pos[o + 1], pos[o + 2])), d = aD[q] * k;
+    W[o] = w.x; W[o + 1] = w.y; W[o + 2] = w.z; G[o] = w.x; G[o + 1] = w.y + d * .28; G[o + 2] = w.z - d * .16;
+    vs[q] = (q % (NV + 1)) / NV; aD[q] = d;
+  }
+  const cape = new THREE.Mesh(cg, capeMat()); cape.name = 'cape'; cape.userData.k = k;
+  cape.castShadow = true; cape.frustumCulled = false; man.add(cape);
+  const cap = (a, b, r) => [J(a), J(b), r * k];
+  heroCape = clothCape({
+    mesh: cape, anchor: J('Spine2'), NA, NV, W, G, v: vs, ang: Float32Array.from(aA), drop: Float32Array.from(aD),
+    colliders: [
+      cap('Hips', 'Neck', .135), cap('Hips', 'Hips', .145),
+      cap('LeftUpLeg', 'LeftLeg', .088), cap('RightUpLeg', 'RightLeg', .088),
+      cap('LeftLeg', 'LeftFoot', .066), cap('RightLeg', 'RightFoot', .066),
+      cap('LeftArm', 'LeftForeArm', .07), cap('RightArm', 'RightForeArm', .07),
+      cap('LeftForeArm', 'LeftHand', .056), cap('RightForeArm', 'RightHand', .056),
+    ],
+  });
   // glowing disc pinned to the cape at the front of the right shoulder
   { const c = capeAt(Math.round(NA * .95), .16), n = new V3(Math.sin(c.a), 0, Math.cos(c.a)), p = cTop.clone().add(c.p).addScaledVector(n, .012 * k);
     put('Spine2', new THREE.TorusGeometry(.03 * k, .008 * k, 8, 24), C.mech, p, Q(FWD, n), null, false);
@@ -2212,7 +2365,7 @@ function shell(len, rA, rB, arc = Math.PI * 2, c = 0, h = 1) {
   return new THREE.LatheGeometry(pts, Math.max(6, Math.round(22 * arc / (Math.PI * 2))), c - arc / 2, arc);
 }
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // meshopt-compressed
-loadGLB(gltf, `${assetBase}/Xbot.glb`).then(B => {
+trackLoad(loadGLB(gltf, `${assetBase}/Xbot.glb`), 'xbot').then(B => {
   if (disposed) return;
   const root = B.scene;
   buildAstronaut(root, shortenLegs(root, B.animations));
@@ -2249,6 +2402,20 @@ loadGLB(gltf, `${assetBase}/Xbot.glb`).then(B => {
 /* ---------------- bridge to the React overlay ---------------- */
 // progress along the bottom track: the line starts at Home's stop and ends at Contact's
 const pct = x => clamp((x - ZONES[0].stop) / (ZONES.at(-1).stop - ZONES[0].stop));
+/* About: the corridor, the man (stopped on its centre line) and About's dot on the bottom track line up, like the
+   Projects door does with its (middle) dot. About's dot is off-centre, so the camera stays on his line and turns
+   just enough that the line x = stop lands under the dot. The track is measured (its width changes with the CSS
+   breakpoints); before the overlay exists it falls back to a centred min(440px, 34vw) track. */
+function aimAbout() {
+  const z = ZONES[4], c = z.cam, box = canvas.getBoundingClientRect();
+  const vw = box.width || window.innerWidth, vh = box.height || window.innerHeight;
+  const tr = canvas.ownerDocument.querySelector('.vdb-track')?.getBoundingClientRect();
+  const tw = tr?.width || Math.min(440, vw * .34), left = tr?.width ? tr.left - box.left : (vw - tw) / 2;
+  const ndc = clamp(((left + pct(z.stop) * tw) / vw) * 2 - 1, -.9, .9);
+  c.lx = -(c.oz - c.lz) * ndc * Math.tan(THREE.MathUtils.degToRad(42 / 2)) * (vw / vh);
+}
+aimAbout(); app.onResize(aimAbout);
+later(aimAbout, 0); // once the overlay (and its track) has mounted
 let active = -1;
 function setActive(i) { if (i === active) return; active = i; on.active?.(i); }
 
@@ -2792,7 +2959,7 @@ listen(window, 'keydown', e => {
   if (GALLERY.walking) {
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); GALLERY.step(1); }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); GALLERY.step(-1); }
-    if (e.key === 'Escape') { if (GALLERY.detailOpen) GALLERY.closeDetail(); else GALLERY.leave(); }
+    if (e.key === 'Escape') { if (GALLERY.detailOpen) GALLERY.closeDetail(); else GALLERY.exit(); }
     return;
   }
   if (hall) {
@@ -2866,6 +3033,8 @@ function enterStudio() {
 /* hover + click */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let hover = null;
 function pick() { return pickAt(null); }
+// false if the object or any of its parents is hidden
+function shownInScene(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
 // pick from a pointer position (touch has no hover, so pointerdown passes its own coordinates)
 function pickAt(px, py) {
   if (px == null) ndc.set(app.mouse.x, app.mouse.y);
@@ -2877,6 +3046,8 @@ function pickAt(px, py) {
   const h = ray.intersectObjects(hits, false).find(x => {
     const k = x.object.userData.kind;
     if (x.object.userData.lounge) return lounge;
+    // the Gallery's front half is hidden from the walkway (and its frames must not catch the pointer there)
+    if ((k === 'gphoto' || k === 'vault' || k === 'studio' || k === 'gdoor') && !shownInScene(x.object)) return false;
     return k === 'hall' ? !hall : k === 'role' ? lounge : k === 'photo' ? !inRoom() : k === 'social' ? CONTACT.k > .5 : true;
   });
   return h && h.distance < 40 ? h.object : null;
@@ -2894,6 +3065,11 @@ function click() {
   if (u.kind === 'screen' || u.kind === 'photo') on.lightbox?.(`${imgBase}/${u.img}.avif`);
   // a frame: from the walkway it starts the gallery walk at that frame; on the walk it opens its card, then full screen
   if (u.kind === 'gphoto') { const ph = GALLERY.clickFrame(u.slot); if (ph) on.lightbox?.(ph.url, ph.caption, ph.mark); }
+  // the Gallery's glass door: in through it (he walks over to it first from elsewhere)
+  if (u.kind === 'gdoor') {
+    if (Math.abs(M_.x - ZONES[5].stop) > 1.2) { goTo(5); galleryPending = true; return; }
+    GALLERY.enter();
+  }
   // the vault and the Studio door: he walks over first if he is not in the Gallery
   if (u.kind === 'vault' || u.kind === 'studio') {
     if (Math.abs(M_.x - ZONES[5].stop) > 6) return goTo(5);
@@ -2929,25 +3105,43 @@ function click() {
 }
 
 /* ---------------- loading / intro ---------------- */
-const loaded = { man: false, fonts: false };
+const loaded = { man: false, fonts: false, assets: false };
 let ready = false;
 let warming = false;
+/* real loading progress for the loading screen, reported as on.load(0..1) and never going backwards: downloads
+   (every texture, the astronaut's model and animations, the 3D letter font, the logo hologram and the web fonts,
+   all tracked by loadMgr) make up the first 80%, the warm-up below the last 20%; 1 only once ready */
+const WARM_STEPS = ZONES.length + 2;
+let assetsLoaded = 0, assetsTotal = 0, warmStep = 0, loadShown = 0;
+function reportLoad() {
+  if (disposed) return;
+  const p = ready ? 1 : Math.min(.99, (assetsTotal ? assetsLoaded / assetsTotal : 0) * .8 + (warmStep / WARM_STEPS) * .2);
+  if (p > loadShown) { loadShown = p; on.load?.(p); }
+}
+loadMgr.onProgress = (url, n, total) => { assetsLoaded = n; assetsTotal = total; reportLoad(); };
+const assetsIn = () => { if (!loaded.assets) { loaded.assets = true; progress(); } };
+loadMgr.onLoad = assetsIn;
+// a request that never settles (a stalled image on a bad connection) mustn't hold the loading screen forever
+later(assetsIn, 25000);
 function progress() {
-  if (!loaded.man || !loaded.fonts || ready || warming || disposed) return;
+  if (!loaded.man || !loaded.fonts || !loaded.assets || ready || warming || disposed) return;
   warming = true;
-  // hidden behind the loading counter: compile every shader and upload every texture now, then draw each room once
+  // hidden behind the loading screen: compile every shader and upload every texture now, then draw each room once
   // off-screen (one per frame, so the galaxy keeps moving), so walking out of the galaxy never stalls on first use
-  warmUp().catch(() => {}).then(() => { if (!disposed) { ready = true; on.ready?.(); } });
+  warmUp().catch(() => {}).then(() => { if (!disposed) { ready = true; reportLoad(); on.ready?.(); } });
 }
 async function warmUp() {
   const frame = () => new Promise(r => requestAnimationFrame(() => r()));
+  const step = () => { warmStep++; reportLoad(); };
   try { if (renderer.compileAsync) await renderer.compileAsync(scene, cam); else renderer.compile(scene, cam); } catch (e) { /* not fatal */ }
   if (disposed) return;
+  step();
   // the Contact camera search (~10^5 candidate framings) used to run on the first frame he neared Contact, a visible
-  // hitch mid-walk: solve it now, behind the loading counter
+  // hitch mid-walk: solve it now, behind the loading screen
   await frame();
   if (disposed) return;
   contactFit(cam.aspect);
+  step();
   if (startZone > 0) return;
   const rt = new THREE.WebGLRenderTarget(LOW ? 192 : 320, LOW ? 108 : 180), wc = cam.clone(), cfg = {};
   try {
@@ -2956,14 +3150,15 @@ async function warmUp() {
       const x = ZONES[i].stop; camCfg(x, cfg);
       wc.position.set(x + cfg.ox, cfg.oy, cfg.oz); wc.lookAt(x + cfg.lx, cfg.ly, cfg.lz); wc.updateMatrixWorld();
       renderer.setRenderTarget(rt); renderer.render(scene, wc); renderer.setRenderTarget(null);
+      step();
     }
   } finally { renderer.setRenderTarget(null); rt.dispose(); }
 }
-Promise.race([
+trackLoad(Promise.race([
   // the stylesheet must be registered before document.fonts.load can fetch the faces
-  fontsReady.then(() => Promise.all(['300 120px Unbounded', '500 120px Unbounded', '300 120px "Inter Tight"', '400 120px "Inter Tight"', '400 64px "IBM Plex Mono"', '500 90px "IBM Plex Mono"'].map(f => document.fonts.load(f)))),
+  fontsReady.then(() => Promise.all(['300 120px "Rethink Sans"', '500 120px "Rethink Sans"', '300 120px "Rethink Sans"', '400 120px "Rethink Sans"', '400 64px "Rethink Sans"', '500 90px "Rethink Sans"'].map(f => document.fonts.load(f)))),
   new Promise(r => later(r, 6000)),
-]).catch(() => {}).then(() => {
+]).catch(() => {}), 'web-fonts').then(() => {
   if (disposed) return;
   signs.forEach(s => s.userData.draw()); // redraw sign textures with the real fonts
   loaded.fonts = true; progress();
@@ -3282,10 +3477,10 @@ app.onFrame(({ t, dt, mouse }) => {
       follow.time = ph * follow.getClip().duration;
     }
     mixer.update(dt);
-    for (const U of capes) U.uTime.value = t;
-    HERO_CAPE.uSpeed.value = damp(HERO_CAPE.uSpeed.value, Math.min(sp, 5), 3, dt); HERO_CAPE.uSit.value = sitE;
     const CP = ROOM.cup;
     if (bones) { man.updateMatrixWorld(); pose(sitE, cr, CP.h, cs); }
+    // the cape follows the final pose (clips + the pose layered on top)
+    heroCape?.step(dt, t, sitE);
     // the mug sits in his right palm once picked up (sliding there over the grab), and tips toward his visor to sip
     if (bones && CP.grab > 0) {
       bones.rHand.getWorldPosition(tmpV); bones.rMid.getWorldPosition(camTmp);
@@ -3501,7 +3696,7 @@ app.onFrame(({ t, dt, mouse }) => {
   {
     const L = ROOM.lamp; L.k = damp(L.k, L.on ? 1 : 0, 5, dt);
     const nd = 1 - .6 * napK; // (it dims while he naps)
-    L.light.intensity = 7 * L.k * nd; L.shade.material.emissiveIntensity = .04 + 1.26 * L.k * nd;
+    L.light.intensity = 3.5 * L.k * nd; L.shade.material.emissiveIntensity = .04 + .86 * L.k * nd;
     L.hit.userData.label = L.on ? 'Switch the lamp off' : 'Switch the lamp on';
     ROOM.sofaHit.userData.label = hall?.seated ? 'Stand up' : 'Sit on the sofa';
     ROOM.cup.hit.userData.label = ROOM.cup.state === 'held' ? 'Take a sip' : 'Have a coffee';
@@ -3667,7 +3862,15 @@ const api = {
     if (Math.abs(M_.x - ZONES[5].stop) > 1.2) { goTo(5); galleryPending = true; return; }
     GALLERY.enter();
   },
-  galleryLeave: () => GALLERY.leave(),
+  galleryLeave: () => GALLERY.exit(),
+  // the list view: the hung frames, a frame picked from it (into the walk, at its card), a stop picked on the minimap
+  galleryItems: () => GALLERY.items(),
+  galleryOpen: slot => {
+    if (!started || entering || soul) return;
+    if (!GALLERY.walking && Math.abs(M_.x - ZONES[5].stop) > 1.2) { goTo(5); galleryPending = true; return; }
+    GALLERY.openSlot(slot);
+  },
+  galleryGo: k => GALLERY.goStop(k),
   galleryStep: d => GALLERY.step(d),
   galleryClose: () => GALLERY.closeDetail(),
   galleryVault: () => GALLERY.goVault(),
