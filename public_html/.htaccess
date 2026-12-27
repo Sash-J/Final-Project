@@ -6,6 +6,8 @@
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteCond %{REQUEST_URI} !^/\.well-known/
+  # A missing pre-gzipped model must 404 (the loader then fetches the plain .glb), not return index.html.
+  RewriteCond %{REQUEST_URI} !\.glb\.gz$
   RewriteRule . /index.html [L]
 </IfModule>
 
