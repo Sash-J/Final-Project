@@ -28,5 +28,8 @@ it("builds thumbnail URLs", () => {
 });
 
 it("default line-up is the three YouTube films", () => {
-  expect(SAMPLE_FILMS.map((f) => youTubeId(f.video_url))).toEqual(["hr_iTH7uNzs", "RrIWqsicsyY", "WYar9LPKMPE"]);
+  expect(SAMPLE_FILMS.map((f) => youTubeId(f.video_url))).toEqual([
+    "ijsbuhRAtZE", "4RjK_woE4MM", "RbyVEuYSVLU", "ok0DFMphhCU", "BX8CZUaI378", "xFYIvG7S2XA",
+    "vEffTJGY4_s", "W-ZYJkNO_Bs", "_PnpuZ23Tvs", "zoBqs_vLEK4", "ZslXVhpr_FI",
+  ]);
 });

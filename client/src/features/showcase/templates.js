@@ -109,7 +109,16 @@ export const slugify = (s) =>
 
 // Shown in the theatre when no films are published yet (YouTube music videos; posters come from YouTube's thumbnails).
 export const SAMPLE_FILMS = [
-  { title: "Game Wedha", artist: "WePlus · Piyath Rajapakse", video_url: "https://youtu.be/hr_iTH7uNzs" },
-  { title: "Ukula Natola", artist: "DILMIN ft. Apzi & SANUKA", video_url: "https://youtu.be/RrIWqsicsyY" },
-  { title: "Musawan", artist: "UMARIA", video_url: "https://youtu.be/WYar9LPKMPE" },
+  { title: "Vehaasa", artist: "Prabhasha Weerasinghe · Nipuni Herath", video_url: "https://youtu.be/ijsbuhRAtZE" },
+  { title: "Thani Tharuwe", artist: "A Ryan ft. POP PUNK", video_url: "https://youtu.be/4RjK_woE4MM" },
+  { title: "Thawa Innako", artist: "Shavindya Kariyawasam ft. Hashen Dulanjana", video_url: "https://youtu.be/RbyVEuYSVLU" },
+  { title: "Warshawe", artist: "Ayeshmantha x Shavindya Kariyawasam", video_url: "https://youtu.be/ok0DFMphhCU" },
+  { title: "Pray", artist: "Kao$ ft. ZanyInzane", video_url: "https://youtu.be/BX8CZUaI378" },
+  { title: "Pearl Of Asia", artist: "Kao$ ft. Master D", video_url: "https://youtu.be/xFYIvG7S2XA" },
+  { title: "Pemwanthiye", artist: "Piyath Rajapakse", video_url: "https://youtu.be/vEffTJGY4_s" },
+  { title: "Adare Wediwela", artist: "Piyath Rajapakse", video_url: "https://youtu.be/W-ZYJkNO_Bs" },
+  { title: "Maage Kathaawe", artist: "UMARIA", video_url: "https://youtu.be/_PnpuZ23Tvs" },
+  { title: "Ay Aarě", artist: "UMARIA", video_url: "https://youtu.be/zoBqs_vLEK4" },
+  // embedding is disabled by the uploader: the theatre falls back to a "Watch on YouTube" link
+  { title: "The Last Moment", artist: "Dhanith Sri", video_url: "https://youtu.be/ZslXVhpr_FI" },
 ].map((f) => ({ ...f, slug: null, poster_url: "", logline: "", year: null }));

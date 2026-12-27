@@ -160,42 +160,16 @@ describe("splash percentage", () => {
   });
 });
 
-describe("splash vortex hooks", () => {
-  afterEach(() => { delete window.__vdVortex; });
-
-  it("mounts the vortex on a fresh splash, starting from 0%, inside the logo stage", () => {
+describe("splash logo", () => {
+  it("shows the still logo inside the stage on a fresh splash, with no animation canvas", () => {
     document.body.innerHTML = "";
-    window.__vdVortex = { mount: jest.fn(), motion: jest.fn() };
     const { showSplash } = load();
     clock = 2000;
     showSplash();
-    expect(window.__vdVortex.mount).toHaveBeenCalledTimes(1);
-    const [root, m] = window.__vdVortex.mount.mock.calls[0];
-    expect(root.id).toBe("vd-splash");
-    expect(root.querySelector(".vd-splash-stage .vd-splash-logo")).not.toBeNull();
-    expect(m).toMatchObject({ from: 0, to: 0, dur: 0 });
-  });
-
-  it("passes every bar motion to the vortex, so both follow the same progress", () => {
-    window.localStorage.setItem("vd_load_ms", "4000");
-    mountSplash();
-    window.__vdVortex = { mount: jest.fn(), motion: jest.fn() };
-    const { showSplash, finishSplash } = load();
-    showSplash();
-    runTo(500);
-    expect(window.__vdVortex.motion).toHaveBeenCalled();
-    const glide = window.__vdVortex.motion.mock.calls.at(-1)[0];
-    expect(glide.to).toBe(99);
-    finishSplash();
-    const finish = window.__vdVortex.motion.mock.calls.at(-1)[0];
-    expect(finish).toMatchObject({ to: 100, ease: true });
-  });
-
-  it("keeps working when the vortex throws or isn't there", () => {
-    document.body.innerHTML = "";
-    window.__vdVortex = { mount: () => { throw new Error("no canvas"); }, motion: () => { throw new Error("no canvas"); } };
-    const { showSplash } = load();
-    expect(() => { showSplash(); runTo(300); }).not.toThrow();
-    expect(document.getElementById("vd-splash")).not.toBeNull();
+    const root = document.getElementById("vd-splash");
+    const logo = root.querySelector(".vd-splash-stage .vd-splash-logo");
+    expect(logo).not.toBeNull();
+    expect(logo.getAttribute("src")).toMatch(/\/logo\.avif$/);
+    expect(root.querySelector("canvas")).toBeNull();
   });
 });

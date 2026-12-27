@@ -105,9 +105,10 @@ export function loadLogoMark(url, { low = false } = {}) {
 }
 
 /* one hologram's material. Uniforms: uT (time), uForm (0 dust … 1 the mark), uSize (bead size, world units at the
-   object's scale), uScale (half the target's height in px; set per render), uK (a per-hologram seed). */
-export function logoHoloMaterial(size, seed = 0) {
-  const U = { uT: { value: 0 }, uForm: { value: 0 }, uSize: { value: size }, uScale: { value: 500 }, uK: { value: seed } };
+   object's scale), uScale (half the target's height in px; set per render), uK (a per-hologram seed),
+   uGain (overall brightness: below ~.5 the beads stay under the bloom threshold). */
+export function logoHoloMaterial(size, seed = 0, gain = 1) {
+  const U = { uT: { value: 0 }, uForm: { value: 0 }, uSize: { value: size }, uScale: { value: 500 }, uK: { value: seed }, uGain: { value: gain } };
   const mat = new THREE.ShaderMaterial({
     uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
     vertexShader: `uniform float uT,uForm,uSize,uScale,uK;
@@ -136,7 +137,7 @@ export function logoHoloMaterial(size, seed = 0) {
         gl_PointSize=max(sz*projectionMatrix[1][1]*uScale/-mv.z,1.);
         vN=normalize(normalMatrix*n); vO=aO;
       }`,
-    fragmentShader: `uniform float uT,uK,uForm; varying vec3 vN; varying float vO, vY, vF;
+    fragmentShader: `uniform float uT,uK,uForm,uGain; varying vec3 vN; varying float vO, vY, vF;
       void main(){
         vec2 c=gl_PointCoord*2.-1.; float r2=dot(c,c); if(r2>1.) discard;
         vec3 b=vec3(c.x,-c.y,sqrt(1.-r2));                     // each bead is a tiny sphere
@@ -151,7 +152,7 @@ export function logoHoloMaterial(size, seed = 0) {
         col*=.65+.35*sin(vY*180.-uT*5.);
         col*=(.9+.1*sin(uT*23.+uK)*sin(uT*7.1+uK))*(1.-.6*step(.985,fract(sin(floor(uT*9.)+uK)*43758.5)));
         col*=.8+.2*b.z;
-        gl_FragColor=vec4(col*mix(.55,1.,vF)*.85,1.);
+        gl_FragColor=vec4(col*mix(.55,1.,vF)*.85*uGain,1.);
       }`,
   });
   return { mat, U };
