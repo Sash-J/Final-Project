@@ -169,7 +169,7 @@
 .vdb-gal-where { display: flex; align-items: center; gap: 14px; color: var(--vdb-mut); }
 .vdb-gal-where b { color: var(--vdb-ink); font-weight: 500; }
 /* the minimap: a radar-style plan of the rotunda (doorway at the bottom) */
-.vdb-gal-map { width: 76px; height: 76px; overflow: visible; border-radius: 50%; background: radial-gradient(circle, rgba(120, 170, 220, 0.08), rgba(8, 9, 11, 0.55) 70%); box-shadow: inset 0 0 0 1px rgba(236, 235, 231, 0.08); }
+.vdb-gal-map { width: 120px; height: 120px; overflow: visible; border-radius: 50%; background: radial-gradient(circle, rgba(120, 170, 220, 0.08), rgba(8, 9, 11, 0.55) 70%); box-shadow: inset 0 0 0 1px rgba(236, 235, 231, 0.08); }
 .vdb-gal-map-wall, .vdb-gal-map-done { fill: none; stroke-width: 1.4; stroke-linecap: round; }
 .vdb-gal-map-wall { stroke: var(--vdb-line); }
 .vdb-gal-map-done { stroke: var(--vdb-warm); stroke-dasharray: 100; transition: stroke-dashoffset 0.25s linear; filter: drop-shadow(0 0 2px rgba(255, 217, 160, 0.6)); }
@@ -280,7 +280,7 @@
   .vdb-gal-card.is-on { transform: none; }
   .vdb-gal-card h3 { font-size: 22px; margin-bottom: 10px; }
   .vdb-gal-card dt, .vdb-gal-card dd { padding: 8px 0; }
-  .vdb-gal-map { width: 60px; height: 60px; }
+  .vdb-gal-map { width: 84px; height: 84px; }
   .vdb-gal { align-items: flex-end; }
   .vdb-gal-acts { flex-direction: column; align-items: flex-end; gap: 8px; }
   .vdb-gal-acts .vdb-pill { padding: 9px 14px; }

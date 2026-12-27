@@ -521,7 +521,11 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
     index = (i + list.length) % list.length;
     refreshOled();
     on.select?.(index);
-    if (keepPlaying && mode === 'playing') { startFilm(); return; }
+    if (keepPlaying && mode === 'playing') {
+      // the old film's picture (or card) must not linger: show this film's card until its own picture arrives
+      swapTo = -1; screenMat.map = card(index); screenMat.needsUpdate = true;
+      startFilm(); return;
+    }
     swapTo = index;
     report(true);
   }

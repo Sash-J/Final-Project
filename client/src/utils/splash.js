@@ -14,11 +14,7 @@
    (Web Animations API) towards 99% at the current speed, so it keeps gliding even while the main thread is blocked
    (shader compiles, the scene's warm-up renders). JavaScript only re-aims that speed every few hundred ms so the
    bar meets the elapsed / total curve LEAD_MS ahead. It never goes backwards, holds at 99% until everything has
-   really loaded, then eases up to 100%.
-
-   The logo animation (the galactic vortex, defined inline in public/index.html as window.__vdVortex) follows the
-   same progress: every bar motion is passed to it, and it works out the percentage from the clock in a worker, so
-   it doesn't stall with the main thread either.
+   really loaded, then eases up to 100%. The logo itself is a still image (no animation).
 
    API: showSplash(), beginSplashWork(), setSplashWork(f), finishSplash(onDone?) (the landing: everything loaded),
    hideSplash() (any other page: nothing heavy to wait for). */
@@ -102,14 +98,7 @@ function build() {
   inner.append(stage, bar);
   root.appendChild(inner);
   document.body.appendChild(root);
-  // the galactic-vortex animation (defined inline in public/index.html), starting from 0%
-  try { window.__vdVortex?.mount(root, { from: 0, to: 0, start: now(), dur: 0 }); } catch (e) { /* keep the static logo */ }
   return root;
-}
-
-// tell the vortex where the bar is heading, so it follows the same progress
-function syncVortex() {
-  try { window.__vdVortex?.motion(S.m); } catch (e) { /* the vortex is decoration only */ }
 }
 
 // where the bar's current motion has it at time T
@@ -124,7 +113,6 @@ function valueAt(T) {
 // start a new motion from -> to over dur ms, on the compositor when the browser supports it
 function setMotion(s, from, to, dur, ease = false) {
   S.m = { from, to, start: now(), dur: Math.max(0, dur), ease };
-  syncVortex();
   if (S.anim) { try { S.anim.cancel(); } catch (e) { /* already gone */ } }
   S.anim = null;
   const bar = s.querySelector(".vd-splash-bar i");

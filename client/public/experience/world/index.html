@@ -45,7 +45,7 @@ header nav a:hover::after,header nav button.t:hover::after{transform:scaleX(1);t
 /* one set of controls per mode */
 .bts,.studioBar,.try,#sub{visibility:hidden;opacity:0;transition:opacity .6s,visibility 0s .6s}
 body.m-bts .bts,body.m-studio .studioBar,body.m-try .try,#sub.on{visibility:visible;opacity:1;transition:opacity .6s .15s,visibility 0s}
-body.focusing .studioBar,body.pov .studioBar{opacity:0;visibility:hidden}
+body.pov .studioBar{opacity:0;visibility:hidden}
 body.m-try #playBtn{visibility:hidden}
 
 /* try it yourself */
@@ -157,12 +157,10 @@ body.sound .snd i{animation:eq 1s ease-in-out infinite}
 @keyframes eq{0%,100%{height:3px}50%{height:14px}}
 .hints{position:absolute;right:clamp(20px,3vw,44px);top:50%;transform:translateY(-50%);display:grid;gap:10px;text-align:right;color:var(--dim);transition:opacity .6s}
 .hints b{color:var(--fg);font-weight:500}
-body.focusing .hints,body.pov .hints,body.pov .bar{opacity:0!important;pointer-events:none}
+body.pov .hints,body.pov .bar{opacity:0!important;pointer-events:none}
 
-.tag,.lab{position:fixed;left:0;top:0;z-index:9;pointer-events:none;white-space:nowrap;transition:opacity .4s}
-.tag .n,.lab .n{color:var(--warm)}
-.tag strong{display:block;font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:20px;letter-spacing:-.03em;text-transform:none;margin-top:6px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .6s cubic-bezier(.16,.84,.24,1)}
-.tag.hot strong{opacity:1;transform:none}
+.lab{position:fixed;left:0;top:0;z-index:9;pointer-events:none;white-space:nowrap;transition:opacity .4s}
+.lab .n{color:var(--warm)}
 .lab{padding-left:14px}
 .lab::before{content:"";position:absolute;left:0;top:50%;width:7px;height:7px;margin-top:-4px;border-radius:50%;border:1px solid var(--warm)}
 .lab.hot::before{background:var(--warm)}
@@ -199,15 +197,6 @@ body.pov .vf{opacity:1}
 .vf .out{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);pointer-events:auto}
 .vf .say{position:absolute;left:50%;top:calc(var(--lb) + 30px);transform:translateX(-50%);color:var(--dim)}
 
-/* focus overlay */
-.focus{position:fixed;inset:0;z-index:20;pointer-events:none;display:grid;align-content:end;padding:clamp(24px,4vw,60px);opacity:0;transition:opacity .8s;background:linear-gradient(transparent 55%,rgba(0,0,0,.7))}
-.focus.on{opacity:1;pointer-events:auto}
-.focus .k{color:var(--warm);margin-bottom:14px}
-.focus h2{font-family:"Rethink Sans", sans-serif;font-weight:300;font-size:clamp(44px,7vw,120px);line-height:.95;letter-spacing:-.05em;margin:0;transform:translateY(30px);transition:transform 1.2s cubic-bezier(.16,.84,.24,1)}
-.focus.on h2{transform:none}
-.focus p{max-width:46ch;color:var(--dim);margin:18px 0 0}
-.focus .cr{display:flex;gap:28px;margin-top:18px;color:var(--dim)}.focus .cr b{color:var(--fg);font-weight:500;display:block;margin-top:4px}
-.focus .row{display:flex;gap:12px;margin-top:26px;flex-wrap:wrap}
 
 /* intro */
 #intro{position:fixed;inset:0;z-index:50;display:grid;grid-template-rows:auto 1fr auto;padding:28px clamp(20px,3vw,44px);transition:opacity 1.6s;background:radial-gradient(circle at 50% 60%,rgba(0,0,0,.2),#000 70%)}
@@ -333,17 +322,10 @@ body.pov .vf{opacity:1}
   <button class="pill mono out" id="povOut">Step off the dolly</button>
 </div>
 
-<section class="focus" id="focus">
-  <div class="k mono" id="fK"></div>
-  <h2 id="fT"></h2>
-  <p id="fP"></p>
-  <div class="cr mono" id="fC"></div>
-  <div class="row"><button class="pill mono" id="fClose">Back to set</button></div>
-</section>
 <div class="cur" id="cur"><b></b><i></i><em id="curL"></em></div>
 
 <script type="module">
-import { THREE, createApp, loadTex, GLSL, FS_VERT, fsQuad, coverScale, clamp, easeIO, damp, lerp, LOW } from '../sites/core.js';
+import { THREE, createApp, GLSL, FS_VERT, fsQuad, coverScale, clamp, easeIO, damp, lerp, LOW } from '../sites/core.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -382,23 +364,8 @@ float snoise(vec3 v){
   return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
 }`;
 
-/* ---------------- loading ---------------- */
-const WORK = [
-  { img:'rotunda-oculus',  k:'01 · Music video', t:'Arrival',        p:'A concrete rotunda, one oculus and eleven hours of moving light, shot in a single day.', cr:[['Artist','The Quiet Hours'],['Role','Direction · Production'],['Year','2025']] },
-  { img:'hand-startrails', k:'02 · Music video', t:'Event Horizon',  p:'A hand the size of a mountain under star trails timed to 96 BPM.', cr:[['Artist','Mira Vale'],['Role','Direction · VFX'],['Year','2025']] },
-  { img:'monolith-stairs', k:'03 · Live set',    t:'Monolith',       p:'A fourteen-metre staircase built in-house, every step lit from the stems.', cr:[['Artist','Kasso'],['Role','Set build · Lighting'],['Year','2024']] },
-  { img:'screens-crowd',   k:'04 · Music video', t:'Afterimage',     p:'Ghosts on screens, with only the artist in focus.', cr:[['Artist','Sable'],['Role','Direction · Grade'],['Year','2025']], crop:1 },
-  { img:'fog-stage',       k:'05 · Short film',  t:'Static Bloom',   p:'A mountain made of fog on a theatre stage.', cr:[['Artist','Halden'],['Role','Production'],['Year','2024']] },
-  { img:'robot-arms',      k:'06 · Commercial',  t:'Assembly',       p:'Twin motion-control arms, one take, frame-accurate light.', cr:[['Client','Arkline'],['Role','Motion control'],['Year','2025']] },
-  { img:'kneeling-oculus', k:'07 · Music video', t:'Low Tide',       p:'Kneeling under a ring of white.', cr:[['Artist','Juno & The Wire'],['Role','Direction'],['Year','2024']] },
-  { img:'green-corridor',  k:'08 · Music video', t:'Vanishing Point',p:'Walk through the light and into the frame.', cr:[['Artist','Ravel Youth'],['Role','Direction · Production'],['Year','2025']] },
-];
-const countEl=document.getElementById('count'); let loaded=0; const total=WORK.length*2;
-const dl=new THREE.TextureLoader();
-const ld=u=>new Promise((r,j)=>dl.load(u,t=>{ t.colorSpace=THREE.NoColorSpace; t.minFilter=t.magFilter=THREE.LinearFilter; t.generateMipmaps=false; loaded++; r(t); },undefined,j));
-let shown=0; const ctr=setInterval(()=>{ const tg=Math.round(loaded/total*100); shown+=Math.max(0,Math.ceil((tg-shown)*.2)); countEl.textContent=String(Math.min(100,shown)).padStart(3,'0'); },40);
-const imgs=await Promise.all(WORK.map(w=>loadTex(`../sites/img/${w.img}.avif`).then(t=>{ loaded++; return t; })));
-const deps=await Promise.all(WORK.map(w=>ld(`../sites/depth/${w.img}.avif`)));
+/* ---------------- loading (the intro counter runs up once the scene is built, see "intro") ---------------- */
+const countEl=document.getElementById('count'); let shown=0;
 
 /* ---------------- sound: ambience + a 96 BPM playback track ---------------- */
 const BPM=96, SPB=60/BPM;
@@ -744,39 +711,6 @@ const cable=pts=>{ const c=new THREE.CatmullRomCurve3(pts.map(([x,z])=>new V3(x,
 [ [[-10.3,7.2],[-10.7,4.2],[-10.2,1.6],[-9,.7]], [[-10.3,7.6],[-8.6,6.7],[-7,5.2],[-6.1,4.5]],
   [[10.4,5.3],[10.8,3],[10.2,1.3],[9.1,.8]], [[10.35,5.6],[9.2,4.7],[8.1,3.9]], [[10.4,5.9],[8.6,6.6],[6.5,6.2]], [[10.45,6],[9.4,8.2],[7,8.95]] ].forEach(cable);
 
-/* ---------------- the work: a wall of client monitors at the side of the floor ---------------- */
-const panels=[], PW=1.2, PH=.675;
-const tags=document.getElementById('tags');
-const wallG=new THREE.Group(); wallG.position.set(-9.9,0,3.9); scene.add(wallG); wallG.lookAt(0,0,9.5);
-{ const W=4*(PW+.06);
-  [-1,1].forEach(s=>{ const x=s*(W/2+.06); box(.08,3,.08,M.black,x,1.5,-.06,wallG); box(.16,.04,.9,M.black,x,.06,-.06,wallG);
-    [-.4,.4].forEach(z=>cyl(.04,.04,.04,M.rubber,10,wallG).position.set(x,.03,z-.06)); });
-  box(W+.2,.06,.06,M.black,0,2.85,-.06,wallG); box(W+.2,.06,.06,M.black,0,.95,-.06,wallG); }
-WORK.forEach((w,i)=>{
-  const pivot=new THREE.Group(); pivot.position.set((i%4-1.5)*(PW+.06),2.25-Math.floor(i/4)*(PH+.06),0); wallG.add(pivot);
-  const asp=imgs[i].userData.aspect*(w.crop?1.05:1);
-  const U={ tImg:{value:imgs[i]}, tDep:{value:deps[i]}, uS:{value:coverScale(asp,PW/PH)}, uView:{value:new THREE.Vector2()}, uHover:{value:0}, uFocus:{value:0}, uTime:{value:0}, uCrop:{value:w.crop?1:0}, uHUV:{value:new THREE.Vector2(.5,.5)}, uBeat:{value:0} };
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(PW,PH,1,1),new THREE.ShaderMaterial({ uniforms:U,
-    vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader:`uniform sampler2D tImg,tDep; uniform vec2 uS,uView,uHUV; uniform float uHover,uFocus,uTime,uCrop,uBeat; varying vec2 vUv;
-      ${GLSL.noise} ${GLSL.util}
-      void main(){
-        vec2 uv=cover(vUv,uS); if(uCrop>.5) uv=uv*.92+vec2(.01,.08);
-        vec2 off=uView*.045; vec2 u2=uv; for(int i=0;i<6;i++){ u2=uv+off*(texture2D(tDep,u2).r-.45); }
-        vec3 c=texture2D(tImg,u2).rgb;
-        float l=lum(c); float on=max(uHover,uFocus);
-        c=mix(vec3(l)*vec3(.9,.95,1.05),c,.55+.45*on);
-        c*=.7+.3*on+uBeat*.2;
-        float hd=length((vUv-uHUV)*vec2(1.6,1.)); c+=c*smoothstep(.45,0.,hd)*uHover*.4;
-        float e=min(min(vUv.x,1.-vUv.x),min(vUv.y,1.-vUv.y)); c+=vec3(1.,.85,.62)*smoothstep(.007,0.,e)*uHover*1.2;
-        gl_FragColor=vec4(c,1.);
-      }` }));
-  m.userData.i=i; m.userData.kind='panel'; pivot.add(m);
-  box(PW+.05,PH+.05,.05,M.black,0,0,-.03,pivot);
-  const tag=document.createElement('div'); tag.className='tag mono'; tag.innerHTML=`<span class="n">${String(i+1).padStart(2,'0')}</span> · ${w.k.split('· ')[1]}<strong>${w.t}</strong>`; tags.appendChild(tag);
-  panels.push({ pivot, m, U, tag, h:0, tilt:new THREE.Vector2(), w, wp:pivot.getWorldPosition(new V3()) });
-});
-
 /* ---------------- playback speaker on a stand ---------------- */
 const speakers=[];
 { const g=new THREE.Group(); g.position.set(6.3,0,6.1); g.rotation.y=Math.atan2(-6.3,.2-6.1); scene.add(g);
@@ -1087,7 +1021,6 @@ const labs=[
   { o:rig, off:new V3(0,2.4,0), kind:'rig', html:'<span class="n">A-Cam</span> · Jimmy jib' },
   { o:pcG, off:new V3(0,2.05,-.2), kind:'pc', html:'<span class="n">Edit bay</span> · Final touches' },
   { o:speakers[0].g, off:new V3(0,2.7,0), kind:'speaker', html:'<span class="n">Playback</span> · 96 BPM' },
-  { o:wallG, off:new V3(0,3.2,0), kind:'panel', html:'<span class="n">Client monitors</span> · Our work' },
 ].map(l=>{ const el=document.createElement('div'); el.className='lab mono'; el.innerHTML=l.html; tagsEl.appendChild(el); return { ...l, el, h:0 }; });
 
 /* ---------------- gear guide: what each piece of kit is, and how a crew uses it on a shoot ----------------
@@ -1242,7 +1175,7 @@ GEAR_IDS.forEach(id=>{ const b=document.createElement('button'); b.type='button'
   b.onclick=()=>openGear(id,true); gearIdx.appendChild(b); });
 let gearAway=false, gearShow=null;   // the camera has gone over to a piece of gear (and a work light is on it)
 function gearFly(id){
-  if(mode!=='studio'||focus!==-1) return; const v=gearView(id,40,cam.aspect);
+  if(mode!=='studio') return; const v=gearView(id,40,cam.aspect);
   if(v.d&&v.d<2.2){ v.pos.sub(v.tgt).setLength(2.2).add(v.tgt); v.d=2.2; }   // never so close it loses its place on the set
   gearShow=id==='cyc'?null:{ id, c:v.tgt.clone(), lp:v.pos.clone().lerp(v.tgt,.4).add(new V3(0,.8,0)), li:10+(v.d||3)*2.5, ld:(v.d||6)*3 };
   // the card sits on the left, so frame the gear a little right of centre
@@ -1492,8 +1425,8 @@ function perfActor(A,P,s){
 /* ---------------- state ---------------- */
 const ray=new THREE.Raycaster(), ndc=new THREE.Vector2(), fp=new V3(), floorPlane=new THREE.Plane(new V3(0,1,0),0);
 const cur=document.getElementById('cur'), curL=document.getElementById('curL');
-let cx=innerWidth/2, cy=innerHeight/2, rx=cx, ry=cy, live=false, focus=-1, hover=null, hoverKind='', down=false, downAt=null, holdT=0;
-let lastFloor=new V3(), moved=0, pulse=0, houseK=1, lastHoverPanel=-1, lastKind='';
+let cx=innerWidth/2, cy=innerHeight/2, rx=cx, ry=cy, live=false, hoverKind='', down=false, downAt=null, holdT=0;
+let lastFloor=new V3(), moved=0, pulse=0, houseK=1, lastKind='';
 const attract=new V3(0,3,0);
 let playback=false, rolling=false, rollT=0, take=1, energy=0, beatPulse=0, lastBeat=-1, nextBeatAt=0, beatIdx=0;
 let povOn=false, povK=0, clapAng=0, clapT=0, wantClap=false, tcStart=0, slateOpen=false, clapClose=false;
@@ -1757,11 +1690,11 @@ function dirFeed(key){ dirPending=()=>{ dirU.uMode.value=1; dirU.uKey.value=key;
 showBTS(0,true);
 
 function goBTS(){
-  if(tryOn) endTry(); closePanel(); setPov(false); closeExit();
+  if(tryOn) endTry(); setPov(false); closeExit();
   setMode('bts'); showBTS(btsI); goShot(SHOT.bts(),2.4);
 }
 function enterStudio(){
-  if(tryOn) endTry(); closePanel(); closeExit();
+  if(tryOn) endTry(); closeExit();
   setMode('studio'); dirFeed(0); gearAway=false;
   goShot(SHOT.studio(),2.6,()=>{ controls.target.copy(camTgt); controls.update(); controls.enabled=true; });
 }
@@ -1893,7 +1826,7 @@ function renderLog(){
 
 function startTry(){
   if(!live) return;
-  closePanel(); setPov(false); closeExit();
+  setPov(false); closeExit();
   flow++; fast=false; speechCancel(); subOff();
   if(!tryOn) tryOn=true;
   learnOn=false; tryEls.root.classList.remove('learn'); tryEls.k.textContent='Try it yourself'; tryEls.root.setAttribute('aria-label','Try it yourself');
@@ -2272,7 +2205,7 @@ const runLesson=guard(async i=>{
 });
 
 /* ---------------- interaction ---------------- */
-const UI_SEL='a,button,input,label,.focus.on,.try,.bts,header,.studioBar,.gear';
+const UI_SEL='a,button,input,label,.try,.bts,header,.studioBar,.gear';
 addEventListener('pointermove',e=>{ cx=e.clientX; cy=e.clientY; ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1); moved=1; });
 addEventListener('pointerdown',e=>{
   if(!live||e.target.closest(UI_SEL)) return;
@@ -2286,7 +2219,6 @@ addEventListener('pointerup',e=>{
   if(mode==='bts'){ if(!click && Math.abs(dy)>40) btsStep(dy<0?1:-1); else if(click && hoverKind==='monitor') enterStudio(); return; }
   if(mode!=='studio') return;
   if(!click) return;
-  if(hoverKind==='panel') openPanel(hover);
   else if(hoverKind==='gear') openGear(hoverGear);
   else if(hoverKind==='slate') slateHitNow();
   else if(hoverKind==='speaker'){ setPlayback(!playback); S.whoosh(); }
@@ -2299,19 +2231,10 @@ addEventListener('wheel',e=>{
   const now=performance.now(); if(now-wheelLast>250) wheelAcc=0; wheelLast=now; wheelAcc+=e.deltaY;
   if(Math.abs(wheelAcc)>50 && now-wheelAt>700){ btsStep(Math.sign(wheelAcc)); wheelAt=now; wheelAcc=0; }
 },{ passive:true });
-function setPov(on){ if(on===povOn||focus!==-1||(on&&(mode!=='studio'||gearAway))) return; povOn=on; document.body.classList.toggle('pov',on); controls.enabled=!on&&mode==='studio'&&!shot; S.whoosh(); }
+function setPov(on){ if(on===povOn||(on&&(mode!=='studio'||gearAway))) return; povOn=on; document.body.classList.toggle('pov',on); controls.enabled=!on&&mode==='studio'&&!shot; S.whoosh(); }
 
-/* focus on a piece of work (the LED wall, in the free-look studio) */
-const fEl=document.getElementById('focus'); let camFrom=null, focusT=0;
-function openPanel(i){ if(focus>=0||povOn||mode!=='studio'||gearAway||shot) return; focus=i; const p=panels[i]; S.whoosh(); controls.enabled=false;
-  camFrom={ pos:basePos.clone(), tgt:controls.target.clone() };
-  document.getElementById('fK').textContent=p.w.k; document.getElementById('fT').textContent=p.w.t; document.getElementById('fP').textContent=p.w.p;
-  document.getElementById('fC').innerHTML=p.w.cr.map(([a,b])=>`<span>${a}<b>${b}</b></span>`).join('');
-  fEl.classList.add('on'); document.body.classList.add('focusing'); focusT=0; }
-function closePanel(){ if(focus<0) return; S.whoosh(); fEl.classList.remove('on'); document.body.classList.remove('focusing'); focus=-2; focusT=0; }
-document.getElementById('fClose').onclick=closePanel;
 addEventListener('keydown',e=>{
-  if(e.key==='Escape'){ closePanel(); setPov(false); closeExit(); closeGear(); }
+  if(e.key==='Escape'){ setPov(false); closeExit(); closeGear(); }
   if(!live||e.target.closest('input,textarea')) return;
   if(mode==='bts'){
     if(['ArrowDown','ArrowRight','PageDown'].includes(e.key)){ e.preventDefault(); btsStep(1); }
@@ -2342,7 +2265,6 @@ document.addEventListener('pointerover',e=>{ if(e.target.closest('a,button')) S.
 
 /* intro */
 const intro=document.getElementById('intro'); let introT=-1;
-clearInterval(ctr);
 (function fin(){ shown=Math.min(100,shown+Math.max(1,Math.ceil((100-shown)*.15))); countEl.textContent=String(shown).padStart(3,'0'); if(shown<100) requestAnimationFrame(fin); else intro.classList.add('ready'); })();
 function enter(s){ S.set(s); intro.classList.add('gone'); introT=0; S.whoosh(); tcStart=performance.now()/1000; }
 document.getElementById('enterSound').onclick=()=>enter(true);
@@ -2350,7 +2272,7 @@ document.getElementById('enterQuiet').onclick=()=>enter(false);
 
 /* ---------------- frame loop ---------------- */
 const tmpV=new V3(), tmpV2=new V3(), tmpQ=new THREE.Quaternion(), DOWN=new V3(0,-1,0), ART=new V3(0,2.1,0), headC=new THREE.Color();
-const hitList=[...gearHits,monScreen,slateHit,rigHit,pcHit,...speakers.map(s=>s.hit),...panels.map(p=>p.m)];
+const hitList=[...gearHits,monScreen,slateHit,rigHit,pcHit,...speakers.map(s=>s.hit)];
 const tcEl=document.getElementById('tc'), recTcEl=document.getElementById('recTc'), vfTcEl=document.getElementById('vfTc'), beatDot=document.getElementById('beatDot');
 const feedHide=[monScreen,sideMon,pcScreen,script], feedVis=[];
 let frame=0, ovTimer=0, pcTimer=0;
@@ -2359,21 +2281,11 @@ app.onFrame(({t,dt})=>{
   frame++;
   if(hasBase){ cam.position.copy(basePos); cam.quaternion.copy(baseQ); }
 
-  // ---- base camera: intro fly-in to the director's corner, scripted moves, panel focus, or orbit in the studio
+  // ---- base camera: intro fly-in to the director's corner, scripted moves or orbit in the studio
   if(introT>=0 && !live){ introT+=dt/4.2; const k=easeIO(Math.min(introT,1)), to=SHOT.studio();   // straight onto the set
     cam.position.lerpVectors(camStart,to.pos,k); camTgt.lerpVectors(ORIGIN_T,to.tgt,k); cam.lookAt(camTgt);
     if(introT>=1){ live=true; document.body.classList.add('live'); enterStudio(); } }
   else if(!live){ cam.position.set(Math.sin(t*.05)*30,22,Math.cos(t*.05)*30); cam.lookAt(0,2,0); }
-  else if(focus>=0){ focusT=Math.min(1,focusT+dt/1.4); const p=panels[focus], k=easeIO(focusT);
-    const n=tmpV.set(0,0,1).applyQuaternion(p.pivot.getWorldQuaternion(tmpQ));
-    const d=(PH/2)/Math.tan(THREE.MathUtils.degToRad(cam.fov/2))*1.18*Math.max(1,(PW/PH)/cam.aspect);
-    const to=p.wp.clone().addScaledVector(n,d);
-    cam.position.lerpVectors(camFrom.pos,to,k); controls.target.lerpVectors(camFrom.tgt,p.wp,k);
-    cam.position.x+=(ndc.x*.15)*k; cam.position.y+=(ndc.y*.1)*k; cam.lookAt(controls.target); }
-  else if(focus===-2){ focusT=Math.min(1,focusT+dt/1.2); const k=easeIO(focusT);
-    if(!camFrom.back) camFrom.back={ pos:cam.position.clone(), tgt:controls.target.clone() };
-    cam.position.lerpVectors(camFrom.back.pos,camFrom.pos,k); controls.target.lerpVectors(camFrom.back.tgt,camFrom.tgt,k); cam.lookAt(controls.target);
-    if(focusT>=1){ focus=-1; if(!povOn&&mode==='studio') controls.enabled=true; } }
   else if(shot){ shot.t=Math.min(1,shot.t+dt/shot.dur); const k=easeIO(shot.t);
     cam.position.lerpVectors(shot.from.pos,shot.to.pos,k); cam.position.y+=Math.sin(k*Math.PI)*shot.lift;
     camTgt.lerpVectors(shot.from.tgt,shot.to.tgt,k); camFov=lerp(shot.from.fov,shot.to.fov,k); cam.lookAt(camTgt);
@@ -2468,7 +2380,7 @@ app.onFrame(({t,dt})=>{
   // ---- render-pose: gentle parallax, and the look-through-the-lens blend
   const atPC=tryOn&&stage===3;
   parAk=damp(parAk,mode==='studio'?1:atPC?0:mode==='bts'?.35:.4,3,dt);
-  const parOn=live&&focus===-1&&!down&&!shot;
+  const parOn=live&&!down&&!shot;
   par.x=damp(par.x,parOn?ndc.x:0,2.2,dt); par.y=damp(par.y,parOn?ndc.y:0,2.2,dt);
   tmpV.set(1,0,0).applyQuaternion(baseQ); tmpV2.set(0,1,0).applyQuaternion(baseQ);
   cam.position.addScaledVector(tmpV,par.x*.32*parAk).addScaledVector(tmpV2,par.y*.18*parAk);
@@ -2479,25 +2391,24 @@ app.onFrame(({t,dt})=>{
   cam.updateMatrixWorld();
 
   // ---- raycast (the free-look studio has hot spots; the director's corner just the screen)
-  hover=null; hoverKind='';
-  if(live && focus===-1 && !povOn && !shot){
+  hoverKind='';
+  if(live && !povOn && !shot){
     ray.setFromCamera(ndc,cam);
     if(mode==='studio'){
       const h=ray.intersectObjects(hitList,false)[0];
       if(h){ hoverKind=h.object.userData.kind; attract.copy(h.point);
-        if(hoverKind==='panel'){ hover=h.object.userData.i; panels[hover].U.uHUV.value.copy(h.uv); }
-        else if(hoverKind==='gear') hoverGear=h.object.userData.gear; }
+        if(hoverKind==='gear') hoverGear=h.object.userData.gear; }
       else if(ray.ray.intersectPlane(floorPlane,fp) && fp.length()<16){ hoverKind='floor'; attract.copy(fp).setY(.8); }
     } else if(mode==='bts' && ray.intersectObject(monScreen,false).length) hoverKind='monitor';
   }
-  if((hover!==lastHoverPanel && hover!=null)||(hoverKind!==lastKind && hoverKind && hoverKind!=='floor'&&hoverKind!=='panel')||(hoverKind==='gear'&&lastKind==='gear'&&hoverGear!==lastGear)) S.tick();
-  lastHoverPanel=hover; lastKind=hoverKind; lastGear=hoverKind==='gear'?hoverGear:null; moved=0;
+  if((hoverKind!==lastKind && hoverKind && hoverKind!=='floor')||(hoverKind==='gear'&&lastKind==='gear'&&hoverGear!==lastGear)) S.tick();
+  lastKind=hoverKind; lastGear=hoverKind==='gear'?hoverGear:null; moved=0;
   if(down) holdT+=dt;
 
   // ---- cursor
   rx=damp(rx,cx,16,dt); ry=damp(ry,cy,16,dt); cur.style.transform=`translate(${rx}px,${ry}px)`; cur.querySelector('i').style.transform=`translate(${cx-rx}px,${cy-ry}px)`;
   const label=povOn?'Step off':mode==='bts'?(hoverKind==='monitor'?'Step onto the set':''):mode==='studio'
-    ?({ gear:'What is it?', panel:'Open', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'BTS reel', rig:'Look through', pc:'Edit bay', floor:'' }[hoverKind] || (focus<0?'Drag':'')):'';
+    ?({ gear:'What is it?', slate:rolling?'Cut!':'Action!', speaker:playback?'Stop playback':'Playback', monitor:'BTS reel', rig:'Look through', pc:'Edit bay', floor:'' }[hoverKind] || 'Drag'):'';
   curL.textContent=label; cur.classList.toggle('big',!!hoverKind && hoverKind!=='floor');
 
   // ---- the house rig: work light on the floor between setups, dimmed for a take so the scene's own lights read
@@ -2510,16 +2421,7 @@ app.onFrame(({t,dt})=>{
   speakers.forEach(s=>{ s.kick=(s.kick||0)*Math.exp(-14*dt); s.cones.forEach((c,j)=>{ const p=(j===0?.07:.035)*s.kick*energy; c.c.position.z=c.z+p; c.cap.position.z=c.z-c.r*.12+p; }); });
 
   // ---- LED wall + labels (free-look studio only)
-  const tagsOn=live&&focus===-1&&!povOn&&mode==='studio'&&!shot;
-  panels.forEach((p,i)=>{ const hot=hover===i||focus===i; p.h=damp(p.h,hot?1:0,6,dt); p.U.uHover.value=p.h; p.U.uFocus.value=damp(p.U.uFocus.value,focus===i?1:0,4,dt); p.U.uTime.value=t;
-    p.U.uBeat.value=beatOn?beatPulse*((beatN+i)%2?1:.35):0;
-    const lc=p.pivot.worldToLocal(cam.position.clone()); p.U.uView.value.set(clamp(lc.x/lc.z,-1.5,1.5),clamp(lc.y/lc.z,-1,1));
-    const hu=p.U.uHUV.value; p.tilt.x=damp(p.tilt.x,hover===i?(hu.y-.5)*-.3:0,6,dt); p.tilt.y=damp(p.tilt.y,hover===i?(hu.x-.5)*.35:0,6,dt);
-    p.m.rotation.set(p.tilt.x,p.tilt.y,0); p.m.position.z=p.h*.06;
-    tmpV.set(-PW/2,PH/2+.2,0).applyMatrix4(p.pivot.matrixWorld).project(cam);
-    const facing=tmpV.z<1 && Math.abs(tmpV.x)<1.1 && Math.abs(tmpV.y)<1.1;
-    p.tag.style.transform=`translate(${(tmpV.x*.5+.5)*innerWidth}px,${(-tmpV.y*.5+.5)*innerHeight-30}px)`;
-    p.tag.style.opacity=(facing&&tagsOn)?Math.min(1,p.h*1.4).toFixed(3):0; p.tag.classList.toggle('hot',hover===i); });
+  const tagsOn=live&&!povOn&&mode==='studio'&&!shot;
   labs.forEach(l=>{ l.h=damp(l.h,hoverKind===l.kind?1:0,8,dt); tmpV.copy(l.off).applyMatrix4(l.o.matrixWorld).project(cam);
     const vis=tmpV.z<1&&Math.abs(tmpV.x)<1.05&&Math.abs(tmpV.y)<1.05;
     l.el.style.transform=`translate(${(tmpV.x*.5+.5)*innerWidth}px,${(-tmpV.y*.5+.5)*innerHeight}px)`; l.el.style.opacity=(vis&&tagsOn)?(.5+l.h*.5):0; l.el.classList.toggle('hot',l.h>.5); });
@@ -2575,7 +2477,7 @@ app.onFrame(({t,dt})=>{
 });
 app.start();
 if(new URLSearchParams(location.search).has('debug')) window.__w={ cam, controls, renderer, scene, floor, app, WASH, GEAR, openGear, gearView, gearPics, NPC, GS, jib, dirU, pcU, LIGHTS, PRESETS, PLATES, plateVids, post, takes, thumbs, slateBoard, script, cineCam, acIn, acOut, shotAt, poseJib, walkAt, aimXZ, WALK, TALENT, get P(){ return P; }, get exportFile(){ return exportFile; }, startTry, selectScene, roll, startLearn, runLesson, learnMenu, LESSONS, get learnOn(){ return learnOn; }, rehearse, postFlow, doExport, goBTS, enterStudio,
-  setFast:v=>{ fast=v; }, get state(){ return { mode, stage, tryOn, takeT, playback, rolling, rehearsing, take, povOn, focus, hoverKind, gs:GS.k, P:P&&P.name, plateI, acHold, cast:Object.keys(NPC).filter(k=>NPC[k]) }; } };
+  setFast:v=>{ fast=v; }, get state(){ return { mode, stage, tryOn, takeT, playback, rolling, rehearsing, take, povOn, hoverKind, gs:GS.k, P:P&&P.name, plateI, acHold, cast:Object.keys(NPC).filter(k=>NPC[k]) }; } };
 </script>
 </body>
 </html>

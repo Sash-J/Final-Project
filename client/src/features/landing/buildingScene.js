@@ -37,6 +37,19 @@ const GLSL = {
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
     float fbm(vec2 p){ float v=0.,a=.5; for(int i=0;i<5;i++){ v+=a*noise(p); p*=2.03; a*=.5; } return v; }`,
 };
+// A zero-length vertex normal becomes NaN in the standard shader's normalize(vNormal), and bloom smears that one
+// NaN pixel across its mip chain, rendering the frame black for a moment. TextGeometry ("R") and ExtrudeGeometry
+// with holes can emit zero-area triangles whose vertices have zero normals: give those a unit normal.
+function fixZeroNormals(geo) {
+  const n = geo.attributes.normal;
+  if (!n) return geo;
+  let changed = false;
+  for (let i = 0; i < n.count; i++) {
+    if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 1e-6)) { n.setXYZ(i, 0, 0, 1); changed = true; }
+  }
+  if (changed) n.needsUpdate = true;
+  return geo;
+}
 
 // renderer + post (bloom, grain, vignette, flash) + mouse + frame loop
 function createApp(canvas, o, listen) {
@@ -158,14 +171,15 @@ const ZONES = [
     // looks straight down the room's centre line: the door, the man (stopped at cx) and the track dot line up
     cam:{ox:0,oy:2.1,oz:10.5,lx:0,ly:3.1,lz:-8}, k:'04 · Our projects',
     h:'Step onto <em>the set.</em>', p:'Eight worlds built for eight artists. Walk through the glowing door to see them live.', set:true },
-  { id:'about', name:'About', H:10, back:12, fog:[0x0d0d0e,.019],
+  { id:'about', name:'Our Story', H:10, back:12, fog:[0x0d0d0e,.019],
     // he stops on the corridor's centre line and the camera stays on that line; lx is set by aimAbout() so the
     // corridor and he both sit straight above About's dot on the bottom track
-    cam:{ox:0,oy:1.9,oz:10,lx:0,ly:2.8,lz:-14}, k:'05 · About us',
+    cam:{ox:0,oy:1.9,oz:10,lx:0,ly:2.8,lz:-14}, k:'05 · Our story',
     h:'One room, <em>every</em> craft.', p:'Directors, cinematographers, set builders, VFX artists and colourists under one roof. Small crew, no hand-offs.' },
   // a domed rotunda (galleryDome.js): H is the slab above the dome's crown
   { id:'gallery', name:'Gallery', H:12, back:16, fog:[0x0e0e0f,.017],
-    cam:{ox:2,oy:1.9,oz:11,lx:2,ly:3.6,lz:-8}, k:'06 · Gallery',
+    // looks straight down the centre line: the door and the man (stopped at cx) line up
+    cam:{ox:0,oy:1.9,oz:11,lx:0,ly:3.6,lz:-8}, k:'06 · Gallery',
     h:'From the <em>floor.</em>', p:'Behind-the-scenes frames from our shoots, hung in the round. Walk the room and look closer: four of them are hiding something.', gallery:true },
   { id:'contact', name:'Contact', H:12, back:0, fog:[0x15171b,.011],
     cam:{ox:-.5,oy:1.8,oz:10.5,lx:2,ly:3.3,lz:-14}, k:'07 · Contact us',
@@ -174,10 +188,13 @@ const ZONES = [
 ZONES.forEach((z, i) => { z.cx = i * W; z.stop = z.cx - 2; });
 ZONES[3].stop = ZONES[3].cx; // Projects: he stops dead centre of the door
 ZONES[4].stop = ZONES[4].cx; // About: he stops dead centre of the corridor mouth
-ZONES[6].stop = ZONES[6].cx + 1; // Contact: he stands left of the wall, clear of the copy panel
+ZONES[5].stop = ZONES[5].cx; // Gallery: he stops dead centre of the glass door
+// Contact: on phones / portrait he stands left of the wall (cx + 1); on landscape screens he stands centred under
+// the wall panel (set per layout by the Contact block's pickLayout)
+ZONES[6].stop = ZONES[6].cx + 1;
 // the Vision and Mission rooms are looked up by id, so their order in ZONES can change freely
 const VISION_Z = ZONES.find(z => z.id === 'vision'), MISSION_Z = ZONES.find(z => z.id === 'mission');
-const X0 = -12, X1 = ZONES.at(-1).cx + 6;
+const X0 = -12, X1 = ZONES.at(-1).cx + 10;
 const zoneF = x => clamp((x + W / 2) / W - .5, 0, ZONES.length - 1);
 
 /* ---------------- materials ---------------- */
@@ -337,7 +354,8 @@ scene.add(new THREE.HemisphereLight(0xc4c8d0, 0x17171a, .55));
 for (let i = 0; i <= ZONES.length; i++) {
   const x = i * W - W / 2, a = ZONES[i - 1], b = ZONES[i];
   const H = Math.max(a ? a.H : 0, b ? b.H : 0), back = Math.max(a ? a.back : 0, b ? b.back : 0, 9);
-  if (i === 0) { boxE(x - 1.4, x, 0, H + .8, -back - 1, 3.4, M.dark); continue; }
+  // the far-left end wall runs forward past the Home camera (oz 16), so the outside never shows beside it
+  if (i === 0) { boxE(x - 1.4, x, 0, H + .8, -back - 1, 30, M.dark); continue; }
   if (i === ZONES.length) { boxE(x, x + 1.4, 0, H + .8, -9, 3.4, M.dark); continue; }
   boxE(x - .7, x + .7, 0, H + .8, -back - 1, -2.4, M.dark);
   boxE(x - .7, x + .7, H - 2.6, H + .8, -2.4, 3.4, M.dark);
@@ -347,7 +365,7 @@ const backWall = z => boxE(z.cx - 14, z.cx + 14, 0, z.H + .8, -z.back - 1, -z.ba
 function ceilingWithHole(z, holeFn) {
   const s = new THREE.Shape(); s.moveTo(-14, -3.4); s.lineTo(14, -3.4); s.lineTo(14, z.back + 1); s.lineTo(-14, z.back + 1); s.closePath();
   const h = new THREE.Path(); holeFn(h); s.holes.push(h);
-  const g = new THREE.ExtrudeGeometry(s, { depth: .8, bevelEnabled: false, curveSegments: 64 }); g.rotateX(-Math.PI / 2);
+  const g = fixZeroNormals(new THREE.ExtrudeGeometry(s, { depth: .8, bevelEnabled: false, curveSegments: 64 })); g.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(g, M.ceil); m.position.set(z.cx, z.H, 0); m.receiveShadow = true; scene.add(m); return m;
 }
 const skyDisc = (x, y, z, rx, rz, c = 2.6) => { const m = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(Math.PI / 2), glow(c, c * 1.02, c * 1.08)); m.scale.set(rx, 1, rz); m.position.set(x, y, z); scene.add(m); return m; };
@@ -355,7 +373,7 @@ const skyDisc = (x, y, z, rx, rz, c = 2.6) => { const m = new THREE.Mesh(new THR
 /* ===== 01 HOME: oculus + black hole wall ===== */
 const GAL = { x: 0, y: 4.7, z: 0, w: 16, h: 9 }; let homeShaft = null;
 // oculus iris: o = how open it is now, t = where it is heading (0 closed … 1 open)
-const IRIS = { o: 1, t: 1, lux: 380, mat: null, mesh: null, spot: null };
+const IRIS = { o: 1, t: 1, lux: 380, mat: null, mesh: null, spot: null, reveal: null };
 // the Home screen's black hole turned by hand: x = yaw, y = tilt (radians) now, tx / ty where the drag left it
 const BH_SPIN = { x: 0, y: 0, tx: 0, ty: 0 };
 {
@@ -364,6 +382,20 @@ const BH_SPIN = { x: 0, y: 0, tx: 0, ty: 0 };
   // (kept soft so the skylight doesn't wash over the black hole screen)
   skyDisc(cx - 4, z.H + 1.4, -7, 5.8, 3.8, .28);
   homeShaft = shaft(cx - 4, 0, z.H, -7, 1, 1.12, 5.4, 3.5, 0xdfe6ff, .05);
+  // the oculus reveal: a sleeve lining the hole from the ceiling's underside up to the sky disc, lit by the daylight
+  // (bright at the top, dimmer at the lip), so there is no dark unlit band between the sky and the ceiling edge
+  IRIS.reveal = new THREE.ShaderMaterial({
+    uniforms: { uOpen: { value: 1 } }, side: THREE.DoubleSide, fog: false,
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float uOpen; varying vec2 vUv;
+      void main(){ float h=clamp(vUv.y,0.,1.);
+        vec3 c=mix(vec3(.05,.052,.058), vec3(.26,.265,.29), h*h)*mix(.25,1.,uOpen);
+        gl_FragColor=vec4(c,1.); }`,
+  });
+  {
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.42, 128, 1, true), IRIS.reveal);
+    sleeve.scale.set(5.585, 1, 3.585); sleeve.position.set(cx - 4, z.H + .7, -7); scene.add(sleeve);
+  }
   IRIS.spot = spot(cx - 4, z.H + 4, -7, cx - 4, 0, -6, IRIS.lux, .48, 0xeef2ff, .55);
   // planetarium-style iris shutter inside the oculus: drag down on the light to close it, up to open
   IRIS.mat = new THREE.ShaderMaterial({
@@ -512,47 +544,36 @@ const BH_SPIN = { x: 0, y: 0, tx: 0, ty: 0 };
 function vhsBoard(x, y, z, title, caption, ry = 0) {
   const sy = Math.sin(ry), cy = Math.cos(ry);
   box(5.4, 1.2, .25, x + .14 * sy, y, z + .14 * cy, M.black, ry);
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 198; const g = c.getContext('2d'); // same aspect as the screen plane
+  const c = document.createElement('canvas'); c.width = 2048; c.height = 396; const g = c.getContext('2d'); // same aspect as the screen plane
   const tt = new THREE.CanvasTexture(c); tt.anisotropy = 8;
   // red channel = the big letters, green channel = the caption (so the shader can treat them differently)
   const draw = () => {
     g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    let fs = 150; g.letterSpacing = '18px';
-    do { g.font = `500 ${fs}px "Rethink Sans", sans-serif`; } while (g.measureText(title).width > c.width - 110 && (fs -= 6) > 60);
-    g.fillStyle = '#f00'; g.fillText(title, c.width / 2 + 9, 80);
-    g.font = '500 26px "Rethink Sans", sans-serif'; g.letterSpacing = '10px'; g.fillStyle = '#0f0'; g.fillText(caption, c.width / 2 + 5, 178);
+    // (letterSpacing also pads after the last letter, so each line is nudged right by half of it to stay centred)
+    let fs = 260; g.letterSpacing = '28px';
+    do { g.font = `600 ${fs}px "Rethink Sans", sans-serif`; } while (g.measureText(title).width > c.width - 300 && (fs -= 8) > 100);
+    g.fillStyle = '#f00'; g.fillText(title, c.width / 2 + 14, 170);
+    g.font = '500 44px "Rethink Sans", sans-serif'; g.letterSpacing = '18px'; g.fillStyle = '#0f0'; g.fillText(caption, c.width / 2 + 9, 336);
     tt.needsUpdate = true;
   };
+  // a clean lit sign: crisp warm-white letters with a soft halo, a faint scanline texture and a dim caption
   const vhs = new THREE.ShaderMaterial({
     uniforms: { uMap: { value: tt }, uT: { value: 0 } }, fog: false,
     vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `uniform sampler2D uMap; uniform float uT; varying vec2 vUv;
-      float h1(float n){ return fract(sin(n)*43758.5453); }
-      float h2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-      // letters smeared sideways, the way a worn tape bleeds bright shapes to the right
-      float smear(vec2 uv){ float s=0.; for(int i=0;i<7;i++){ float o=float(i)*.0042; s+=texture2D(uMap,uv-vec2(o,0.)).r*(1.-float(i)/7.); } return s/3.4; }
       void main(){
-        vec2 uv=vUv;
-        float line=floor(uv.y*116.);
-        // slow tracking wobble plus a rare glitch that kicks a few lines sideways
-        float g=step(.965,h1(floor(uT*3.)))*step(.82,h1(line+floor(uT*24.)));
-        uv.x+=sin(uv.y*9.+uT*1.3)*.0016+(h1(line+floor(uT*24.))-.5)*.05*g;
-        float ca=.0085+.006*g;
-        float r=smear(uv+vec2(ca,0.)), m=smear(uv), b=smear(uv-vec2(ca,0.));
-        // warm amber leading edge, cool blue trailing edge, warm white core
-        vec3 col=vec3(1.,.58,.26)*r*1.15+vec3(1.,.9,.78)*m*1.25+vec3(.42,.55,1.)*b*1.15;
-        col=max(col-vec3(.25)*min(min(r,b),m),0.)*1.15;
-        float cap=texture2D(uMap,uv).g; col+=vec3(1.,.85,.63)*cap*.95;
-        // scanlines, grain, and a band of tape noise sparkling under the letters
-        col*=.68+.32*sin(vUv.y*640.);
-        float gr=h2(floor(vUv*vec2(420.,140.))+floor(uT*30.));
-        float band=smoothstep(.07,.03,abs(vUv.y-.235))*step(.93,h2(vec2(floor(vUv.x*160.+h1(line)*40.),line+floor(uT*18.))));
-        col+=vec3(.9,.88,.84)*band*.35;
-        col+=vec3(.05,.05,.055)*gr+vec3(.012,.012,.016);
-        // soft vignette and a gentle flicker
-        vec2 q=vUv-.5; col*=(1.-dot(q*vec2(.9,1.6),q*vec2(.9,1.6)))*(.93+.07*h1(floor(uT*14.)));
-        gl_FragColor=vec4(clamp(col,0.,2.4),1.);
+        vec4 t=texture2D(uMap,vUv);
+        // soft halo round the letters (a small blur of the title channel)
+        float glo=0.;
+        for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++) glo+=texture2D(uMap,vUv+vec2(float(i)*.0045,float(j)*.02)).r;
+        glo/=25.;
+        vec3 col=vec3(1.,.95,.88)*t.r*1.35+vec3(1.,.82,.6)*glo*.45+vec3(.82,.8,.76)*t.g*.75;
+        // faint scanlines and a soft vignette over a near-black glass
+        col*=.94+.06*sin(vUv.y*780.);
+        col+=vec3(.010,.010,.013);
+        vec2 q=vUv-.5; col*=1.-dot(q*vec2(.6,1.1),q*vec2(.6,1.1));
+        gl_FragColor=vec4(clamp(col,0.,2.),1.);
       }`,
   });
   shaftMats.push(vhs);
@@ -575,9 +596,7 @@ function vhsBoard(x, y, z, title, caption, ry = 0) {
   box(12, 1.6, 8.5, cx - 6.5, 9.4, -9.5, M.wall, .08);
   box(9, 1.3, 6, cx + 3.5, 6.2, -10.5, M.wall, -.05);
   box(7, 1.1, 9, cx + .2, 12.6, -7.5, M.wall, .12);
-  box(1.2, z.H, 8, cx + 10, z.H / 2, -8.5, M.wall);
   box(9, 16, 1, cx - 10, 6, -6.5, M.dark, .55, .32);
-  box(5, .9, 4, cx + 9.5, 3.2, -6.4, M.wall);
   // hung on the front face of the low cantilevered slab above (box(9, 1.3, 6, cx + 3.5, 6.2, -10.5, …, -.05))
   vhsBoard(cx + 3.5 + 3 * Math.sin(-.05), 6.2, -10.5 + 3 * Math.cos(-.05), 'MISSION', 'VDV · OUR MISSION', -.05);
   point(cx + 1, 3, -6, 16, 0xdde7ff, 16);
@@ -671,7 +690,7 @@ function letterSet(zone, lines, { S, at, scatter, full, still = false }) {
           const key = S + c;
           let geo = letterGeos[key];
           if (!geo) {
-            geo = letterGeos[key] = new TextGeometry(c, { font, size: S, height: S * .22, curveSegments: 5, bevelEnabled: true, bevelThickness: S * .035, bevelSize: S * .025, bevelSegments: 2 });
+            geo = letterGeos[key] = fixZeroNormals(new TextGeometry(c, { font, size: S, height: S * .22, curveSegments: 5, bevelEnabled: true, bevelThickness: S * .035, bevelSize: S * .025, bevelSegments: 2 }));
             // (each letter turns about its own centre)
             geo.computeBoundingBox(); const o = geo.boundingBox.getCenter(new V3()); geo.translate(-o.x, -o.y, -o.z); geo.userData.o = o;
           }
@@ -746,7 +765,8 @@ const LOGO_HOLO_SPOTS = [
 ];
 const LOGO_HOLOS = [];
 {
-  const ring = glow(.35, .7, 1.1);
+  // (dim emitter, shaft and mark: kept under the bloom threshold so they read as a hologram, not a light source)
+  const ring = glow(.12, .24, .38);
   LOGO_HOLO_SPOTS.forEach((s, k) => {
     const zi = ZONES.findIndex(z => z.id === s.id); if (zi < 0) return;
     const x = ZONES[zi].cx + s.x, g = new THREE.Group(); g.position.set(x, 0, s.z); scene.add(g);
@@ -756,14 +776,14 @@ const LOGO_HOLOS = [];
     part(new THREE.TorusGeometry(.48, .012, 8, 80).rotateX(Math.PI / 2), ring, .1);
     part(new THREE.TorusGeometry(.24, .008, 8, 64).rotateX(Math.PI / 2), ring, .11);
     const top = .55 + s.h * 1.05;
-    shaft(x, .11, top, s.z, .4, .5, 1, 1, 0x8fd3ff, .03, Math.PI);
+    shaft(x, .11, top, s.z, .4, .5, 1, 1, 0x8fd3ff, .012, Math.PI);
     const pivot = new THREE.Group(); pivot.position.y = .55 + s.h / 2; pivot.scale.setScalar(s.h); pivot.rotation.y = s.yaw; g.add(pivot);
     LOGO_HOLOS.push({ zi, x, pivot, yaw: s.yaw, k, pts: null, U: null, form: 0 });
   });
   trackLoad(loadLogoMark(logoUrl, { low: LOW }), 'logo-mark').then(mark => {
     if (!mark || disposed) return;
     LOGO_HOLOS.forEach(H => {
-      const { mat, U } = logoHoloMaterial(LOW ? .02 : .016, H.k * 7.3);
+      const { mat, U } = logoHoloMaterial(LOW ? .02 : .016, H.k * 7.3, .38);
       const pts = new THREE.Points(mark.geo, mat);
       // bead size is in world units: scale by whichever target is being drawn (the screen, the floor mirror)
       pts.onBeforeRender = r => { const rt = r.getRenderTarget(); U.uScale.value = (rt ? rt.height : r.domElement.height) * .5; };
@@ -1356,7 +1376,7 @@ function crewCard(k) {
   [[PX - 8, PY - 8, 1, 1], [PX + PW + 8, PY - 8, -1, 1], [PX - 8, PY + PH + 8, 1, -1], [PX + PW + 8, PY + PH + 8, -1, -1]].forEach(([x, y, sx, sy]) => {
     g.beginPath(); g.moveTo(x + sx * 28, y); g.lineTo(x, y); g.lineTo(x, y + sy * 28); g.stroke();
   });
-  g.fillStyle = 'rgba(207,224,255,0.6)'; g.font = '400 20px "Rethink Sans"'; ls('4px'); g.fillText('SECTOR 05 · ABOUT US', L_, 590);
+  g.fillStyle = 'rgba(207,224,255,0.6)'; g.font = '400 20px "Rethink Sans"'; ls('4px'); g.fillText('SECTOR 05 · OUR STORY', L_, 590);
   for (let b = 0; b < 22; b++) { const h = 6 + ((b * 37 + k * 11) % 23); g.fillRect(R_ - 6 - b * 12, 592 - h, 6, h); }
   return c;
 }
@@ -1499,25 +1519,25 @@ function holoPhoto({ c, cut, gain }, h, k) {
   boxE(cx - 3.2, cx + 3.2, 6.6, z.H + .8, bz - 1, bz, M.wall);
   boxE(cx - 4.2, cx - 3.2, 0, 7.4, bz - L, bz - 1, M.wall); boxE(cx + 3.2, cx + 4.2, 0, 7.4, bz - L, bz - 1, M.wall);
   boxE(cx - 4.2, cx + 4.2, 6.6, 7.4, bz - L, bz - 1, M.ceil);
-  for (let k = 0; k < 5; k++) {
-    const fz = bz - 1.4 - k * 4.4, mat = glow(2.6, 2.6, 2.75); frameMats.push(mat);
+  // (every other frame only, and dim: with the mirror floor doubling them, a full row of bright frames was glaring)
+  for (let k = 0; k < 5; k += 2) {
+    const fz = bz - 1.4 - k * 4.4, mat = glow(.22, .22, .24); mat.userData.inner = true; frameMats.push(mat);
     const add = (w, h, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .05), mat); m.position.set(cx + x, y, fz); scene.add(m); };
     add(.05, 6.5, -3.14, 3.3); add(.05, 6.5, 3.14, 3.3); add(6.3, .05, 0, 6.53);
   }
-  const big = glow(2.8, 2.8, 2.9); frameMats.push(big);
+  const big = glow(.5, .5, .52); frameMats.push(big);
   [[.08, 6.6, -3.25, 3.3], [.08, 6.6, 3.25, 3.3], [6.58, .08, 0, 6.6]].forEach(([w, h, x, y]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .08), big); m.position.set(cx + x, y, bz + .05); scene.add(m); });
   // header above the corridor: the same board as every room, titled with the room and captioned with the crew lounge inside
-  vhsBoard(cx, 7.9, bz, 'ABOUT US', 'VDV · THE CREW');
+  vhsBoard(cx, 7.9, bz, 'OUR STORY', 'VDV · THE CREW');
   // (kept low: the corridor is a dim gallery for the crew's holograms)
   point(cx, 5.8, bz - 6, 8, 0xe8eeff, 12); point(cx, 5.8, bz - 15, 6, 0xe8eeff, 10);
   point(cx, 4, -4, 14, 0xfff1dc, 14);
-  // vertical light strip on the right wall
-  const st = new THREE.Mesh(new THREE.BoxGeometry(.06, 7, .06), big); st.position.set(cx + 8.5, 3.5, bz + .05); scene.add(st);
 
-  // the corridor mouth: click it and he walks down to the lounge (kept invisible, it only catches the pointer)
+  // the corridor mouth: click it and he walks up to the corridor, then it is walked by hand down to the lounge
+  // (kept invisible, it only catches the pointer)
   const mouth = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.6), new THREE.MeshBasicMaterial({ visible: false }));
   mouth.position.set(cx, 3.3, bz - .9); scene.add(mouth);
-  mouth.userData = { kind: 'hall', label: 'Walk to the crew lounge →' }; hits.push(mouth);
+  mouth.userData = { kind: 'hall', label: 'Step into the corridor →' }; hits.push(mouth);
 
   // framed photos on both corridor walls, one between each pair of light frames (click one to look closer).
   // Placeholders for now: swap the file names in HALL_PHOTOS (images in imgBase) for the real ones.
@@ -1537,7 +1557,8 @@ function holoPhoto({ c, cut, gain }, h, k) {
   // holographic sculptures of the crew along the corridor, one at each light frame, alternating sides and turned
   // toward the walkway: a dark plinth with a glowing emitter, a cone of light, the crew member as a turning point
   // cloud and their role floating above. Built from the crew photo once it loads (a plain silhouette until one exists)
-  const holoRing = glow(.3, .55, .85);
+  // (emitters, shafts and figures all kept dim: under the bloom threshold, so they don't glare down the corridor)
+  const holoRing = glow(.1, .18, .28);
   HALL_BUSTS.ring = holoRing;
   const bustAt = k => { const s = k % 2 ? 1 : -1; return { x: cx + s * 2.3, z: bz - 1.4 - k * 4.4, s }; };
   CREW.forEach(([role, focus], k) => {
@@ -1548,7 +1569,7 @@ function holoPhoto({ c, cut, gain }, h, k) {
     part(new THREE.CylinderGeometry(.26, .26, .02, 40), holoRing, .91);
     part(new THREE.TorusGeometry(.33, .008, 8, 64).rotateX(Math.PI / 2), holoRing, .9);
     // the projected light, narrow at the emitter and fading as it widens (flipped, so the bright end is at the bottom)
-    shaft(x, .92, 2.35, pz, .14, .55, 1, 1, 0x8fd3ff, .035, Math.PI);
+    shaft(x, .92, 2.35, pz, .14, .55, 1, 1, 0x8fd3ff, .012, Math.PI);
     const t1 = sign([role.toUpperCase()], { font: '500 70px "Rethink Sans"', k: .0013, ls: '6px', color: '#cfeeff', op: .9 });
     const t2 = sign([focus.toUpperCase()], { font: '400 54px "Rethink Sans"', k: .0011, ls: '5px', color: '#CFE0FF', op: .75 });
     t1.position.set(0, 2.42, 0); t2.position.set(0, 2.28, 0); g.add(t1, t2);
@@ -1563,7 +1584,7 @@ function holoPhoto({ c, cut, gain }, h, k) {
       b.m.material.dispose();
     }
     // (dim tint, fewer points: they pile up additively, and seen from down the corridor they'd bloom into a blob)
-    const m = crewModel(img, { tint: [.16, .27, .34], max: LOW ? 9000 : 14000 });
+    const m = crewModel(img, { tint: [.07, .12, .15], max: LOW ? 9000 : 14000 });
     m.position.set(0, .95 + SLOT3.h / 2, 0); m.visible = true; m.frustumCulled = true;
     m.material.uniforms.uOn.value = 1; shaftMats.push(m.material); b.g.add(m); b.m = m;
   };
@@ -1873,6 +1894,8 @@ const CONTACT = { z: -9.48, tall: false, L: {}, social: [], k: 0, shown: false }
     // 'tall' wherever the copy panel drops to the bottom (the CSS breakpoint, 820px) or the screen is portrait
     const tall = window.innerWidth <= 820 || window.innerWidth < window.innerHeight, Lo = CONTACT.L[tall ? 'tall' : 'wide'];
     CONTACT.tall = tall;
+    // where he stands: centred under the wide panel; left of the wall on the tall layout
+    z.stop = tall ? cx + 1 : (Lo.rect[0] + Lo.rect[1]) / 2;
     carve.visible = CONTACT.carve.layout === (tall ? 'tall' : 'wide');
     // (each group sits on the wall face at its ledge; the icon floats above it)
     CONTACT.social.forEach((s, k) => s.g.position.set(Lo.icons[k][0], Lo.icons[k][1], CONTACT.z + .02));
@@ -1893,10 +1916,12 @@ const CONTACT = { z: -9.48, tall: false, L: {}, social: [], k: 0, shown: false }
   shaftMats.push(skyGal);
   // (hung left of the wall, so the hole itself sits in the open sky behind the Contact copy, not behind the panel)
   const sgm = new THREE.Mesh(new THREE.PlaneGeometry(216, 122), skyGal); sgm.position.set(cx - 62, 60, -226); scene.add(sgm);
-  const N = 2600, sp = new Float32Array(N * 3);
+  // (kept right of Vision, so none show in the open sky beside Home; re-rolled rather than dropped to keep the density)
+  const N = 2600, sp = new Float32Array(N * 3), minX = ZONES[1].cx;
   for (let i = 0; i < N; i++) {
-    const u = Math.random() * Math.PI * 2, v = Math.random() * .48 + .02, r = 210;
-    sp[i * 3] = cx + Math.cos(u) * Math.cos(v * Math.PI / 2) * r * 1.6; sp[i * 3 + 1] = Math.sin(v * Math.PI / 2) * r * .8 + 6; sp[i * 3 + 2] = -20 - Math.abs(Math.sin(u)) * r;
+    let x, u, v; const r = 210;
+    do { u = Math.random() * Math.PI * 2; v = Math.random() * .48 + .02; x = cx + Math.cos(u) * Math.cos(v * Math.PI / 2) * r * 1.6; } while (x < minX);
+    sp[i * 3] = x; sp[i * 3 + 1] = Math.sin(v * Math.PI / 2) * r * .8 + 6; sp[i * 3 + 2] = -20 - Math.abs(Math.sin(u)) * r;
   }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xdfe3ea, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: .85 })));
@@ -2488,7 +2513,7 @@ function wake() {
 /* watering the plant: he takes the can off the sideboard, waters the plant, puts the can back.
    hall.water: 1 to the can · 2 taking it · 3 to the plant · 4 watering · 5 back · 6 putting it down */
 function water() {
-  if (!hall || hall.mode === 'out' || (hall.mode === 'in' && !inRoom()) || hall.water || ROOM.cup.state !== 'table') return;
+  if (!hall || hall.mode === 'out' || enRoute() || hall.water || ROOM.cup.state !== 'table') return;
   hall.open = false;
   walkTo('water', [ROOM.canSpot], Math.PI / 2); hall.water = 1; hall.wT = 0;
   on.hall?.(hallInfo());
@@ -2552,8 +2577,27 @@ const SIP = 2.4, PICK = 1.45, SIPS = 3; // a sip's length, picking up / putting 
 function coffee() {}
 function cupHome() { const CP = ROOM.cup; Object.assign(CP, { state: 'table', want: false, t: 0, grab: 0, h: 0, sipT: -9, sipQ: false, sips: 0, resit: false }); CP.g.position.copy(CP.home); CP.g.quaternion.identity(); }
 const hallInfo = () => !hall || hall.mode === 'out' ? null
-  : { open: hall.open, i: hall.i, n: CREW.length, role: CREW[hall.i][0], focus: CREW[hall.i][1], text: CREW[hall.i][2], arrived: hall.mode !== 'in' || !hall.path.length, seated: !!hall.seated, watch: !!hall.watch, lamp: ROOM.lamp.on, cup: ROOM.cup.state === 'held', rec: ROOM.rec.on, walkingIn: hall.mode === 'in' && hall.path.length > 0 };
+  : { open: hall.open, i: hall.i, n: CREW.length, role: CREW[hall.i][0], focus: CREW[hall.i][1], text: CREW[hall.i][2], arrived: hall.mode === 'corr' ? false : hall.mode !== 'in' || !hall.path.length, corridor: hall.mode === 'corr', seated: !!hall.seated, watch: !!hall.watch, lamp: ROOM.lamp.on, cup: ROOM.cup.state === 'held', rec: ROOM.rec.on, walkingIn: hall.mode === 'corr' || (hall.mode === 'in' && hall.path.length > 0) };
 const inRoom = () => M_.z < ROOM.z0 - .6;
+// still on the way down (the corridor walked by hand, or being walked in): the lounge's furniture isn't reachable yet
+const enRoute = () => hall.mode === 'corr' || (hall.mode === 'in' && !inRoom());
+/* the corridor is walked by hand ('corr'): he walks up to its mouth and waits; scrolling, the arrow keys or holding on
+   the floor take him down it (along its centre line) so the photos and the crew holograms can be looked at. Reaching
+   the doorway at the end he carries on into the lounge; backing out past the mouth takes him back out to About. */
+const CORR_SCROLL = .8; // metres down the corridor per unit of scroll
+function corrTo(z) {
+  if (!hall || hall.mode !== 'corr') return '';
+  if (z > ROOM.mouth[1] + .3) { exitHall(); return ''; } // backed out of the mouth
+  if (z <= ROOM.door[1] + .2) { corrEnter(); return ''; } // reached the doorway: on into the lounge
+  hall.path = [[ROOM.door[0], z]]; hall.face = Math.PI; hall.run = false;
+  return z < M_.z ? 'Walk ↑' : 'Walk ↓';
+}
+// a step down (dz > 0) or back up (dz < 0) the corridor, from where he is headed
+function corrStep(dz) { if (hall?.mode === 'corr') corrTo((hall.path.length ? hall.path[0][1] : M_.z) - dz); }
+function corrEnter() {
+  if (!hall || hall.mode !== 'corr') return;
+  walkTo('in', [ROOM.door, ROOM.stand], -2.3); on.hall?.(hallInfo());
+}
 // any new walk stands him up first; leaving the sofa he first steps out to the side of the coffee table his route is on
 function walkTo(mode, path, face, run = false) {
   const S = ROOM.sofa, end = path[path.length - 1];
@@ -2570,7 +2614,7 @@ function sofaWalk() {
 }
 // the sofa: he walks round the coffee table, turns to face the room and sits back; clicking it again stands him up
 function sofa() {
-  if (!hall || hall.mode === 'out' || (hall.mode === 'in' && !inRoom())) return;
+  if (!hall || hall.mode === 'out' || enRoute()) return;
   if (hall.seated) { hall.seated = false; hall.open = hall.watch = false; on.hall?.(hallInfo()); return; }
   hall.open = false;
   // (already standing at the sofa, perhaps with his coffee: just sit back down)
@@ -2585,7 +2629,10 @@ function enterHall(press = false) {
   hallPending = pressPending = galleryPending = false; endTour(); running = false; curStop = 4; lastInput = -9;
   // (also turns him round if he was on his way back out)
   if (!hall) { hall = { open: false, i: 0, pressT: -1 }; M_.s = Math.min(Math.abs(M_.v), walkV()); } // keep his momentum through the turn
-  walkTo('in', [...(inRoom() ? [] : [ROOM.mouth, ROOM.door].filter(p => p[1] < M_.z - .5)), ROOM.stand], -2.3, true);
+  // asked for the crew files (or already in the lounge): he walks straight in; otherwise he goes up to the corridor
+  // (or stops where he is in it) and it is walked by hand
+  if (press || inRoom()) walkTo('in', [...(inRoom() ? [] : [ROOM.mouth, ROOM.door].filter(p => p[1] < M_.z - .5)), ROOM.stand], -2.3, true);
+  else walkTo('corr', M_.z < ROOM.mouth[1] ? [] : [ROOM.mouth], Math.PI);
   hall.press = press; on.hall?.(hallInfo());
 }
 // the crew files: he sits down on the sofa and the big screen across from it powers on once he's settled
@@ -2593,6 +2640,7 @@ function enterHall(press = false) {
 function pressBtn() {
   if (!hall || hall.mode === 'out') return enterHall(true);
   if (hall.open || hall.watch) { hall.open = hall.watch = false; on.hall?.(hallInfo()); return; }
+  if (hall.mode === 'corr') { corrEnter(); hall.press = true; return; } // (asked for the files: he walks the rest of the way)
   if (hall.mode === 'in' && !inRoom()) { hall.press = true; return; }
   if (!(hall.seated || (hall.mode === 'sofa' && !hall.path.length && ROOM.cup.state === 'table'))) sofaWalk();
   hall.watch = true; hall.seated = hall.seated || !hall.path.length; on.hall?.(hallInfo());
@@ -2600,11 +2648,12 @@ function pressBtn() {
 // skip the walk down the corridor: cut through black and he is standing in the lounge
 let skipping = false;
 function skipHall() {
-  if (!hall || hall.mode !== 'in' || !hall.path.length || skipping || modal) return;
+  if (!hall || !(hall.mode === 'corr' || (hall.mode === 'in' && hall.path.length)) || skipping || modal) return;
   skipping = true; on.fade?.(true);
   later(() => {
     skipping = false;
-    if (!hall || hall.mode !== 'in') { on.fade?.(false); return; }
+    if (!hall || (hall.mode !== 'in' && hall.mode !== 'corr')) { on.fade?.(false); return; }
+    if (hall.mode === 'corr') walkTo('in', [], -2.3);
     [M_.x, M_.z] = ROOM.stand; M_.s = 0; M_.v = 0; M_.yaw = hall.face; hall.path = [];
     snapCam = true; on.fade?.(false); on.hall?.(hallInfo());
     if (hall.press) { hall.press = false; pressBtn(); }
@@ -2813,6 +2862,8 @@ function nudge(d) {
   if (!started || entering || modal || soul || (REB.t >= 0 && !REB.shown)) return;
   if (GALLERY.walking) return GALLERY.scroll(d); // the gallery walk: scrolling walks round the curve
   if (hall) {
+    // the corridor: scrolling walks him down it (forward) or back toward the mouth
+    if (hall.mode === 'corr') return corrStep(d * CORR_SCROLL);
     // in the lounge, with the display on, one scroll gesture flips one crew file; a pause of .45 s starts a new
     // gesture (trackpad inertia keeps sending events, so the gesture stays locked until they stop)
     if (!hall.open) return;
@@ -2943,10 +2994,21 @@ function leadInLounge() {
   if (d > .06) { hall.path = [tgt]; hall.run = d > 3; hall.face = Math.atan2(tgt[0] - M_.x, tgt[1] - M_.z); }
   return 'Walk here';
 }
+// press and hold in the corridor: he walks along its centre line to the point level with the cursor
+// (held beyond the doorway he carries on into the lounge; held back behind him he walks back toward the mouth)
+function leadInCorridor() {
+  ndc.set(drag.x / window.innerWidth * 2 - 1, -(drag.y / window.innerHeight * 2 - 1)); ray.setFromCamera(ndc, cam);
+  // (pointing above the horizon counts as "on down the corridor")
+  const z = ray.ray.intersectPlane(FLOOR, floorHit) ? floorHit.z : ROOM.door[1];
+  endTour(); hallPending = pressPending = galleryPending = false;
+  if (Math.abs(z - M_.z) < .3) { hall.path = []; return ''; }
+  return corrTo(Math.min(z, ROOM.mouth[1]));
+}
 function followCursor() {
   if (!drag || !started || entering) return '';
   if (!drag.follow && now() - drag.t0 > .2) drag.follow = true;
   if (!drag.follow || GALLERY.walking) return '';
+  if (hall?.mode === 'corr') return leadInCorridor();
   if (hall) return leadInLounge();
   manScr.set(M_.x, 1.1, 0).project(cam);
   const dx = drag.x - (manScr.x * .5 + .5) * window.innerWidth;
@@ -2963,6 +3025,13 @@ listen(window, 'keydown', e => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); GALLERY.step(1); }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); GALLERY.step(-1); }
     if (e.key === 'Escape') { if (GALLERY.detailOpen) GALLERY.closeDetail(); else GALLERY.exit(); }
+    return;
+  }
+  if (hall?.mode === 'corr') {
+    // the corridor: up / right walks on down it, down / left back toward the mouth
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); corrStep(2.2); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); corrStep(-2.2); }
+    if (e.key === 'Escape') exitHall();
     return;
   }
   if (hall) {
@@ -3210,9 +3279,11 @@ function contactFit(a) {
   const l = mob ? 16 : Math.min(34 + 460 + 28, W_ * .5), r = W_ - (mob ? 16 : 32), t = mob ? 84 : short ? 56 : 92;
   const b = Math.max(t + 80, mob ? H_ - 290 : H_ - (short ? 40 : 100));
   const u0 = 2 * l / W_ - 1, u1 = 2 * r / W_ - 1, v0 = 1 - 2 * b / H_, v1 = 1 - 2 * t / H_;
-  // his area: the copy column on landscape screens, the copy block along the bottom on phones / portrait
-  const mr = mob
-    ? [2 * 20 / W_ - 1, 2 * (W_ - 20) / W_ - 1, 1 - 2 * (H_ - 40) / H_, 1 - 2 * Math.max(b + 10, H_ - 340) / H_]
+  // his area: the copy block along the bottom on phones / portrait; on landscape screens (wide layout) the free
+  // area right of the copy panel, below the wall panel (his head must clear the panel's bottom edge, see score)
+  const under = !CONTACT.tall;
+  const mr = under ? [u0, u1, 1 - 2 * (H_ - 24) / H_, v1]
+    : mob ? [2 * 20 / W_ - 1, 2 * (W_ - 20) / W_ - 1, 1 - 2 * (H_ - 40) / H_, 1 - 2 * Math.max(b + 10, H_ - 340) / H_]
     : [2 * (l * .3) / W_ - 1, 2 * (l * .95) / W_ - 1, 1 - 2 * (H_ - 30) / H_, 1 - 2 * (H_ * .4) / H_];
   const [x0, x1, y0, y1] = CONTACT.L[CONTACT.tall ? 'tall' : 'wide'].box, zW = CONTACT.z;
   const mx = ZONES[ZONES.length - 1].stop;
@@ -3234,10 +3305,16 @@ function contactFit(a) {
       if (!proj(p, xc, ye, D, yl, tv, q) || q[0] < u0 || q[0] > u1 || q[1] < v0 || q[1] > v1) return -1;
       bu0 = Math.min(bu0, q[0]); bu1 = Math.max(bu1, q[0]); bv0 = Math.min(bv0, q[1]); bv1 = Math.max(bv1, q[1]);
     }
-    let cu = 0, cv = 0;
+    let cu = 0, cv = 0, top = -9;
     for (const p of body) {
       if (!proj(p, xc, ye, D, yl, tv, q) || q[0] < mr[0] || q[0] > mr[1] || q[1] < mr[2] || q[1] > mr[3]) return -1;
-      cu += q[0] / 4; cv += q[1] / 4;
+      cu += q[0] / 4; cv += q[1] / 4; top = Math.max(top, q[1]);
+    }
+    if (under) {
+      // standing under the panel: his head stays below its bottom edge; credit for keeping him centred beneath it
+      if (top > bv0 - .02) return -1;
+      const off = Math.abs(cu - (bu0 + bu1) / 2) / (bu1 - bu0);
+      return (bu1 - bu0) * (bv1 - bv0) * (1 - .5 * off);
     }
     // the bigger the panel the better; a little credit for keeping him central in his area
     const off = Math.hypot((cu - (mr[0] + mr[1]) / 2) / (mr[1] - mr[0]), (cv - (mr[2] + mr[3]) / 2) / (mr[3] - mr[2]));
@@ -3295,6 +3372,8 @@ function contactPanel() {
 // near Contact; it still solves there at once if he is at Contact while the window changes)
 let cfTimer = 0;
 app.onResize(() => { clearTimeout(cfTimer); timers.delete(cfTimer); cfTimer = later(() => contactFit(cam.aspect), 300); });
+// his Contact stop moves with the layout (pickLayout): if he is standing there, he walks over to the new spot
+app.onResize(() => { if (started && !soul && !hall && curStop === ZONES.length - 1 && halt == null) xT = ZONES[curStop].stop; });
 const galP = new V3(), galL = new V3(), tmpV = new V3();
 let camX = M_.x, labLast = '', cursorLast = '';
 camCfg(M_.x, C); camPos.set(M_.x + C.ox, C.oy, C.oz); camLook.set(M_.x + C.lx, C.ly, C.lz);
@@ -3605,6 +3684,7 @@ app.onFrame(({ t, dt, mouse }) => {
   IRIS.o = damp(IRIS.o, IRIS.t, shut ? 14 : 2.4, dt);
   if (Math.abs(IRIS.o - IRIS.t) < .001) IRIS.o = IRIS.t;
   if (IRIS.mat) IRIS.mat.uniforms.uOpen.value = IRIS.o;
+  if (IRIS.reveal) IRIS.reveal.uniforms.uOpen.value = IRIS.o;
   if (IRIS.spot) IRIS.spot.intensity = IRIS.lux * IRIS.o;
   if (IRIS.mesh) IRIS.mesh.userData.label = IRIS.t > .5 ? 'Drag down to close the sky' : 'Drag up to open the sky';
   if (homeShaft) homeShaft.material.uniforms.uS.value = .05 * IRIS.o * clamp(introT < 0 ? 0 : introT * 1.4 - .25);
@@ -3669,10 +3749,11 @@ app.onFrame(({ t, dt, mouse }) => {
     // (drawn, at zero, until the scene is ready, so the warm-up compiles their shaders)
     s.icon.visible = s.bm.visible = !ready || u.uOn.value > .002;
   });
-  // the corridor's light frames breathe softly (the five inside are kept dim; the big one at the mouth a little brighter)
-  frameMats.forEach((m, k) => m.color.setScalar((k < 5 ? .42 : .95) + (k < 5 ? .08 : .2) * Math.sin(t * 1.4 - k * .6)));
+  // the corridor's light frames breathe softly (the ones inside kept low; the one at the mouth a little brighter,
+  // still under the bloom threshold so it outlines the entrance without glaring)
+  frameMats.forEach((m, k) => { const i = m.userData.inner; m.color.setScalar((i ? .22 : .5) + (i ? .03 : .06) * Math.sin(t * 1.4 - k * .6)); });
   // the corridor holograms: the emitters pulse, and now and then one flickers with a brief tear
-  HALL_BUSTS.ring.color.setRGB(.3, .55, .85).multiplyScalar(.85 + .15 * Math.sin(t * 2.3));
+  HALL_BUSTS.ring.color.setRGB(.1, .18, .28).multiplyScalar(.85 + .15 * Math.sin(t * 2.3));
   HALL_BUSTS.list.forEach((b, k) => {
     if (!b?.m) return;
     const u = b.m.material.uniforms; u.uPR.value = app.pixelRatio;

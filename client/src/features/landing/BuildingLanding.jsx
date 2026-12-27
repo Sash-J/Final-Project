@@ -511,7 +511,7 @@ export default function BuildingLanding() {
 
         {/* About: the crew lounge. Before the display is on: how to switch it on; then which crew file it shows */}
         <section className={`vdb-hall${hall ? " is-on" : ""}`} aria-label="The crew" aria-hidden={!hall}>
-          <div className="vdb-k vdb-mono">05 · About us — the crew lounge</div>
+          <div className="vdb-k vdb-mono">05 · Our story — the crew lounge</div>
           {hall?.open ? (
             <>
               <ol className="vdb-hall-steps">
@@ -531,6 +531,7 @@ export default function BuildingLanding() {
               {hall?.watch ? "Taking a seat on the sofa — the crew files come up on the big screen…"
                 : hall?.seated ? "Make yourself at home. Click the sofa again (or press Esc) to stand up."
                 : hall?.arrived ? "Hold anywhere on the floor to lead him round, or click things: most of them do something. Open the crew files and he sits down to watch them on the big screen."
+                : hall?.corridor ? "Scroll, use the arrow keys or hold on the floor to walk down the corridor at your own pace. Click a photo to look closer; keep going through the doorway at the end to reach the lounge."
                 : "Heading down the corridor to the lounge…"}
             </p>
           )}
