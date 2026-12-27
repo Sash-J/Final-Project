@@ -484,6 +484,9 @@ const BH_SPIN = { x: 0, y: 0, tx: 0, ty: 0 };
   // the screen's own copy: its uZoom runs the intro (close approach -> Home); the lounge glass and sky keep uZoom = 1
   const screenMat = gal.clone();
   shaftMats.push(screenMat); GAL.screen = screenMat;
+  // the lounge glass and the Contact sky share the screen's view uniforms (same objects, not copies), so all three
+  // show the black hole from exactly the same angle: the frozen loading-screen look and any hand spin carry over
+  GAL.shareView = m => { m.uniforms.uLook = screenMat.uniforms.uLook; m.uniforms.uSpin = screenMat.uniforms.uSpin; return m; };
   const gm = new THREE.Mesh(new THREE.PlaneGeometry(GAL.w, GAL.h), screenMat); GAL.x = cx - 6; GAL.z = -z.back + .02; gm.position.set(GAL.x, GAL.y, GAL.z); scene.add(gm);
   // (fixed in place: not a hit target, so it can't be dragged / turned from the lobby)
   boxE(cx - 14.2, cx + 2.2, 9.2, 9.5, -z.back, -z.back + .3, M.black);
@@ -1577,7 +1580,7 @@ function holoPhoto({ c, cut, gain }, h, k) {
   boxE(cx - X_ - .5, cx + X_ + .5, RH, RH + .5, B1 - .5, F0, M.ceil);
   // the back wall is floor-to-ceiling glass: the same galaxy as Home's screen fills the night beyond it
   {
-    const wallGal = GAL.mat.clone(); wallGal.fog = false; shaftMats.push(wallGal);
+    const wallGal = GAL.shareView(GAL.mat.clone()); wallGal.fog = false; shaftMats.push(wallGal);
     const xL = cx - X_, xR = cx + X_, gpw = 2 * X_ + 1.2, gph = RH + .4;
     // fit the whole 16:9 galaxy into the wall's height; beyond its frame the same procedural space keeps going
     const galaxyFn = GAL.mat.fragmentShader
@@ -1883,7 +1886,7 @@ const CONTACT = { z: -9.48, tall: false, L: {}, social: [], k: 0, shown: false }
     fragmentShader: `varying vec2 vUv; void main(){ float y=vUv.y; vec3 c=vec3(.085,.095,.11)*exp(-y*7.)+vec3(.02,.022,.03)*exp(-y*2.); gl_FragColor=vec4(c,1.); }` }));
   hz.position.set(cx, 60 - .5, -230); scene.add(hz);
   // the same galaxy as the Home screen, hung in the sky beyond the open wall (additive, so the horizon glow shows through)
-  const skyGal = GAL.mat.clone(); skyGal.transparent = true; skyGal.depthWrite = false; skyGal.blending = THREE.AdditiveBlending;
+  const skyGal = GAL.shareView(GAL.mat.clone()); skyGal.transparent = true; skyGal.depthWrite = false; skyGal.blending = THREE.AdditiveBlending;
   // feather the plane's edges into the night so no rectangle shows
   skyGal.fragmentShader = GAL.mat.fragmentShader.replace('gl_FragColor=vec4(clamp(c,0.,3.),1.);',
     'vec2 e=smoothstep(0.,.24,vUv)*smoothstep(0.,.24,1.-vUv); gl_FragColor=vec4(clamp(c,0.,3.)*e.x*e.y*.85,1.);');
