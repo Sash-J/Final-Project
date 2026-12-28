@@ -235,6 +235,15 @@ export default function BuildingLanding() {
   }, []);
 
 
+  // on touch a swipe walks the building (buildingScene.js): keep the browser's pull-to-refresh and rubber-band
+  // bounce out of the swipes that start on the panels over the canvas (the canvas itself is touch-action: none)
+  useEffect(() => {
+    const els = [document.documentElement, document.body];
+    const prev = els.map((el) => el.style.overscrollBehavior);
+    els.forEach((el) => { el.style.overscrollBehavior = "none"; });
+    return () => els.forEach((el, i) => { el.style.overscrollBehavior = prev[i]; });
+  }, []);
+
   // room text swaps with a short out/in transition
   useEffect(() => {
     if (!entered) return undefined;
@@ -533,7 +542,15 @@ export default function BuildingLanding() {
               {hall?.watch ? "Taking a seat on the sofa — the crew files come up on the big screen…"
                 : hall?.seated ? "Make yourself at home. Click the sofa again (or press Esc) to stand up."
                 : hall?.arrived ? "Hold anywhere on the floor to lead him round, or click things: most of them do something. Open the crew files and he sits down to watch them on the big screen."
-                : hall?.corridor ? "Scroll, use the arrow keys or hold on the floor to walk down the corridor at your own pace. Click a photo to look closer; keep going through the doorway at the end to reach the lounge."
+                : hall?.corridor ? (
+                  <>
+                    <span className="vdb-for-mouse">Scroll, use the arrow keys or hold on the floor</span>
+                    <span className="vdb-for-touch">Swipe up or hold on the floor</span>
+                    {" to walk down the corridor at your own pace. "}
+                    <span className="vdb-for-mouse">Click</span><span className="vdb-for-touch">Tap</span>
+                    {" a photo to look closer; keep going through the doorway at the end to reach the lounge."}
+                  </>
+                )
                 : "Heading down the corridor to the lounge…"}
             </p>
           )}
@@ -629,7 +646,12 @@ export default function BuildingLanding() {
                 );
               })()}
               <div className="vdb-gal-hint vdb-mono" aria-hidden="true">
-                {gal.detail ? "← → previous / next · Esc to step back" : "Scroll to walk the room · Click a frame"}
+                {gal.detail ? "← → previous / next · Esc to step back" : (
+                  <>
+                    <span className="vdb-for-mouse">Scroll to walk the room · Click a frame</span>
+                    <span className="vdb-for-touch">Swipe up to walk the room · Tap a frame</span>
+                  </>
+                )}
               </div>
               <div className="vdb-gal-acts">
                 <button type="button" className="vdb-pill vdb-mono" aria-pressed={galList} onClick={() => setGalList(true)}>List view</button>
@@ -802,9 +824,9 @@ export default function BuildingLanding() {
         </div>
 
         <div className={`vdb-hint-c vdb-mono${hintGone || hall || gal ? " is-gone" : ""}`} aria-hidden={hintGone || !!hall || !!gal}>
-          {/* touch has no wheel: holding beside him walks him that way (followCursor), the dots pick a room */}
+          {/* touch has no wheel: a swipe up / down scrolls instead, and holding beside him leads him (buildingScene.js) */}
           <span className="vdb-for-mouse">Scroll to walk · scroll fast to run · hold &amp; point to lead him</span>
-          <span className="vdb-for-touch">Hold beside him to walk · tap a room dot</span>
+          <span className="vdb-for-touch">Swipe up to walk · hold to lead him</span>
         </div>
       </div>
 
