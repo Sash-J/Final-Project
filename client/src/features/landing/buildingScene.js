@@ -2858,7 +2858,8 @@ function rebirthFrame(dt) {
   if (!REB.shown && REB.t > 2.3) { REB.shown = true; man.visible = blob.visible = true; app.flash(.22); }
   if (REB.t > 3.2) { scene.remove(REB.pts); REB.pts.geometry.dispose(); REB.pts.material.dispose(); REB.pts = null; REB.t = -1; }
 }
-function nudge(d) {
+// (swiped: the scroll came from a finger, see the swipe below)
+function nudge(d, swiped = false) {
   if (!started || entering || modal || soul || (REB.t >= 0 && !REB.shown)) return;
   if (GALLERY.walking) return GALLERY.scroll(d); // the gallery walk: scrolling walks round the curve
   if (hall) {
@@ -2886,16 +2887,20 @@ function nudge(d) {
   if (stepLock) return;
   stepAcc += d;
   if (Math.abs(stepAcc) < .25) return;
-  stepLock = true; step(Math.sign(stepAcc));
+  stepLock = true; step(Math.sign(stepAcc), swiped);
 }
 // scroll stepping: he walks to the next room in the scroll's direction and stops there; scrolling the other way
 // while he walks halts him, turned back, where he is (scroll that way again to walk back)
 let stepAcc = 0, stepLast = 0, stepLock = false, halt = null; // halt: { dir, x } facing dir while he stands at x
-function step(dir) {
-  const heading = Math.sign(xT - M_.x) || (Math.abs(M_.v) > .25 ? Math.sign(M_.v) : 0);
+function step(dir, swiped = false) {
+  // (he comes to rest a hair either side of a room's spot: that is standing there, not still heading for it, or the
+  // next scroll on would be taken for a scroll back and only halt him)
+  const off = xT - M_.x, heading = (Math.abs(off) > .05 ? Math.sign(off) : 0) || (Math.abs(M_.v) > .25 ? Math.sign(M_.v) : 0);
   const halted = halt && halt.x === xT;
   if (heading && !(halted && halt.dir === dir)) {
-    if (dir === heading) return; // already on his way there: the scroll after he arrives takes him on
+    // already on his way there: the scroll after he arrives takes him on (a finger swiping again on the way, with no
+    // scroll inertia to show it is still going, hurries him: he runs the rest)
+    if (dir === heading) { if (swiped) running = true; return; }
     // scrolled back mid-walk: ease to a stop just ahead and turn round
     running = false; xT = clamp(M_.x + M_.v * .2, X0 + 1, X1); halt = { dir, x: xT };
     curStop = ZONES.reduce((b, z, i) => Math.abs(z.stop - xT) < Math.abs(ZONES[b].stop - xT) ? i : b, 0);
@@ -2920,12 +2925,62 @@ let drag = null;
 let shut = null;
 // pressing on the black hole screen turns it instead: sideways spins it round, up / down tilts it over or under the disk
 let spin = null;
+/* touch has no wheel: swiping up or down scrolls the building the way the wheel does (the finger moving up is a scroll
+   down, on to the next room; down goes back), from anywhere on the screen but the form fields. A touch becomes a swipe
+   on its first clear move up or down. Sideways, or held still first, it stays the canvas's press below (he walks toward
+   the finger; in the lounge, where scrolling does nothing, up / down leads him round), and a tap is still a click.
+   Each swipe is a gesture of its own (one room, one crew file); walking by hand (the corridor, the gallery), a flick
+   carries on for a moment after the finger lifts, as a page would. */
+const TOUCH_EVENTS = 'ontouchstart' in window;
+const SWIPE_SLOP = 10; // px a finger moves before it counts as a swipe or a drag
+const SWIPE_PX = .022; // scroll per px of swipe (the wheel's, per px of deltaY)
+const HOLD_TOUCH = .3; // s a finger rests before he follows it (a mouse: .2), so a slow start to a swipe isn't a hold
+let swipe = null, fling = 0; // the finger being sorted out / swiping; fling: px / s still to scroll after a flick
+const swipeScrolls = () => started && !entering && !modal && !soul && (GALLERY.walking || !hall || hall.mode === 'corr' || hall.open);
+const swipeFlings = () => GALLERY.walking || hall?.mode === 'corr';
+const touchOf = (list, id) => { for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i]; return null; };
+listen(window, 'touchstart', e => {
+  fling = 0; // (a finger stops a flick, as it would a page)
+  const t = e.changedTouches[0], el = e.target instanceof Element ? e.target : null;
+  // (not a second finger; and the form keeps its touch while it is in use: with a field focused the keyboard is up, so
+  // a swipe is about the page rather than the building, and a message box with more text than fits scrolls it, as the
+  // wheel does; so does the gallery's list view. An empty field in passing is part of the wall: a moving touch on it
+  // neither focuses it nor clicks)
+  const FIELD = 'input, textarea, select, [contenteditable="true"]', field = el?.closest(FIELD);
+  if (!t || e.touches.length > 1 || el?.closest('.vdb-glist') || document.activeElement?.matches?.(FIELD)
+    || (field && field.scrollHeight > field.clientHeight + 1)) { swipe = null; return; }
+  swipe = { id: t.identifier, x0: t.clientX, y0: t.clientY, y: t.clientY, t: e.timeStamp, v: 0, on: false };
+  stepLock = hallLock = false; stepAcc = hallAcc = 0;
+}, { passive: true });
+listen(window, 'touchmove', e => {
+  const t = swipe && touchOf(e.changedTouches, swipe.id);
+  if (!t) return;
+  if (!swipe.on) {
+    const dx = t.clientX - swipe.x0, dy = t.clientY - swipe.y0;
+    if (Math.hypot(dx, dy) < SWIPE_SLOP) return;
+    // sideways, on the oculus's iris, already leading him, or nothing here to scroll: the press carries on as a drag
+    if (Math.abs(dy) < Math.abs(dx) * 1.2 || shut || drag?.follow || !swipeScrolls()) { if (drag) drag.follow = true; swipe = null; return; }
+    swipe.on = true; swipe.y = swipe.y0; drag = null; // (the canvas's press stands down: no click, no walking toward the finger)
+  }
+  const d = swipe.y - t.clientY, ms = Math.max(1, e.timeStamp - swipe.t);
+  swipe.y = t.clientY; swipe.t = e.timeStamp;
+  swipe.v = swipe.v * .5 + (d / ms) * 1000 * .5; // px / s, smoothed over the last few moves
+  if (d) nudge(clamp(d, -160, 160) * SWIPE_PX, true);
+}, { passive: true });
+function endSwipe(e) {
+  if (!swipe || !touchOf(e.changedTouches, swipe.id)) return;
+  // (still moving as it lifted: a flick)
+  if (swipe.on && e.type === 'touchend' && e.timeStamp - swipe.t < 80 && Math.abs(swipe.v) > 250 && swipeFlings()) fling = clamp(swipe.v, -4000, 4000);
+  swipe = null;
+}
+listen(window, 'touchend', endSwipe, { passive: true });
+listen(window, 'touchcancel', endSwipe, { passive: true });
 listen(canvas, 'pointerdown', e => {
   if (e.button > 0) return;
   canvas.setPointerCapture(e.pointerId);
   const kind = started && !entering && !modal ? pickAt(e.clientX, e.clientY)?.userData.kind : null;
   if (kind === 'oculus') { shut = { y0: e.clientY, o0: IRIS.t, moved: false }; return; }
-  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: now(), follow: false };
+  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: now(), follow: false, touch: e.pointerType === 'touch' && TOUCH_EVENTS };
 });
 listen(canvas, 'pointermove', e => {
   if (shut) {
@@ -2939,7 +2994,8 @@ listen(canvas, 'pointermove', e => {
     BH_SPIN.ty = clamp(spin.sy + (e.clientY - spin.y0) / window.innerHeight * 2.4, -1.15, 1.15);
     return;
   }
-  if (!drag) return; drag.x = e.clientX; drag.y = e.clientY; if (Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 6) drag.follow = true;
+  // (a finger the swipe above is still sorting out only leads him once it says so)
+  if (!drag) return; drag.x = e.clientX; drag.y = e.clientY; if (!(drag.touch && swipe) && Math.hypot(drag.x - drag.sx, drag.y - drag.sy) > 6) drag.follow = true;
 });
 function endDrag() {
   if (shut) {
@@ -3006,7 +3062,7 @@ function leadInCorridor() {
 }
 function followCursor() {
   if (!drag || !started || entering) return '';
-  if (!drag.follow && now() - drag.t0 > .2) drag.follow = true;
+  if (!drag.follow && now() - drag.t0 > (drag.touch ? HOLD_TOUCH : .2)) drag.follow = true;
   if (!drag.follow || GALLERY.walking) return '';
   if (hall?.mode === 'corr') return leadInCorridor();
   if (hall) return leadInLounge();
@@ -3405,6 +3461,11 @@ app.onFrame(({ t, dt, mouse }) => {
   // walk / run
   const holdLab = followCursor();
   scrollRate *= Math.exp(-4 * dt);
+  // a flick's carry-on (the swipe, above): it eases off like a page coming to rest
+  if (fling) {
+    if (!swipeFlings() || !swipeScrolls()) fling = 0;
+    else { nudge(clamp(fling * dt, -160, 160) * SWIPE_PX); fling *= Math.exp(-dt / .35); if (Math.abs(fling) < 40) fling = 0; }
+  }
   let sp;
   if (hall) {
     // off the main line he walks freely on the floor plane, point to point along his route; he runs the long
