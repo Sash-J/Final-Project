@@ -259,6 +259,20 @@
   transform: scale(1.08);
 }
 
+/* fingers: 28px approve / reject / inspect buttons sit too close to hit reliably
+   (the name ellipsizes to make room) */
+@media (pointer: coarse) {
+  .capsule-quick-btn,
+  .capsule-options-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .capsule-pending-actions {
+    gap: 8px;
+  }
+}
+
 /* ==========================================================================
    LIGHT THEME OVERRIDES
    ========================================================================== */

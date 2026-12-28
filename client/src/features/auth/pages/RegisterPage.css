@@ -156,6 +156,26 @@ body.light-theme .register-footer a {
   color: #0969da;
 }
 
+/* Touch: fingertip-sized invisible pads around the small inline link and the 24px
+   show/hide password icon, without moving anything */
+@media (pointer: coarse) {
+  .register-footer a {
+    position: relative;
+  }
+
+  .register-footer a::after {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
+
+  .password-toggle-btn::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+}
+
 /* Password Input and Toggle styling */
 .password-input-wrapper {
   position: relative;

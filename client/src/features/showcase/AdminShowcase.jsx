@@ -335,7 +335,7 @@ export default function AdminShowcase() {
         <PageContentCard className="sc-editor">
           {!editing ? (
             <div className="sc-empty">
-              <p>Pick a film on the left, or start a new one.</p>
+              <p>Pick a film from the list, or start a new one.</p>
               <button type="button" className="btn-neo btn-neo-solid" onClick={startNew}>New film</button>
             </div>
           ) : (

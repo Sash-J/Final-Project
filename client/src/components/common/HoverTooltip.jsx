@@ -41,16 +41,31 @@ const HoverTooltip = ({
     };
   }, []);
 
-  const handleMouseEnter = () => {
-    if (hasContent) {
-      const pos = calculatePosition();
-      if (pos) {
-        setTooltipData(pos);
-      }
+  const touchHideTimer = useRef(null);
+  useEffect(() => () => clearTimeout(touchHideTimer.current), []);
+
+  const handleMouseEnter = (e) => {
+    if (!hasContent) return;
+    const pos = calculatePosition();
+    if (!pos) return;
+
+    // Touch: a tap is not a hover. Showing every tooltip on tap would leave it covering the
+    // control just used, so only explain a disabled control, and hide it by itself.
+    if (e && e.pointerType === "touch") {
+      const explainsDisabled = wrapperRef.current?.querySelector(":disabled, [aria-disabled='true']");
+      if (!explainsDisabled) return;
+      setTooltipData(pos);
+      clearTimeout(touchHideTimer.current);
+      touchHideTimer.current = setTimeout(() => setTooltipData(null), 2500);
+      return;
     }
+
+    setTooltipData(pos);
   };
 
-  const handleMouseLeave = () => {
+  const handleMouseLeave = (e) => {
+    // a lifted finger "leaves" at once; the timer above hides touch tooltips
+    if (e && e.pointerType === "touch") return;
     setTooltipData(null);
   };
 
@@ -105,8 +120,8 @@ const HoverTooltip = ({
       ref={wrapperRef}
       className={`hover-tooltip-wrapper ${wrapperClassName}`.trim()}
       style={style}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={handleMouseEnter}
+      onPointerLeave={handleMouseLeave}
     >
       {children}
       {isOpen &&

@@ -890,4 +890,226 @@ body.light-theme .sidebar-task-card.is-unsaved {
   gap: 8px;
 }
 
+/* ==========================================
+   Responsive calendar (tablets and phones)
+   ========================================== */
+
+/* flex items do not shrink below their content by default; without this the controls
+   row holds the calendar at ~660px and Fri-Sun fall off the right edge on phones */
+.calendar-window,
+.schedule-sidebar {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* shown only in the compact grid (max-width: 720px) */
+.calendar-touch-hint {
+  display: none;
+}
+
+body.light-theme .calendar-touch-hint {
+  color: rgba(0, 0, 0, 0.55);
+}
+
+/* touch screens have no hover: show the add button, skip the lift */
+@media (hover: none) {
+  .add-task-btn {
+    opacity: 1;
+  }
+
+  .calendar-cell:hover:not(.empty),
+  .task-item:hover,
+  .add-task-btn:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 1200px) {
+  .calendar-window {
+    width: 100%;
+  }
+
+  .schedule-sidebar {
+    flex: none;
+    max-height: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .calendar-window {
+    padding: 16px 12px;
+    margin-bottom: 20px;
+  }
+
+  .schedule-main-content {
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+
+  /* row 1: < Month > · row 2: Today | Download PDF */
+  .calendar-controls {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .current-month-display {
+    min-width: 0;
+    flex: 1 1 calc(100% - 120px);
+    font-size: 1.15rem;
+  }
+
+  .cal-nav-btn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+  }
+
+  .today-btn,
+  .download-pdf-btn {
+    margin-left: 0;
+    flex: 1 1 40%;
+    justify-content: center;
+    min-height: 42px;
+  }
+
+  /* compact month grid: all seven days fit on a phone */
+  .calendar-grid {
+    gap: 4px;
+  }
+
+  .calendar-day-label {
+    padding: 4px 0;
+    font-size: 0.68rem;
+    letter-spacing: 0.5px;
+  }
+
+  /* day number on the left, add button on the right */
+  .calendar-cell {
+    height: 64px;
+    padding: 4px;
+    border-radius: 8px;
+    text-align: left;
+  }
+
+  .day-number {
+    display: block;
+    min-height: 22px;
+    line-height: 22px;
+    padding-left: 2px;
+    font-size: 0.85rem;
+    margin-bottom: 2px;
+  }
+
+  .calendar-cell.today .day-number {
+    width: 22px;
+    height: 22px;
+    padding-left: 0;
+    font-size: 0.78rem;
+  }
+
+  /* holidays and tasks become coloured bars; the names are in the lists below */
+  .holiday-strip {
+    height: 4px;
+    padding: 0;
+    margin: 2px 0 3px;
+    font-size: 0;
+    border: none;
+    border-radius: 2px;
+    background: #f87171;
+    box-shadow: none;
+  }
+
+  .calendar-tasks {
+    max-height: none;
+    gap: 2px;
+    overflow: hidden;
+  }
+
+  .task-item {
+    height: 6px;
+    min-height: 6px;
+    padding: 0;
+    margin: 0;
+    font-size: 0;
+    border-radius: 3px;
+    filter: saturate(1.4) brightness(1.25);
+  }
+
+  .task-item-title {
+    display: none;
+  }
+
+  /* Tapping anywhere on a day adds a task here (Schedule.jsx), so the 31 small "+"
+     circles (which also collided with two-digit dates) are replaced by one hint line.
+     The button stays for keyboard users and appears when focused. */
+  .calendar-touch-hint {
+    display: block;
+    margin: -6px 0 12px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .add-task-btn {
+    top: auto;
+    bottom: 3px;
+    right: 3px;
+    width: 20px;
+    height: 20px;
+    font-size: 0.8rem;
+    line-height: 1;
+    opacity: 0;
+  }
+
+  .add-task-btn:focus-visible {
+    opacity: 1;
+  }
+
+  .calendar-cell.is-addable {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .calendar-cell.is-addable:active {
+    background: rgba(0, 198, 230, 0.12);
+    border-color: rgba(0, 198, 230, 0.35);
+  }
+
+  .schedule-sidebar {
+    padding: 18px 16px;
+  }
+
+  .sidebar-header h3 {
+    font-size: 1.15rem;
+  }
+
+  .unsaved-changes-bar {
+    top: 76px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .unsaved-actions .sui-btn {
+    flex: 1;
+    min-height: 42px;
+  }
+
+  .holidays-legend {
+    padding: 18px 16px;
+  }
+
+  .holidays-legend h3 {
+    font-size: 1.05rem;
+  }
+
+  .holiday-list {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
 

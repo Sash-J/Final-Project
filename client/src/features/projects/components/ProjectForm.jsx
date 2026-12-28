@@ -211,7 +211,16 @@ const ProjectForm = ({ onAdded, editingProject, onCancelEdit, projects }) => {
           <label className="project-side-label">Cover Visual</label>
           <div
             className="project-image-upload-panel"
+            role="button"
+            tabIndex={0}
+            aria-label={formData.project_image ? "Change cover image" : "Upload cover image"}
             onClick={() => fileInputRef.current.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current.click();
+              }
+            }}
             style={{ borderColor: formData.color }}
           >
             {formData.project_image ? (
@@ -248,22 +257,34 @@ const ProjectForm = ({ onAdded, editingProject, onCancelEdit, projects }) => {
             <div className="identity-sphere-wrapper">
               <div
                 className="identity-sphere"
+                role="button"
+                tabIndex={0}
+                aria-label="Choose project colour"
                 style={{
                   backgroundColor: formData.color,
                 }}
                 onClick={() => colorInputRef.current.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    colorInputRef.current.click();
+                  }
+                }}
               />
               <input
                 type="color"
                 ref={colorInputRef}
-                value={formData.color}
+                // a colour input only accepts #rrggbb; the default is the theme accent variable
+                value={/^#[0-9a-f]{6}$/i.test(formData.color) ? formData.color : "#00c6e6"}
                 onChange={(e) =>
                   setFormData({ ...formData, color: e.target.value })
                 }
                 className="hidden-color-input"
+                tabIndex={-1}
+                aria-hidden="true"
               />
               <span className="color-hex-label">
-                {formData.color.toUpperCase()}
+                {formData.color.startsWith("var(") ? "Default accent" : formData.color.toUpperCase()}
               </span>
             </div>
           </div>

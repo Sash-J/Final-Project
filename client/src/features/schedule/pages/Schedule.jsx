@@ -8,6 +8,9 @@ import { scheduleService } from "../../../services/scheduleService";
 import { projectService } from "../../../services/projectService";
 import { useAuth } from "../../auth/context/AuthContext";
 
+// Same breakpoint as the compact month grid in Schedule.css.
+const COMPACT_CALENDAR_QUERY = "(max-width: 720px)";
+
 // Sri Lankan Public Holidays 2026 (Hardcoded for simplicity)
 const SRI_LANKA_HOLIDAYS_2026 = [
   { date: "2026-01-03", name: "Duruthu Full Moon Poya Day (M)" },
@@ -353,7 +356,7 @@ const Schedule = () => {
 
     // Remove navigation buttons from clone
     const navButtons = clone.querySelectorAll(
-      ".cal-nav-btn, .today-btn, .download-pdf-btn",
+      ".cal-nav-btn, .today-btn, .download-pdf-btn, .calendar-touch-hint",
     );
     navButtons.forEach((btn) => btn.remove());
 
@@ -416,15 +419,31 @@ const Schedule = () => {
       cells.push(
         <div
           key={day}
-          className={`calendar-cell ${isToday ? "today" : ""} ${holiday ? "holiday" : ""} ${isSunday ? "sunday" : ""}`}
+          className={`calendar-cell ${isToday ? "today" : ""} ${holiday ? "holiday" : ""} ${isSunday ? "sunday" : ""} ${canManageSchedule ? "is-addable" : ""}`}
+          // Phones: the "+" is too small to hit reliably, so the whole day adds a task
+          // (task bars stop propagation and still open their notes).
+          onClick={
+            canManageSchedule
+              ? () => {
+                  if (window.matchMedia?.(COMPACT_CALENDAR_QUERY).matches) {
+                    handleOpenTaskModal(dateStr);
+                  }
+                }
+              : undefined
+          }
         >
           <div className="calendar-cell-header">
             <span className="day-number">{day}</span>
             {canManageSchedule && (
               <button
+                type="button"
                 className="add-task-btn"
-                onClick={() => handleOpenTaskModal(dateStr)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenTaskModal(dateStr);
+                }}
                 title="Add task to this date"
+                aria-label={`Add task on ${dateStr}`}
               >
                 +
               </button>
@@ -498,13 +517,23 @@ const Schedule = () => {
         <div className="schedule-main-content">
           <div className="calendar-window grid-window">
             <div className="calendar-controls">
-              <button onClick={handlePrevMonth} className="cal-nav-btn">
+              <button
+                type="button"
+                onClick={handlePrevMonth}
+                className="cal-nav-btn"
+                aria-label="Previous month"
+              >
                 {"<"}
               </button>
-              <div className="current-month-display">
+              <div className="current-month-display" aria-live="polite">
                 {monthNames[viewMonth]} {viewYear}
               </div>
-              <button onClick={handleNextMonth} className="cal-nav-btn">
+              <button
+                type="button"
+                onClick={handleNextMonth}
+                className="cal-nav-btn"
+                aria-label="Next month"
+              >
                 {">"}
               </button>
               <button onClick={handleGoToToday} className="today-btn">
@@ -520,6 +549,11 @@ const Schedule = () => {
                 </button>
               )}
             </div>
+
+            {/* phones only (see Schedule.css): the per-day "+" is hidden there */}
+            {canManageSchedule && (
+              <p className="calendar-touch-hint">Tap a day to add a task</p>
+            )}
 
             <div className="calendar-grid">
               <div className="calendar-day-label">Mon</div>

@@ -259,6 +259,14 @@ const ProjectDetailDashboard = () => {
     }
   };
 
+  const openBudget = () => {
+    if (canEditBudget) {
+      navigate(`/admin-budget?projectId=${projectId}`);
+    } else if (canViewClientBudget) {
+      navigate(`/budget?projectId=${projectId}`);
+    }
+  };
+
   if (detailsLoading && !project)
     return <ProjectDetailSkeleton projectId={projectId} />;
   if (!project) return null;
@@ -357,12 +365,12 @@ const ProjectDetailDashboard = () => {
               </div>
               <div
                 className={`hero-stat-box ${canEditBudget || canViewClientBudget ? "clickable" : ""}`}
-                onClick={() => {
-                  if (canEditBudget) {
-                    navigate(`/admin-budget?projectId=${projectId}`);
-                  } else if (canViewClientBudget) {
-                    navigate(`/budget?projectId=${projectId}`);
-                  }
+                onClick={openBudget}
+                // keyboard access when it navigates
+                role={canEditBudget || canViewClientBudget ? "link" : undefined}
+                tabIndex={canEditBudget || canViewClientBudget ? 0 : undefined}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") openBudget();
                 }}
                 title={
                   canEditBudget

@@ -7,11 +7,40 @@
 }
 
 .bell-icon {
+  /* a real button (keyboard + screen readers), styled as the bare icon it was */
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
   color: rgba(255, 255, 255, 0.8);
   transition: all 0.3s ease;
+}
+
+/* Touch: an invisible pad round the 22px icon (only 4px toward the theme button beside it),
+   and round the small "Mark all as read" text button */
+@media (pointer: coarse) {
+  .bell-icon::before {
+    content: "";
+    position: absolute;
+    inset: -9px -9px -9px -4px;
+  }
+
+  .mark-all-btn {
+    position: relative;
+  }
+
+  .mark-all-btn::before {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
 }
 
 .bell-icon svg {
@@ -206,12 +235,18 @@
 }
 
 @media (max-width: 768px) {
+  /* inset from both edges under the navbar: the 350px panel pinned 50px from the right started
+     off the left edge of a phone (and the old top/right sat on the unpositioned inner panel) */
+  .notifications-dropdown-wrapper {
+    top: 76px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
   .notifications-dropdown {
-    width: calc(100% - 30px);
-    right: 15px;
-    top: 75px;
     max-height: 65vh;
-    border-radius: 12px;
+    border-radius: 16px;
   }
 
   .dropdown-header {
@@ -225,4 +260,67 @@
   .notification-message {
     font-size: 0.8rem;
   }
+}
+
+/* ── Light theme ── there were no overrides: the bell was white on the white navbar and the
+   panel's white text sat on a light, nearly transparent glass */
+body.light-theme .bell-icon,
+body.light-theme .bell-icon svg {
+  color: #57606a;
+}
+
+body.light-theme .notification-bell-container:hover .bell-icon svg,
+body.light-theme .bell-icon.active svg {
+  color: #24292f;
+}
+
+body.light-theme .bell-icon .has-unread {
+  color: #8250df !important;
+}
+
+body.light-theme .notifications-dropdown {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.16);
+}
+
+body.light-theme .dropdown-header {
+  border-bottom-color: #d0d7de;
+}
+
+body.light-theme .dropdown-header h3 {
+  color: #24292f;
+}
+
+body.light-theme .dropdown-header-icon {
+  color: #0969da;
+}
+
+body.light-theme .mark-all-btn {
+  color: #8250df;
+}
+
+body.light-theme .notification-item {
+  border-bottom-color: rgba(0, 0, 0, 0.06);
+}
+
+body.light-theme .notification-item:hover {
+  background: rgba(0, 0, 0, 0.03);
+}
+
+body.light-theme .notification-item.unread {
+  background: rgba(130, 80, 223, 0.06);
+}
+
+body.light-theme .notification-item.unread::before {
+  background: #8250df;
+}
+
+body.light-theme .notification-message {
+  color: #24292f;
+}
+
+body.light-theme .notification-time,
+body.light-theme .empty-notifications {
+  color: #57606a;
 }

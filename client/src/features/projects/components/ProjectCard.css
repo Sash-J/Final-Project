@@ -354,6 +354,46 @@
   }
 }
 
+/* Phones: a shorter poster so about two projects fit on screen instead of one */
+@media (max-width: 600px) {
+  .project-card-container {
+    aspect-ratio: 4 / 3.6;
+  }
+
+  .project-card-container.compact {
+    aspect-ratio: auto;
+  }
+
+  /* completed rows: drop the "Verified" text badge so the project name has room */
+  .project-reflective-layout.compact {
+    gap: 10px;
+  }
+
+  .project-reflective-layout.compact .reflective-card__badge span {
+    display: none;
+  }
+
+  .project-reflective-layout.compact .reflective-card__status {
+    display: none;
+  }
+
+  .project-card-reflective.compact .reflective-card__content {
+    padding: 12px 14px;
+  }
+}
+
+/* hover effects only where hover exists (on touch they stick after a tap) */
+@media (hover: none) {
+  .project-card-container:hover .prc-backdrop-img {
+    opacity: 0.75;
+    transform: none;
+  }
+
+  .prc-action-btn:hover {
+    transform: none;
+  }
+}
+
 /* Light Theme Reflective Overrides */
 body.light-theme .reflective-card__dot.active {
   background: #16a34a;
@@ -368,4 +408,15 @@ body.light-theme .prc-backdrop-img {
   opacity: 0.32;
   mix-blend-mode: multiply;
   filter: contrast(1.2) brightness(1.05);
+}
+
+/* Cover cards: the dark bottom scrim stayed on in light theme, so the dark light-theme ink
+   (title, client, reference, stats) sat on near-black. A light scrim keeps it readable. */
+body.light-theme .prc-image-backdrop::after {
+  background: linear-gradient(
+    180deg,
+    rgba(244, 244, 246, 0.08) 0%,
+    rgba(244, 244, 246, 0.5) 55%,
+    rgba(244, 244, 246, 0.88) 100%
+  );
 }

@@ -836,9 +836,10 @@
 }
 
 @media (max-width: 520px) {
+  /* four stacked ~96px tiles: at 440px the last one (Capital) was cut off by the card */
   .fin-buckets-bento {
-    height: 440px;
-    min-height: 440px;
+    height: 528px;
+    min-height: 528px;
   }
 
   .fin-buckets-grid {
@@ -852,6 +853,34 @@
 
   .fin-treasury-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Touch: the pills keep their compact look (the cards have fixed heights) and get a
+   taller invisible hit area instead, so a fingertip doesn't miss a 22-27px control. */
+@media (pointer: coarse) {
+  .fin-lens-pill,
+  .fin-seg-tab-btn,
+  .fin-watch-filter-clear {
+    position: relative;
+  }
+
+  .fin-lens-pill::before,
+  .fin-seg-tab-btn::before {
+    content: "";
+    position: absolute;
+    inset: -6px -1px;
+  }
+
+  .fin-watch-filter-clear::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+
+  .fin-tf-compact-select {
+    min-height: 32px;
+    padding: 0 12px;
   }
 }
 

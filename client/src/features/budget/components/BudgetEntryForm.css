@@ -632,6 +632,28 @@ body.light-theme .rate-type-selected-badge {
   transform: rotate(45deg);
 }
 
+/* Touch: invisible hit areas for the small per-row controls (15px breakdown toggle, 16px crew
+   trigger) without loosening the dense table. Sized to stay inside the shortest row (43px
+   department rows) and clear of the 10px flex gaps beside the item name and the drag cell.
+   Offsets count from the padding box (the toggle has a 1px border). */
+@media (pointer: coarse) {
+  .item-itemize-toggle::before {
+    content: "";
+    position: absolute;
+    inset: -15px -10px -15px -12px;
+  }
+
+  .bef-table .btn-assign-crew-trigger {
+    position: relative;
+  }
+
+  .bef-table .btn-assign-crew-trigger::before {
+    content: "";
+    position: absolute;
+    inset: -12px -9px;
+  }
+}
+
 /* Inputs styling */
 .bef-row input {
   background: transparent;
@@ -1205,6 +1227,13 @@ body.light-theme .dropdown-title-container {
   padding: 20px;
   background-color: #0d0e15;
   border-radius: 12px;
+}
+
+/* phones: the sheet scrolls sideways, so hand the padding to it */
+@media (max-width: 700px) {
+  .bef-sheet-container {
+    padding: 10px 8px;
+  }
 }
 
 .bef-empty-version-state {

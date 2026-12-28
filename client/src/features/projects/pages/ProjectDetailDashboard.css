@@ -36,7 +36,7 @@
   border: none;
   color: rgba(255, 255, 255, 0.4);
   display: flex;
-  align-content: center;
+  align-items: center;
   gap: 8px;
   font-size: var(--fs-body);
   font-weight: var(--fw-medium);
@@ -46,7 +46,11 @@
   transition:
     transform 0.3s ease,
     color 0.3s ease;
-  padding: 0;
+  /* 44px tall hit area; the negative margin keeps the arrow where it was */
+  min-height: 44px;
+  padding: 0 10px;
+  margin-left: -10px;
+  border-radius: 12px;
 }
 
 .back-to-admin:hover {
@@ -825,8 +829,53 @@ body.light-theme .equipment-icon-opacity {
     max-width: 260px; /* Prevent it from becoming excessively large on tablets */
     margin: 0 auto; /* Center the square */
   }
-  .project-hero-stats {
+
+  /* Title above the figures: side by side, the hero's overflow:hidden cut off all but
+     the first figure. */
+  .project-hero-area {
+    flex-direction: column;
+    align-items: stretch;
     gap: 20px;
+  }
+
+  /* 2 x 2: four in a row left currency amounts ~160px and split them mid-number */
+  .project-hero-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 20px;
+  }
+
+  .hero-stat-box {
+    min-width: 0;
+  }
+
+  .hero-stat-box span {
+    font-size: clamp(1.15rem, 4.6vw, var(--fs-h1));
+    overflow-wrap: break-word;
+  }
+
+  /* Date + sun side by side, weather across (as on desktop). The fixed 260px for a
+     single column of three clipped each card's last line. */
+  .datetime-widget-wrapper {
+    height: auto;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 136px 136px;
+  }
+}
+
+@media (max-width: 640px) {
+  .project-hero-area {
+    padding: 18px 18px 20px;
+    gap: 18px;
+  }
+
+  /* the same edit action sits in the top row; the title gets the width */
+  .project-name-group .project-hero-btn.edit {
+    display: none;
+  }
+
+  .project-metadata-row {
+    gap: 6px 16px;
   }
 }
 .skeleton-hero-stats {

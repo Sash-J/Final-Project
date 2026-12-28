@@ -8,6 +8,9 @@ import HoverTooltip from "../../../components/common/HoverTooltip";
 import Icon from "../../../components/common/Icon";
 import "./CashflowTrajectoryChart.css";
 
+// keep in step with .fin-traj-canvas-wrap min-height
+const MIN_SVG_HEIGHT = 140;
+
 const MONTH_NAMES = [
   "Jan",
   "Feb",
@@ -90,7 +93,9 @@ const CashflowTrajectoryChart = ({
   const uid = useId().replace(/[^\w-]/g, "");
   const containerRef = useRef(null);
   const [svgWidth, setSvgWidth] = useState(520);
-  const svgHeight = 198;
+  // Drawn 1:1 with the slot in both directions. A fixed 198px height was stretched or, when the
+  // series/timeframe controls wrapped onto two rows, cut off with the month labels at the card edge.
+  const [svgHeight, setSvgHeight] = useState(198);
   const padLeft = 48;
   const padRight = 18;
   const padTop = 16;
@@ -112,6 +117,9 @@ const CashflowTrajectoryChart = ({
       if (el && el.clientWidth > 160) {
         setSvgWidth(Math.round(el.clientWidth));
       }
+      if (el && el.clientHeight >= MIN_SVG_HEIGHT) {
+        setSvgHeight(Math.round(el.clientHeight));
+      }
     };
     measure();
 
@@ -121,6 +129,9 @@ const CashflowTrajectoryChart = ({
         for (const entry of entries) {
           if (entry.contentRect.width > 160) {
             setSvgWidth(Math.round(entry.contentRect.width));
+          }
+          if (entry.contentRect.height >= MIN_SVG_HEIGHT) {
+            setSvgHeight(Math.round(entry.contentRect.height));
           }
         }
       });
@@ -243,7 +254,7 @@ const CashflowTrajectoryChart = ({
       profitAreaPath,
       peakIdx,
     };
-  }, [trajectory, svgWidth, visibleSeries]);
+  }, [trajectory, svgWidth, svgHeight, visibleSeries]);
 
   const activePoint =
     chartModel && effectiveIdx !== null && trajectory[effectiveIdx]

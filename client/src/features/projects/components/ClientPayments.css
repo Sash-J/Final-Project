@@ -430,7 +430,14 @@
 .record-payment-panel {
   padding: 30px;
   position: sticky;
-  top: 20px;
+  top: 96px; /* clear the fixed navbar */
+}
+
+/* single column: a pinned panel would cover the payment list scrolling under it */
+@media (max-width: 1000px) {
+  .record-payment-panel {
+    position: static;
+  }
 }
 
 /* Level 4: Heading 3 (Record Panel Title) */
