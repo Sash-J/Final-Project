@@ -10,6 +10,7 @@ const NotificationBell = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showDropdown, setShowDropdown] = useState(false);
   const bellContainerRef = useRef(null);
+  const bellButtonRef = useRef(null);
   const dropdownWrapperRef = useRef(null);
 
   useEffect(() => {
@@ -36,11 +37,22 @@ const NotificationBell = () => {
         setShowDropdown(false);
       }
     };
+    // Escape closes the panel and puts focus back on the bell
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setShowDropdown(false);
+        bellButtonRef.current?.focus();
+      }
+    };
     if (showDropdown) {
       document.addEventListener("mousedown", handleOutsideClick);
+      document.addEventListener("keydown", handleKeyDown);
       fetchNotifications();
     }
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, [showDropdown]);
 
   const fetchUnreadCount = async () => {
@@ -123,17 +135,32 @@ const NotificationBell = () => {
 
   return (
     <div className="notification-bell-container" ref={bellContainerRef}>
-      <div
+      <button
+        type="button"
+        ref={bellButtonRef}
         className={`bell-icon ${showDropdown ? "active" : ""}`}
         onClick={() => setShowDropdown(!showDropdown)}
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        aria-expanded={showDropdown}
+        aria-controls="notifications-panel"
       >
         <BellIcon className={unreadCount > 0 ? "has-unread" : ""} />
-        {unreadCount > 0 && <span className="unread-badge">{unreadCount}</span>}
-      </div>
+        {unreadCount > 0 && (
+          <span className="unread-badge" aria-hidden="true">
+            {unreadCount}
+          </span>
+        )}
+      </button>
 
       {showDropdown &&
         createPortal(
-          <div ref={dropdownWrapperRef} className="notifications-dropdown-wrapper">
+          <div
+            ref={dropdownWrapperRef}
+            id="notifications-panel"
+            className="notifications-dropdown-wrapper"
+            role="region"
+            aria-label="Notifications"
+          >
             <div className={`notifications-dropdown glass-panel show`}>
               <div className="dropdown-header">
                 <div className="dropdown-title-wrap">

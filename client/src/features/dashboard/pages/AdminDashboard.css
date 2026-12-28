@@ -176,11 +176,18 @@
   align-items: center;
   justify-content: center;
   padding: 100px 20px;
-  background: rgba(255, 255, 255, 0.4);
-  border: 1px dashed rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
   border-radius: 32px;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.72);
   text-align: center;
+}
+
+@media (max-width: 768px) {
+  .no-projects-message {
+    padding: 56px 20px;
+    border-radius: 20px;
+  }
 }
 
 .no-projects-message .icon-root {

@@ -131,6 +131,20 @@ body.light-theme .login-footer a {
   color: #0969da;
 }
 
+/* Touch: the inline link is an 18px-tall target; an invisible pad makes it fingertip-sized
+   without moving the text */
+@media (pointer: coarse) {
+  .login-footer a {
+    position: relative;
+  }
+
+  .login-footer a::after {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
+}
+
 /* Already Logged In View */
 .already-logged-in-card {
   text-align: center;
@@ -224,9 +238,11 @@ body.light-theme .glass-loader {
   animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Reserved row for the sign-in error, pulled into the form gaps on either side: empty, it
+   left a 96px hole above the button while the fields sit 36px apart. */
 .login-status-msg-container {
   min-height: 24px;
-  margin: 0;
+  margin: -16px 0;
 }
 
 .login-submit-btn {

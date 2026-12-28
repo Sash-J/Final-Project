@@ -183,6 +183,20 @@
   transform: scale(0.95);
 }
 
+/* Touch: the action icon (e.g. show password) is 20px; an invisible 40px pad around it
+   stays inside the field's reserved right padding */
+@media (pointer: coarse) {
+  .floating-suffix-action {
+    position: relative;
+  }
+
+  .floating-suffix-action::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+}
+
 .floating-field.is-readonly .floating-input {
   cursor: default;
 }

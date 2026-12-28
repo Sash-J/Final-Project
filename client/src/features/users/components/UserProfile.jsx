@@ -31,14 +31,24 @@ const UserProfile = () => {
       if (isOpen) setIsOpen(false);
     };
 
+    // Escape closes the menu and puts focus back on the avatar button
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
     if (isOpen) {
       document.addEventListener("mousedown", handleClose);
+      document.addEventListener("keydown", handleKeyDown);
       window.addEventListener("resize", handleAction);
       window.addEventListener("scroll", handleAction, { passive: true });
     }
 
     return () => {
       document.removeEventListener("mousedown", handleClose);
+      document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("resize", handleAction);
       window.removeEventListener("scroll", handleAction);
     };
@@ -95,26 +105,30 @@ const UserProfile = () => {
 
   return (
     <div className="user-profile-container">
-      <div
+      <button
+        type="button"
         ref={triggerRef}
         className={`profile-trigger ${isOpen ? "active" : ""}`}
         onClick={toggleMenu}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         title={displayName}
+        aria-label={`Account menu for ${displayName}`}
+        aria-expanded={isOpen}
+        aria-haspopup="true"
       >
-        <div className="avatar-circle">
+        <span className="avatar-circle">
           {user.profile_image ? (
             <img
               src={user.profile_image}
-              alt="Profile"
+              alt=""
               className="avatar-img-circle"
             />
           ) : (
             initial
           )}
-        </div>
-      </div>
+        </span>
+      </button>
 
       {isOpen &&
         ReactDOM.createPortal(

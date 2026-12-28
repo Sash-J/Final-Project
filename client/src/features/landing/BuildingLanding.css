@@ -105,6 +105,11 @@
 /* bottom controls hint: blinks, then fades away 5 s after the overlay appears */
 .vdb-hint-c { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); max-width: calc(100vw - 40px); text-align: center; pointer-events: none; color: var(--vdb-ink); text-shadow: 0 0 18px rgba(0, 0, 0, 0.9), 0 0 4px rgba(0, 0, 0, 0.8); transition: opacity 0.8s, visibility 0.8s; animation: vdb-blink 1.4s ease-in-out infinite; }
 .vdb-hint-c.is-gone { opacity: 0; visibility: hidden; animation: none; }
+/* left: 50% alone caps an absolute box's shrink-to-fit width at half the screen (195px on a
+   phone), so the hint wrapped early and ran into the copy's buttons; max-width still applies */
+.vdb-hint-c { width: max-content; }
+/* hints worded for the input in use (swapped under pointer: coarse below) */
+.vdb-for-touch { display: none; }
 @keyframes vdb-blink { 50% { opacity: 0.15; } }
 
 .vdb-lab { position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; padding: 7px 12px; border-radius: 99px; background: var(--vdb-ink); color: #000; opacity: 0; transform: translate(-50%, -160%) scale(0.9); transition: opacity 0.2s, transform 0.2s; white-space: nowrap; }
@@ -404,6 +409,10 @@
   .vdb-logo small { font-size: 9px; }
   .vdb-right { gap: 6px; }
   .vdb-pill { padding: 10px 14px; gap: 8px; }
+  /* the room pill only has to fit the longest room name ("Our story") at this size, which leaves
+     "Log in" room for one line (it wrapped to two, a taller pill than its neighbours) */
+  .vdb-menu-btn { min-width: 116px; }
+  .vdb-right .vdb-pill { white-space: nowrap; }
   .vdb .vdb-mono { font-size: 10px; letter-spacing: 0.12em; }
   .vdb-sec, .vdb-hall { left: 16px; right: 16px; bottom: calc(84px + env(safe-area-inset-bottom)); }
   .vdb-sec h2 { font-size: clamp(24px, 8vw, 32px); }
@@ -440,6 +449,11 @@
   .vdb-gal-card, .vdb-gal-code { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(10, 11, 13, 0.94); }
   .vdb-pill, .vdb-nav button, .vdb-track i { -webkit-tap-highlight-color: transparent; }
   .vdb-track i { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
+  /* an invisible 27x31px pad per dot: dots sit ~29-35px apart on phones, so neighbours' pads never
+     overlap (a tap between them still lands on the line, which walks to that point) */
+  .vdb-track i::before { content: ""; position: absolute; inset: -11px -9px; }
+  .vdb-for-mouse { display: none; }
+  .vdb-for-touch { display: inline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .vdb-intro.is-ready .vdb-hint, .vdb-hint-c, .vdb-beyond, .vdb-nav, .vdb-vault, .vdb-reel, .vdb-vault-pad.is-wrong .vdb-vault-read, .vdb-cw-list { animation: none; }

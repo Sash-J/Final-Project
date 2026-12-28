@@ -300,7 +300,7 @@ const FinanceWorkspaceInner = () => {
                   <Icon name="search" modifiers="sm" className="fin-search-icon" />
                   <input
                     type="text"
-                    className="fin-search-input"
+                    className="fin-search-input no-global-input"
                     value={searchQuery}
                     onChange={(e) =>
                       setSearchQuery(sanitizeRealtime(e.target.value, "text"))

@@ -8,6 +8,7 @@ import { PageContainer, PageContentCard } from "../../../components/common/PageC
 import ConfirmationModal from "../../../components/common/ConfirmationModal";
 import GlassSurface from "../../../components/effects/GlassSurface";
 import Dock from "../../../components/common/Dock";
+import BudgetMobileToolbar from "../components/BudgetMobileToolbar";
 import Icon from "../../../components/common/Icon";
 import NeoButton from "../../../components/common/NeoButton";
 import PublishBudgetModal from "../components/PublishBudgetModal";
@@ -24,6 +25,13 @@ import {
 } from "../components/AdminSidebarWidgets";
 import "./AdminBudget.css";
 import "../components/BudgetDock.css";
+
+// Phones and short windows: the vertical spring dock is ~710px tall and 94px wide, so it
+// becomes a horizontal touch toolbar and the flyout drawers become a bottom sheet.
+const COMPACT_QUERY = "(max-width: 768px), (max-height: 560px)";
+
+const matchesCompact = () =>
+  typeof window !== "undefined" && Boolean(window.matchMedia?.(COMPACT_QUERY).matches);
 
 // ── Main AdminBudget Component ────────────────────────────────────────────────
 const AdminBudget = () => {
@@ -63,6 +71,16 @@ const AdminBudget = () => {
   const drawerRef = useRef(null);
   const dockContainerRef = useRef(null);
   const [drawerOffset, setDrawerOffset] = useState(0);
+
+  const [isCompact, setIsCompact] = useState(matchesCompact);
+  useEffect(() => {
+    const mq = window.matchMedia?.(COMPACT_QUERY);
+    if (!mq) return undefined;
+    const onChange = (e) => setIsCompact(e.matches);
+    setIsCompact(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
 
   // Scroll-to-top floating button dynamic scroll tracking (matches search widget trailing glide)
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -271,6 +289,7 @@ const AdminBudget = () => {
         drawerRef.current &&
         !drawerRef.current.contains(e.target) &&
         !e.target.closest(".budget-dock") &&
+        !e.target.closest(".budget-mobile-toolbar") &&
         !e.target.closest(".budget-dock-indicator") &&
         !e.target.closest(".glass-dropdown-menu") &&
         !e.target.closest(".glass-datepicker-positioner") &&
@@ -604,6 +623,7 @@ const AdminBudget = () => {
         id: "project",
         icon: <Icon name="account_tree" modifiers="sm" />,
         label: isClient ? "Project & Version" : "Select Project & Version",
+        shortLabel: "Project",
         active: activeDrawer === "project",
         onClick: () => handleDrawerToggle("project"),
       },
@@ -616,6 +636,7 @@ const AdminBudget = () => {
           id: "department",
           icon: <Icon name="corporate_fare" modifiers="sm" />,
           label: hasVersion ? "Add Department" : "Add Department (Select Version First)",
+          shortLabel: "Add dept",
           active: activeDrawer === "department",
           onClick: () => handleDrawerToggle("department"),
         },
@@ -623,6 +644,7 @@ const AdminBudget = () => {
           id: "category",
           icon: <Icon name="label" modifiers="sm" />,
           label: hasVersion ? "Add Category" : "Add Category (Select Version First)",
+          shortLabel: "Add category",
           active: activeDrawer === "category",
           onClick: () => handleDrawerToggle("category"),
         },
@@ -630,6 +652,7 @@ const AdminBudget = () => {
           id: "item",
           icon: <Icon name="post_add" modifiers="sm" />,
           label: hasVersion ? "Add Budget Item" : "Add Budget Item (Select Version First)",
+          shortLabel: "Add item",
           active: activeDrawer === "item",
           onClick: () => handleDrawerToggle("item"),
         }
@@ -646,6 +669,7 @@ const AdminBudget = () => {
           : hasVersion
             ? "Compare Budgets"
             : "Compare Budgets (Select Version First)",
+        shortLabel: "Compare",
         active: activeDrawer === "compare" || Boolean(compareProjectId && compareVersionId),
         onClick: () => handleDrawerToggle("compare"),
       });
@@ -660,6 +684,7 @@ const AdminBudget = () => {
         id: "export-topsheet",
         icon: <Icon name="summarize" modifiers="sm" />,
         label: isReady ? "Export Top-Sheet PDF" : "Top-Sheet PDF (Load Budget First)",
+        shortLabel: "Top-sheet",
         disabled: !isReady,
         onClick: () => budgetActions?.exportTopSheet?.(),
       },
@@ -667,6 +692,7 @@ const AdminBudget = () => {
         id: "export-pdf",
         icon: <Icon name="picture_as_pdf" modifiers="sm" />,
         label: isReady ? "Export Detail PDF" : "Detail PDF (Load Budget First)",
+        shortLabel: "Detail PDF",
         disabled: !isReady,
         onClick: () => budgetActions?.exportDetailPDF?.(),
       },
@@ -674,6 +700,7 @@ const AdminBudget = () => {
         id: "export-excel",
         icon: <Icon name="table_view" modifiers="sm" />,
         label: isReady ? "Export Detail Excel" : "Detail Excel (Load Budget First)",
+        shortLabel: "Excel",
         disabled: !isReady,
         onClick: () => budgetActions?.exportDetailExcel?.(),
       }
@@ -685,6 +712,7 @@ const AdminBudget = () => {
         id: "publish",
         icon: <Icon name="publish" modifiers="sm" />,
         label: hasVersion ? "Publish Budget" : "Publish Budget (Select Version First)",
+        shortLabel: "Publish",
         disabled: !hasVersion,
         onClick: handleOpenPublishModal,
       });
@@ -699,6 +727,7 @@ const AdminBudget = () => {
           id: "clear",
           icon: <Icon name="clear_all" modifiers="sm" />,
           label: isReady ? "Clear All Entries" : "Clear All (Load Budget First)",
+          shortLabel: "Clear",
           disabled: !isReady || budgetActions?.submitting,
           onClick: () => budgetActions?.clearAll?.(),
         },
@@ -715,6 +744,7 @@ const AdminBudget = () => {
             : isReady
               ? "Submit All / Save"
               : "Save Budget (Load Budget First)",
+          shortLabel: budgetActions?.submitting ? "Saving…" : "Save",
           disabled: !isReady || budgetActions?.submitting,
           onClick: () => budgetActions?.submitAll?.(),
         }
@@ -757,6 +787,13 @@ const AdminBudget = () => {
     autoHide,
   ]);
 
+  // Touch toolbar: same actions minus the pin toggle (auto-hide only makes sense on hover).
+  const toolbarItems = useMemo(() => {
+    const items = dockItems.filter((item) => item.id !== "pin");
+    while (items.length && items[items.length - 1].separator) items.pop();
+    return items;
+  }, [dockItems]);
+
   // Drawer Title & Subtitle helper functions
   const getDrawerTitle = (key) => {
     switch (key) {
@@ -795,44 +832,56 @@ const AdminBudget = () => {
       {/* ── Outer Budget Workspace: Detached Dock + Main Card ── */}
       <div
         ref={workspaceRef}
-        className={`admin-budget-workspace ${!autoHide ? "is-dock-pinned" : ""} ${activeDrawer ? "has-active-drawer" : ""}`}
+        className={`admin-budget-workspace ${!autoHide ? "is-dock-pinned" : ""} ${activeDrawer ? "has-active-drawer" : ""} ${isCompact ? "is-compact" : ""}`}
       >
         {/* ── Detached Spring-Physics Budget Dock Container (Floating Outside Card) ── */}
         <div className="budget-dock-container" ref={dockContainerRef}>
-          <Dock
-            items={dockItems}
-            position="left"
-            autoHide={autoHide}
-            autoFit={false}
-            baseItemSize={45}
-            magnification={60}
-            panelHeight={70}
-            distance={190}
-            gap={10}
-            roundness={0.5}
-            spring="smooth"
-            bounce={false}
-            tiles={true}
-            showLabels={true}
-            showIndicators={false}
-            showBadges={false}
-            accentColor="#00c6e6"
-            className="budget-dock"
-          />
+          {isCompact ? (
+            <BudgetMobileToolbar items={toolbarItems} />
+          ) : (
+            <>
+              <Dock
+                items={dockItems}
+                position="left"
+                autoHide={autoHide}
+                autoFit={false}
+                baseItemSize={45}
+                magnification={60}
+                panelHeight={70}
+                distance={190}
+                gap={10}
+                roundness={0.5}
+                spring="smooth"
+                bounce={false}
+                tiles={true}
+                showLabels={true}
+                showIndicators={false}
+                showBadges={false}
+                accentColor="#00c6e6"
+                className="budget-dock"
+              />
 
-          {/* Navigation Edge Indicator (Visible when dock is auto-hidden) */}
-          <button
-            type="button"
-            className="budget-dock-indicator"
-            onClick={() => setAutoHide(false)}
-            title="Budget Actions (Hover to reveal, Click to pin)"
-            aria-label="Reveal Budget Actions Dock"
-          >
-            <span className="indicator-handle">
-              <span className="indicator-dot" />
-              <Icon name="chevron_left" modifiers="xs" className="indicator-chevron" />
-            </span>
-          </button>
+              {/* Navigation Edge Indicator (Visible when dock is auto-hidden) */}
+              <button
+                type="button"
+                className="budget-dock-indicator"
+                onClick={() => setAutoHide(false)}
+                title="Budget Actions (Hover to reveal, Click to pin)"
+                aria-label="Reveal Budget Actions Dock"
+              >
+                <span className="indicator-handle">
+                  <span className="indicator-dot" />
+                  <Icon name="chevron_left" modifiers="xs" className="indicator-chevron" />
+                </span>
+              </button>
+            </>
+          )}
+
+          {/* Compact layout: the drawer is a bottom sheet; tapping the dimmed page closes it
+              (handled by the click-outside listener above). */}
+          {isCompact && activeDrawer && (
+            <div className="budget-drawer-backdrop" aria-hidden="true" />
+          )}
 
           {/* ── Flyout Drawer for Active Section ── */}
           {activeDrawer && (

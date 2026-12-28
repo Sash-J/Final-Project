@@ -196,9 +196,52 @@
     align-items: flex-start;
   }
 
+  /* border-box: with its padding + border a 100% wide pill stuck out of the card;
+     the tabs swipe sideways */
   .pipeline-segmented-pill {
     width: 100%;
+    box-sizing: border-box;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .pipeline-segmented-pill::-webkit-scrollbar {
+    display: none;
+  }
+
+  .segmented-pill-btn {
+    flex: none;
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 768px) {
+  /* one column per swipe, with the next one peeking in */
+  .pipeline-columns-grid {
+    gap: 14px;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+  }
+
+  .pipeline-columns-grid .pipeline-column {
+    flex: 0 0 calc(100% - 40px);
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+
+  .pipeline-tools-group {
+    width: 100%;
+  }
+
+  .pipeline-search-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pipeline-search-input {
+    width: 100%;
+    min-width: 0;
   }
 }
 

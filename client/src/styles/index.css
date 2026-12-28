@@ -333,3 +333,47 @@ body.light-theme .global-glass-effect:hover {
     inset 0 1px 1px rgba(255, 255, 255, 0.9);
   border-color: rgba(9, 105, 218, 0.2);
 }
+
+/* ==========================================================================
+   Usability foundations (keyboard, touch, motion)
+   ========================================================================== */
+
+/* Keyboard focus ring. Element + pseudo-class specificity: it replaces a component's
+   bare `outline: none`, while a component's own `.x:focus-visible` style still wins. */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="option"]:focus-visible,
+[role="switch"]:focus-visible {
+  outline: 2px solid var(--accent-color, #00c6e6);
+  outline-offset: 2px;
+}
+
+/* Touch screens: iOS Safari zooms the whole page into any field whose text is under 16px
+   and leaves it zoomed after the keyboard closes. 16px text avoids that (and is easier to
+   read on a phone); larger fields keep their size. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="file"]):not([type="color"]):not([type="image"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
+
+/* Respect the OS "reduce motion" setting: keep state changes, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

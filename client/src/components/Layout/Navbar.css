@@ -1,9 +1,11 @@
 /* Navbar Styles */
 .navbar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* logo | links (take the room that is left, centred) | controls */
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 24px;
   align-items: center;
-  padding: 20px 50px;
+  padding: 20px clamp(20px, 3.5vw, 50px);
   position: fixed;
   width: 100%;
   top: 0;
@@ -43,6 +45,7 @@
   display: flex;
   align-items: center;
   height: 40px;
+  border-radius: 8px;
   transition: all 1s ease;
 }
 
@@ -101,9 +104,10 @@
   justify-self: center;
   list-style: none;
   display: flex;
-  gap: 45px;
+  gap: clamp(8px, 1.4vw, 32px);
   padding: 0;
   margin: 0;
+  min-width: 0;
 }
 
 .navbar-controls {
@@ -114,18 +118,44 @@
 }
 
 .nav-links a {
+  position: relative;
   text-decoration: none;
-  color: #ffffff;
+  color: rgba(255, 255, 255, 0.82);
   font-weight: 500;
-  transition: all 0.3s ease;
+  transition: color 0.25s ease, background-color 0.25s ease;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
   white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 8px;
+  /* comfortable click/tap area without changing the visual weight */
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
 }
 
 .nav-links a:hover {
+  color: var(--accent-color);
+}
+
+/* current page */
+.nav-links a.is-active {
+  color: #ffffff;
+}
+
+.nav-links a.is-active::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent-color);
+  box-shadow: 0 0 10px rgba(var(--accent-color-rgb, 0, 198, 230), 0.6);
+}
+
+.nav-links a.is-active .icon-root {
   color: var(--accent-color);
 }
 
@@ -135,27 +165,36 @@
   gap: 15px;
 }
 
-/* Hamburger Styles */
+/* Hamburger: a 44px tap target around the three 24px bars */
 .hamburger {
   display: none;
+  position: relative;
   flex-direction: column;
-  justify-content: space-between;
-  width: 24px;
-  height: 18px;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: 44px;
+  height: 44px;
+  margin: 0 -10px 0 0;
   background: transparent;
   border: none;
+  border-radius: 12px;
   cursor: pointer;
   padding: 0;
   z-index: 1001;
-  margin-left: 10px;
+  transition: background-color 0.2s ease;
+}
+
+.hamburger:active {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .hamburger .bar {
-  width: 100%;
+  width: 24px;
   height: 2px;
   background-color: #fff;
   border-radius: 2px;
-  transition: all 0.3s ease;
+  transition: transform 0.3s ease, opacity 0.3s ease;
 }
 
 .hamburger.active .bar:nth-child(1) {
@@ -170,14 +209,43 @@
   transform: translateY(-8px) rotate(-45deg);
 }
 
-/* 📱 Mobile Responsiveness */
-@media (max-width: 1024px) {
-  .nav-links {
-    gap: 25px;
-  }
+/* Dimmed page behind the open menu */
+.nav-menu-backdrop {
+  display: none;
 }
 
-@media (max-width: 768px) {
+body.nav-menu-open {
+  overflow: hidden;
+}
+
+/* Theme Toggle Button in Navbar */
+.theme-toggle-nav-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.theme-toggle-nav-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent-color);
+  transform: rotate(15deg) scale(1.05);
+}
+
+.theme-toggle-nav-btn:active {
+  transform: scale(0.95);
+}
+
+/* 📱 Collapsed navigation (tablets and phones): links move into a panel under the bar */
+@media (max-width: 1080px) {
   .navbar {
     display: flex;
     justify-content: space-between;
@@ -194,71 +262,107 @@
     left: 0;
     width: 100%;
     max-height: 0;
-    background: rgba(8, 10, 15, 0.95);
-    backdrop-filter: blur(25px) saturate(180%);
-    -webkit-backdrop-filter: blur(25px) saturate(180%);
+    /* opaque: a backdrop blur cannot work inside the navbar's own backdrop-filter,
+       so any transparency lets the page heading show through the menu */
+    background: rgb(8, 10, 15);
     flex-direction: column;
     align-items: stretch;
     justify-content: flex-start;
     padding: 0;
     overflow: hidden;
-    transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    visibility: hidden;
+    transition: max-height 0.45s cubic-bezier(0.4, 0, 0.2, 1), padding 0.45s ease, visibility 0s linear 0.45s;
     z-index: 1000;
     margin: 0;
     gap: 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+    box-sizing: border-box;
   }
 
   .nav-links.mobile-open {
-    max-height: calc(100vh - 60px);
-    padding-bottom: 30px;
+    max-height: calc(100vh - 64px);
+    max-height: calc(100dvh - 64px);
+    padding: 8px 0 calc(16px + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
+    overscroll-behavior: contain;
+    visibility: visible;
+    transition: max-height 0.45s cubic-bezier(0.4, 0, 0.2, 1), padding 0.45s ease, visibility 0s;
   }
 
   .nav-links li {
     width: 100%;
     opacity: 0;
     transform: translateX(-20px);
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1), transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .nav-links.mobile-open li {
     opacity: 1;
     transform: translateX(0);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   }
 
   /* Stagger animation for menu items */
-  .nav-links.mobile-open li:nth-child(1) { transition-delay: 0.1s; }
-  .nav-links.mobile-open li:nth-child(2) { transition-delay: 0.15s; }
-  .nav-links.mobile-open li:nth-child(3) { transition-delay: 0.2s; }
-  .nav-links.mobile-open li:nth-child(4) { transition-delay: 0.25s; }
-  .nav-links.mobile-open li:nth-child(5) { transition-delay: 0.3s; }
-  .nav-links.mobile-open li:nth-child(6) { transition-delay: 0.35s; }
-
-  .nav-links.mobile-open li:last-child {
-    border-bottom: none;
-  }
+  .nav-links.mobile-open li:nth-child(1) { transition-delay: 0.05s; }
+  .nav-links.mobile-open li:nth-child(2) { transition-delay: 0.09s; }
+  .nav-links.mobile-open li:nth-child(3) { transition-delay: 0.13s; }
+  .nav-links.mobile-open li:nth-child(4) { transition-delay: 0.17s; }
+  .nav-links.mobile-open li:nth-child(5) { transition-delay: 0.21s; }
+  .nav-links.mobile-open li:nth-child(6) { transition-delay: 0.25s; }
+  .nav-links.mobile-open li:nth-child(n + 7) { transition-delay: 0.29s; }
 
   .nav-links a {
     font-size: 1.05rem;
-    display: flex;
     justify-content: flex-start;
-    align-items: center;
     width: 100%;
-    padding: 20px 30px;
-    gap: 15px;
-    transition: all 0.3s ease;
-    color: rgba(255, 255, 255, 0.8);
+    min-height: 56px;
+    padding: 0 28px;
+    gap: 16px;
+    border-radius: 0;
+    color: rgba(255, 255, 255, 0.82);
+    box-sizing: border-box;
   }
 
-  .nav-links a:active, .nav-links a:hover {
+  .nav-links a:hover,
+  .nav-links a:active {
     background: rgba(255, 255, 255, 0.05);
     color: var(--accent-color);
-    padding-left: 35px;
   }
 
+  /* current page: accent bar on the left instead of an underline */
+  .nav-links a.is-active {
+    background: rgba(var(--accent-color-rgb, 0, 198, 230), 0.1);
+    color: #ffffff;
+  }
+
+  .nav-links a.is-active::after {
+    left: 0;
+    right: auto;
+    top: 12px;
+    bottom: 12px;
+    width: 3px;
+    height: auto;
+  }
+
+  .nav-menu-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 499; /* just under the navbar (500) */
+    background: rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+  }
+
+  .nav-menu-backdrop.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.3s ease, visibility 0s;
+  }
+}
+
+@media (max-width: 768px) {
   /* Logo adjustment for mobile */
   .logo-text {
     font-size: 0.85rem;
@@ -270,13 +374,13 @@
   }
 
   .nav-item-flex {
-    gap: 12px;
+    gap: 8px;
   }
 }
 
 @media (max-width: 480px) {
   .navbar {
-    padding: 10px 15px;
+    padding: 10px 14px;
   }
 
   .logo-text {
@@ -284,38 +388,13 @@
   }
 
   .nav-item-flex {
-    gap: 8px;
+    gap: 4px;
   }
 
   .nav-links a {
-    padding: 16px 20px;
+    padding: 0 22px;
     font-size: 1rem;
   }
-}
-
-/* Theme Toggle Button in Navbar */
-.theme-toggle-nav-btn {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.85);
-  border-radius: 50%;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  outline: none;
-}
-
-.theme-toggle-nav-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--accent-color);
-  transform: rotate(15deg) scale(1.05);
-}
-
-.theme-toggle-nav-btn:active {
-  transform: scale(0.95);
 }
 
 /* Light Theme Styling Overrides for Navbar */
@@ -335,8 +414,16 @@ body.light-theme .nav-links a:hover {
   color: var(--accent-color, #007c91);
 }
 
+body.light-theme .nav-links a.is-active {
+  color: #0f172a;
+}
+
 body.light-theme .hamburger .bar {
   background-color: #24292f;
+}
+
+body.light-theme .hamburger:active {
+  background: rgba(0, 0, 0, 0.05);
 }
 
 body.light-theme .theme-toggle-nav-btn {
@@ -347,14 +434,10 @@ body.light-theme .theme-toggle-nav-btn:hover {
   background: rgba(0, 0, 0, 0.05);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1080px) {
   body.light-theme .nav-links {
-    background: rgba(255, 255, 255, 0.98);
+    background: #ffffff;
     border-bottom: 1px solid rgba(0, 0, 0, 0.08);
-  }
-
-  body.light-theme .nav-links.mobile-open li {
-    border-bottom-color: rgba(0, 0, 0, 0.03);
   }
 
   body.light-theme .nav-links a {
@@ -363,7 +446,15 @@ body.light-theme .theme-toggle-nav-btn:hover {
 
   body.light-theme .nav-links a:active,
   body.light-theme .nav-links a:hover {
-    background: rgba(0, 0, 0, 0.02);
+    background: rgba(0, 0, 0, 0.03);
+  }
+
+  body.light-theme .nav-links a.is-active {
+    background: rgba(9, 105, 218, 0.08);
+    color: #0f172a;
+  }
+
+  body.light-theme .nav-menu-backdrop {
+    background: rgba(15, 23, 42, 0.25);
   }
 }
-

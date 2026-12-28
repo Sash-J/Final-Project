@@ -13,6 +13,9 @@
   z-index: 10000;
   padding: 30px 20px;
   overflow-y: auto;
+  /* scrolling a long modal on a phone must not scroll the page behind it */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   box-sizing: border-box;
   animation: modalOverlayFade 0.4s ease;
 }
@@ -39,15 +42,21 @@
   box-shadow: 0 40px 100px rgba(0, 0, 0, 0.8);
   position: relative;
   transform: translateZ(0);
+  /* auto margins centre the dialog when it fits and top-align it when it is taller than
+     the screen (align-items/align-self: center would push its top out of reach) */
   margin: auto;
   box-sizing: border-box;
   animation: modalSlideUp 0.6s cubic-bezier(0.165, 0.84, 0.44, 1);
 }
 
+/* the dialog takes focus when it opens; that is not a keyboard focus ring moment */
+.modal-glass-container:focus {
+  outline: none;
+}
+
 .modal-glass-container.modal-small {
   max-width: 500px;
   padding: 40px;
-  align-self: center;
 }
 
 .modal-glass-container.no-glass {
@@ -161,7 +170,6 @@
   background: rgba(10, 12, 18, 0.05) !important;
   backdrop-filter: blur(60px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(60px) saturate(180%) !important;
-  align-items: center !important;
 }
 
 body.light-theme .global-modal-glass {
@@ -175,7 +183,6 @@ body.light-theme .modal-portal-overlay:has(.global-modal-glass) {
   background: rgba(255, 255, 255, 0.3) !important;
   backdrop-filter: blur(60px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(60px) saturate(180%) !important;
-  align-items: center !important;
 }
 
 body.light-theme .modal-close-btn {
@@ -200,26 +207,27 @@ body.light-theme .modal-close-btn:hover {
 }
 
 @media (max-width: 768px) {
+  /* phones: use the full width of the screen for the form, keep the dialog shape */
   .modal-glass-container {
-    width: calc(100% - 32px) !important;
-    margin: 20px auto;
-    padding: 24px;
+    width: 100% !important;
+    margin: auto;
+    padding: 24px 20px;
     border-radius: 24px;
   }
 
   .modal-glass-container.modal-small {
-    padding: 24px;
+    padding: 24px 20px;
   }
 
   .modal-portal-overlay {
-    padding: 15px 10px;
+    padding: 12px 10px calc(12px + env(safe-area-inset-bottom, 0px));
   }
 
   .modal-close-btn {
-    top: 15px;
-    right: 15px;
-    width: 34px;
-    height: 34px;
+    top: 14px;
+    right: 14px;
+    width: 40px;
+    height: 40px;
   }
 
   .modal-close-btn .icon-root {

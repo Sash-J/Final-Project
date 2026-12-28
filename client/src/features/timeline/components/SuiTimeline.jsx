@@ -120,6 +120,12 @@ const SuiTimeline = ({
     );
   }
 
+  // Previews sit in fixed frames (crew cards, project overview): with nothing to draw, say so
+  // instead of leaving a blank box. The frame's own click still opens the full timeline.
+  if (preview && milestones.length === 0) {
+    return <div className="sui-preview-empty">No milestones yet</div>;
+  }
+
   // Format milestones for ScrollTimeline
   const sortedMilestones = [...milestones].sort(
     (a, b) => new Date(a.target_date) - new Date(b.target_date),

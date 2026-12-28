@@ -219,7 +219,10 @@ export default function Theatre() {
               <Link className="vdt-pill is-solid" to={`/films/${film.slug}`}>Explore the project →</Link>
             )}
           </div>
-          <p className="vdt-hint vdt-mono">Use the remote in your hand · ← → to browse · Space to play</p>
+          <p className="vdt-hint vdt-mono">
+            <span className="vdt-for-mouse">Use the remote in your hand · ← → to browse · Space to play</span>
+            <span className="vdt-for-touch">Tap the remote in your hand to browse · tap the screen to play</span>
+          </p>
           {/* the 3D remote's buttons, for keyboards and screen readers */}
           <div className="vdt-sr-remote" role="group" aria-label="Remote control">
             <button type="button" onClick={() => apiRef.current?.prev()}>Previous film</button>

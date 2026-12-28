@@ -494,7 +494,7 @@ const OverviewBento = () => {
                     </div>
 
                     <select
-                      className="fin-tf-compact-select"
+                      className="fin-tf-compact-select no-global-input"
                       value={timeframe}
                       onChange={(e) => setTimeframe(e.target.value)}
                       aria-label="Overview timeframe"
@@ -1123,7 +1123,7 @@ const OverviewBento = () => {
                     />
                     <input
                       type="text"
-                      className="fin-watch-filter-input"
+                      className="fin-watch-filter-input no-global-input"
                       value={watchFilter}
                       onChange={(e) =>
                         setWatchFilter(sanitizeRealtime(e.target.value, "text"))

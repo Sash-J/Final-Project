@@ -84,6 +84,16 @@
   margin-right: 2px;
 }
 
+/* Touch: 28px icon buttons are hard to hit with a fingertip. min-* keeps labelled
+   variants (which set their own width) intact. */
+@media (pointer: coarse) {
+  .sui-view-toggle-btn,
+  .view-toggle-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
 /* ── Light Theme Styling ─────────────────────────────────────────────────── */
 body.light-theme .sui-view-toggle,
 body.light-theme .view-toggle-root {

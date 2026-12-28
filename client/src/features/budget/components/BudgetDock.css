@@ -733,3 +733,266 @@ body.light-theme .budget-scroll-top-tooltip {
 body.light-theme .budget-scroll-top-tooltip::after {
   border-color: var(--htt-bg) transparent transparent transparent;
 }
+
+/* ── 10. Compact layout (phones, short windows) ───────────────────────────────
+   AdminBudget adds .is-compact (same query as COMPACT_QUERY). The vertical dock is
+   replaced by a horizontal touch toolbar that sticks under the navbar, and the flyout
+   drawers open as a bottom sheet over a dimmed page. */
+.admin-budget-workspace.is-compact {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.admin-budget-workspace.is-compact .budget-dock-container {
+  top: 76px; /* fixed navbar is 68px tall here */
+  width: 100%;
+  margin-right: 0;
+  align-self: stretch;
+  align-items: stretch;
+}
+
+@media (max-width: 480px) {
+  .admin-budget-workspace.is-compact .budget-dock-container {
+    top: 72px; /* navbar is 64px */
+  }
+}
+
+@media (max-height: 560px) {
+  /* landscape phone: a stuck toolbar would cover a third of the screen */
+  .admin-budget-workspace.is-compact .budget-dock-container {
+    position: relative;
+    top: auto;
+  }
+}
+
+/* while a sheet is open it and its backdrop must cover the page (navbar stays on top) */
+.admin-budget-workspace.is-compact.has-active-drawer .budget-dock-container {
+  z-index: 450;
+}
+
+.budget-mobile-toolbar {
+  padding: 5px;
+  background: rgba(10, 14, 24, 0.82);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
+}
+
+.budget-mobile-toolbar-track {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  border-radius: 12px;
+}
+
+.budget-mobile-toolbar-track::-webkit-scrollbar {
+  display: none;
+}
+
+/* fade the edge that has more actions beyond it */
+.budget-mobile-toolbar-track[data-more-end] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+}
+
+.budget-mobile-toolbar-track[data-more-start] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+}
+
+.budget-mobile-toolbar-track[data-more-start][data-more-end] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+}
+
+/* HoverTooltip wrapper around each button */
+.budget-mobile-toolbar-slot {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.budget-mobile-toolbar-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 60px;
+  height: 48px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--font-main);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.budget-mobile-toolbar-btn .icon-root {
+  font-size: 1.25rem !important;
+  line-height: 1;
+}
+
+.budget-mobile-toolbar-label {
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .budget-mobile-toolbar-btn:not([aria-disabled="true"]):hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+  }
+}
+
+.budget-mobile-toolbar-btn:not([aria-disabled="true"]):active {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.budget-mobile-toolbar-btn.is-active {
+  background: linear-gradient(135deg, rgba(0, 198, 230, 0.22), rgba(0, 198, 230, 0.06));
+  box-shadow: inset 0 0 0 1px rgba(0, 198, 230, 0.4);
+  color: var(--accent-color, #00c6e6);
+}
+
+.budget-mobile-toolbar-btn[aria-disabled="true"] {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.budget-mobile-toolbar-separator {
+  flex: none;
+  width: 1px;
+  height: 28px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.budget-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 39; /* under the sheet (40) */
+  background: rgba(0, 0, 0, 0.5);
+  touch-action: none; /* a drag on the dimmed page does not scroll it */
+  animation: budgetBackdropIn 0.25s ease both;
+}
+
+@keyframes budgetBackdropIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.admin-budget-workspace.is-compact .budget-flyout-drawer {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-width: none;
+  max-height: calc(100vh - 88px);
+  max-height: calc(100dvh - 88px);
+  padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  gap: 22px;
+  border-bottom: none;
+  border-radius: 22px 22px 0 0;
+  transition: none;
+  will-change: auto;
+  /* backwards, not both: a transform kept after the slide would become the containing
+     block for fixed-position menus inside the sheet */
+  animation: budgetSheetUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes budgetSheetUp {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+.admin-budget-workspace.is-compact .budget-drawer-header {
+  align-items: flex-start;
+}
+
+/* the sheet is full width: let the title wrap instead of "Select Project & Ver…" */
+.admin-budget-workspace.is-compact .budget-drawer-title,
+.admin-budget-workspace.is-compact .budget-drawer-subtitle {
+  white-space: normal;
+  text-align: left;
+}
+
+.admin-budget-workspace.is-compact .budget-drawer-close-btn,
+.admin-budget-workspace.is-compact .widget-options-menu-btn {
+  width: 40px;
+  height: 40px;
+}
+
+/* back-to-top: a corner button instead of gliding along the (absent) dock column */
+.admin-budget-workspace.is-compact .budget-scroll-top-widget {
+  position: fixed;
+  top: auto;
+  right: 14px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: auto;
+  width: auto;
+  transform: none !important; /* overrides the inline translateY set while scrolling */
+}
+
+.admin-budget-workspace.is-compact .budget-scroll-top-tooltip {
+  display: none; /* a tap would leave it stuck on; the button has an aria-label */
+}
+
+body.light-theme .budget-mobile-toolbar {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.15);
+}
+
+body.light-theme .budget-mobile-toolbar-btn {
+  color: rgba(0, 0, 0, 0.6);
+}
+
+@media (hover: hover) {
+  body.light-theme .budget-mobile-toolbar-btn:not([aria-disabled="true"]):hover {
+    background: rgba(0, 0, 0, 0.05);
+    color: #111111;
+  }
+}
+
+body.light-theme .budget-mobile-toolbar-btn:not([aria-disabled="true"]):active {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+body.light-theme .budget-mobile-toolbar-btn.is-active {
+  background: linear-gradient(135deg, rgba(9, 105, 218, 0.14), rgba(9, 105, 218, 0.04));
+  box-shadow: inset 0 0 0 1px rgba(9, 105, 218, 0.3);
+  color: #0969da;
+}
+
+body.light-theme .budget-mobile-toolbar-separator {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+body.light-theme .budget-drawer-backdrop {
+  background: rgba(15, 23, 42, 0.35);
+}

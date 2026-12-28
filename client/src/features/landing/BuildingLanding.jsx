@@ -423,7 +423,9 @@ export default function BuildingLanding() {
         aria-label="Enter Vision Division Studios"
         disabled={entered}
       >
-        <span className="vdb-hint vdb-mono">Click anywhere to enter</span>
+        <span className="vdb-hint vdb-mono">
+          <span className="vdb-for-mouse">Click</span><span className="vdb-for-touch">Tap</span> anywhere to enter
+        </span>
       </button>
 
       <div className={`vdb-ui${entered ? " is-in" : ""}${instant ? " is-instant" : ""}`}>
@@ -800,7 +802,9 @@ export default function BuildingLanding() {
         </div>
 
         <div className={`vdb-hint-c vdb-mono${hintGone || hall || gal ? " is-gone" : ""}`} aria-hidden={hintGone || !!hall || !!gal}>
-          Scroll to walk · scroll fast to run · hold &amp; point to lead him
+          {/* touch has no wheel: holding beside him walks him that way (followCursor), the dots pick a room */}
+          <span className="vdb-for-mouse">Scroll to walk · scroll fast to run · hold &amp; point to lead him</span>
+          <span className="vdb-for-touch">Hold beside him to walk · tap a room dot</span>
         </div>
       </div>
 

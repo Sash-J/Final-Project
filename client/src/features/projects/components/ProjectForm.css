@@ -96,10 +96,19 @@
   font-style: italic;
 }
 
-.project-image-upload-panel:hover {
-  transform: translateY(-10px) rotate(2deg);
-  border-color: var(--accent-color);
-  background: rgba(0, 199, 230, 0);
+/* hover lift only where there is a real hover (on touch it sticks after a tap) */
+@media (hover: hover) {
+  .project-image-upload-panel:hover {
+    transform: translateY(-10px) rotate(2deg);
+    border-color: var(--accent-color);
+    background: rgba(0, 199, 230, 0);
+  }
+}
+
+.project-image-upload-panel:focus-visible,
+.identity-sphere:focus-visible {
+  outline: 2px solid var(--accent-color, #00c6e6);
+  outline-offset: 4px;
 }
 
 .project-image-preview {
@@ -126,12 +135,14 @@
   transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
-.identity-sphere:hover {
-  transform: scale(1.1) rotate(5deg);
-  filter: brightness(1.1);
-  box-shadow:
-    0 0 20px currentColor,
-    inset 0 0 30px rgba(255, 255, 255, 0.035) !important;
+@media (hover: hover) {
+  .identity-sphere:hover {
+    transform: scale(1.1) rotate(5deg);
+    filter: brightness(1.1);
+    box-shadow:
+      0 0 20px currentColor,
+      inset 0 0 30px rgba(255, 255, 255, 0.035) !important;
+  }
 }
 
 .identity-sphere:active {
@@ -176,21 +187,59 @@
 
   .modal-split-layout {
     flex-direction: column;
-    align-items: center;
-    gap: 30px;
+    align-items: stretch;
+    gap: 28px;
   }
 
+  /* cover image and colour side by side instead of stacked */
   .modal-side-panel {
+    width: 100%;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 24px;
+  }
+
+  .modal-side-panel > .project-side-label {
+    display: none;
+  }
+
+  .project-image-upload-panel {
+    width: 132px;
+    height: 132px;
+    margin-bottom: 0;
+    flex-shrink: 0;
+  }
+
+  .project-color-section {
+    width: auto;
+  }
+
+  .identity-sphere {
+    width: 72px;
+    height: 72px;
+  }
+
+  .modal-main-content {
     width: 100%;
   }
 
+  /* stacked pairs keep the form's row spacing: with no gap the fields touched and a
+     floated label had no room */
   .project-form-row {
     flex-direction: column;
-    gap: 0;
+    gap: var(--neo-form-gap, 30px);
   }
 
   .project-form-actions {
     flex-direction: column-reverse;
+  }
+
+  /* NeoButton wraps a disabled button in a tooltip wrapper; stretch both */
+  .project-form-actions > *,
+  .project-form-actions .btn-neo,
+  .project-form-actions .btn-neo-cancel {
+    width: 100%;
   }
 
   .btn-submit-neo,

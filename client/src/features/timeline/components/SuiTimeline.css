@@ -2,6 +2,24 @@
   cursor: pointer;
 }
 
+/* preview frame for a project without milestones (was an empty box) */
+.sui-preview-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  box-sizing: border-box;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+body.light-theme .sui-preview-empty {
+  color: #57606a;
+}
+
 .milestone-modal-content-wide {
   max-width: 1200px !important;
   width: 95% !important;

@@ -569,11 +569,16 @@ export function createTheatreScene(canvas, { films = [], startIndex = 0, fontsRe
   });
 
   /* ---------------- resize ---------------- */
+  // tan of the half-angle from the seat to the screen's side edges, with a little margin. On narrow (portrait)
+  // windows the vertical FOV widens until the horizontal one takes the whole screen in; the old fixed ramp
+  // (50 + (1 - aspect) * 34) left a phone at ~35 deg across and cut the title card off at the sides.
+  const SCREEN_FIT_TAN = (SCR.R * Math.sin(SCR.half)) / (EYE.z - (SCR.cz - SCR.R * Math.cos(SCR.half))) * 1.06;
   function resize() {
     const w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false); composer.setSize(w, h); css?.setSize(w, h);
     cam.aspect = w / h;
-    cam.fov = cam.aspect < 1 ? 50 + (1 - cam.aspect) * 34 : 50; // portrait phones: widen so the screen still fits
+    const fitFov = THREE.MathUtils.radToDeg(2 * Math.atan(SCREEN_FIT_TAN / cam.aspect));
+    cam.fov = clamp(fitFov, 50, 90); // landscape stays at 50
     cam.updateProjectionMatrix();
     placeRemote();
   }

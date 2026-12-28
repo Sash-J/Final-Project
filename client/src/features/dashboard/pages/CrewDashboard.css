@@ -143,11 +143,15 @@
   font-weight: bold;
 }
 
+/* One row per figure, amounts right-aligned. Three side-by-side columns need ~420px for
+   amounts like "Rs 739,000.00" and ran into each other in cards at desktop, tablet and
+   phone widths alike. */
 .crew-financials {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 10px;
   background: rgba(0, 0, 0, 0.2);
-  padding: 20px;
+  padding: 16px 20px;
   border-radius: 16px;
   margin-bottom: 30px;
   border: 1px solid rgba(255, 255, 255, 0.05);
@@ -155,11 +159,13 @@
 
 .crew-fin-item {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .crew-fin-item span {
+  flex-shrink: 0;
   font-size: 0.75rem;
   color: #718096;
   font-weight: 700;
@@ -168,9 +174,19 @@
 }
 
 .crew-fin-item strong {
-  font-size: 1.3rem;
+  min-width: 0;
+  font-size: 1.15rem;
   color: #fff;
   font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* the balance reads as the total line */
+.crew-fin-item.highlight-balance {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .highlight-paid strong {
@@ -599,6 +615,10 @@ body.light-theme .crew-fin-item span {
 
 body.light-theme .crew-fin-item strong {
   color: #24292f;
+}
+
+body.light-theme .crew-fin-item.highlight-balance {
+  border-top-color: #d0d7de;
 }
 
 body.light-theme .highlight-paid strong {

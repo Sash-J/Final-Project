@@ -3,7 +3,10 @@
   color: #eee;
 }
 
-.admin-content-animated {
+/* Scoped to this page: every PageContentCard carries .admin-content-animated, so an
+   unscoped rule here restyled cards on all pages once this page had loaded, and (having
+   no breakpoints) undid their mobile padding. */
+#admin-budget .admin-content-animated {
   opacity: 1;
   background: rgba(255, 255, 255, 0.03);
   backdrop-filter: blur(60px) saturate(180%);
@@ -14,10 +17,23 @@
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
 }
 
-body.light-theme .admin-content-animated {
+body.light-theme #admin-budget .admin-content-animated {
   background: rgba(0, 0, 0, 0.02);
   border-color: rgba(0, 0, 0, 0.08);
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+}
+
+/* the budget sheet scrolls sideways on phones; give it the width */
+@media (max-width: 768px) {
+  #admin-budget .admin-content-animated {
+    padding: 16px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  #admin-budget .admin-content-animated {
+    padding: 10px 8px;
+  }
 }
 
 .admin-header h2 {
@@ -128,9 +144,14 @@ body.light-theme .admin-content-animated {
 }
 
 .widget-options-menu-btn {
+  /* reset the browser button face (it rendered as a grey bevelled square) */
+  background: transparent;
+  border: 1px solid transparent;
+  width: 32px;
+  height: 32px;
   color: rgba(255, 255, 255, 0.5);
-  padding: 4px;
-  border-radius: 6px;
+  padding: 0;
+  border-radius: 50%;
   cursor: pointer;
   transition: all 0.2s ease;
   display: flex;

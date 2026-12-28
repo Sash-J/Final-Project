@@ -56,6 +56,8 @@
 .fin-traj-date-trigger .fin-traj-datepicker-btn.glass-datepicker-icon-only-btn {
   width: 28px;
   height: 28px;
+  /* the global .neo-input min-height (44px) stretched this circle into a 28×44 oval */
+  min-height: 0;
   border-radius: 50%;
   padding: 0;
   background: rgba(var(--accent-color-rgb, 0, 198, 230), 0.16);
@@ -186,11 +188,13 @@
   box-shadow: inset 0 0 0 1px rgba(var(--accent-color-rgb, 0, 198, 230), 0.45);
 }
 
+/* takes whatever height the card has left; the chart measures it and draws to fit
+   (floor matches MIN_SVG_HEIGHT in CashflowTrajectoryChart.jsx) */
 .fin-traj-canvas-wrap {
   position: relative;
   width: 100%;
   flex: 1;
-  min-height: 198px;
+  min-height: 140px;
 }
 
 .fin-traj-svg {
@@ -355,9 +359,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* border-box: with 100% height plus padding and border it stood 34px taller than the
+   chart area and was cut off at the bottom of the card */
 .fin-traj-empty {
+  box-sizing: border-box;
   height: 100%;
-  min-height: 185px;
+  min-height: 140px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -379,6 +386,47 @@
 
   .fin-traj-bento .composite-bento-card {
     --right-width: clamp(114px, 38%, 146px);
+  }
+}
+
+/* Touch: same compact pills, taller invisible hit areas (the card height is fixed and the
+   chart needs its 198px). Offsets count from the padding box, so the bordered series pill
+   needs one extra px; the rows sit 8px apart and the hit areas don't overlap. */
+@media (pointer: coarse) {
+  .fin-traj-series-pill,
+  .fin-traj-tf-btn,
+  .fin-traj-pin-clear {
+    position: relative;
+  }
+
+  .fin-traj-series-pill::before {
+    content: "";
+    position: absolute;
+    inset: -6px -2px;
+  }
+
+  .fin-traj-tf-btn::before {
+    content: "";
+    position: absolute;
+    inset: -5px -1px;
+  }
+
+  .fin-traj-pin-clear::before {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+
+  /* the 28px focus-date circle (bordered, so 26px padding box) → a 44px target */
+  .fin-traj-date-trigger .fin-traj-datepicker-btn.glass-datepicker-icon-only-btn {
+    position: relative;
+  }
+
+  .fin-traj-date-trigger .fin-traj-datepicker-btn.glass-datepicker-icon-only-btn::before {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border-radius: 50%;
   }
 }
 

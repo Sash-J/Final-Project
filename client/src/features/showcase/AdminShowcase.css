@@ -92,6 +92,8 @@
   .sc-grid { grid-template-columns: 1fr; }
   .sc-list { position: static; }
   .sc-tpls { grid-template-columns: 1fr; }
+  /* stacked under the list it no longer has to match the list's height */
+  .sc-empty { min-height: 180px; }
 }
 @media (max-width: 600px) {
   .sc-cols, .sc-image-row { grid-template-columns: 1fr; }
