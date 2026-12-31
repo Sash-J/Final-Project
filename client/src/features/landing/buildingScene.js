@@ -437,8 +437,23 @@ const IRIS = { o: 1, t: 1, lux: 1400, mat: null, mesh: null, spot: null };
   screenMat.fragmentShader = gal.fragmentShader.replace('uniform float uT;', 'uniform float uT, uDim;')
     .replace('gl_FragColor=vec4(clamp(c,0.,3.),1.);', 'gl_FragColor=vec4(clamp(c,0.,3.)*uDim,1.);');
   shaftMats.push(screenMat); GAL.screen = screenMat;
+  // once the intro has landed, the screen cross-fades (uMix) from the galaxy to the "coming soon" reel. The video is
+  // uploaded raw (no colour space) and decoded sRGB → linear here, like the LED walls, to match the galaxy's output
+  const v = document.createElement('video');
+  Object.assign(v, { src: `${assetBase}/videos/home-coming-soon.mp4`, muted: true, defaultMuted: true, loop: true, playsInline: true, preload: 'none', crossOrigin: 'anonymous' });
+  v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+  const vt = new THREE.VideoTexture(v);
+  Object.assign(screenMat.uniforms, { uVid: { value: vt }, uMix: { value: 0 } });
+  screenMat.fragmentShader = screenMat.fragmentShader.replace('uniform float uT, uDim;', 'uniform float uT, uDim, uMix; uniform sampler2D uVid;')
+    .replace('gl_FragColor=vec4(clamp(c,0.,3.)*uDim,1.);', `
+        vec3 vc=texture2D(uVid,vUv).rgb; vc=mix(pow(vc*.9478672986+.0521327014,vec3(2.4)),vc*.0773993808,vec3(lessThanEqual(vc,vec3(.04045))));
+        gl_FragColor=vec4(mix(clamp(c,0.,3.),vc*1.5,uMix)*uDim,1.);`);
+  GAL.vid = { v, playing: false };
   const gm = new THREE.Mesh(new THREE.PlaneGeometry(GAL.w, GAL.h), screenMat); GAL.x = cx - 6; GAL.z = -z.back + .02; gm.position.set(GAL.x, GAL.y, GAL.z); scene.add(gm);
   GAL.pts = galaxy3D(); GAL.pts.position.set(GAL.x, GAL.y, GAL.z + .05); GAL.pts.scale.setScalar(GAL.h); scene.add(GAL.pts);
+  // "coming soon" across the lower third of the screen, faded in with the reel
+  GAL.soon = sign(['COMING SOON'], { font: '500 90px IBM Plex Mono', w: 5.6, ls: '18px', color: '#FFD9A0', op: 0 });
+  GAL.soon.position.set(GAL.x, GAL.y - GAL.h * .3, GAL.z + .04); GAL.soon.visible = false;
   boxE(cx - 14.2, cx + 2.2, 9.2, 9.5, -z.back, -z.back + .3, M.black);
   point(cx - 6, 4, -12, 18, 0x8293bd, 18);
   // freestanding wall with the name
@@ -2838,6 +2853,16 @@ app.onFrame(({ t, dt, mouse }) => {
     else if (!ledOn && l.playing) { l.playing = false; l.v.pause(); }
     l.uOn.value = damp(l.uOn.value, l.playing && l.v.readyState >= 2 ? 1 : 0, 3, dt);
   });
+  // the Home screen's "coming soon" reel: runs once the intro has landed while he's in (or next to) Home, and
+  // cross-fades in over the galaxy once a frame is decoded (the galaxy shows again while it's paused)
+  {
+    const g = GAL.vid, homeOn = introT >= 1 && !hall && zoneF(M_.x) < 1;
+    if (homeOn && !g.playing) { g.playing = true; if (g.v.preload !== 'auto') g.v.preload = 'auto'; g.v.play().catch(() => { g.playing = false; }); }
+    else if (!homeOn && g.playing) { g.playing = false; g.v.pause(); }
+    const u = GAL.screen.uniforms.uMix, k = damp(u.value, g.playing && g.v.readyState >= 2 ? 1 : 0, 1.6, dt);
+    u.value = k < .002 ? 0 : k;
+    GAL.soon.material.opacity = .92 * ss(.35, 1, k); GAL.soon.visible = k > .35;
+  }
 });
 
 app.start();
@@ -2887,7 +2912,7 @@ const api = {
     app.stop();
     cleanups.forEach(f => f()); timers.forEach(clearTimeout); timers.clear();
     mixer?.stopAllAction(); mixers.forEach(m => m.stopAllAction());
-    leds.forEach(({ v }) => { v.pause(); v.removeAttribute('src'); v.load(); });
+    [...leds, GAL.vid].forEach(({ v }) => { v.pause(); v.removeAttribute('src'); v.load(); });
     const seen = new Set();
     scene.traverse(o => {
       o.geometry?.dispose();

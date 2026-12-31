@@ -17,6 +17,9 @@ const scheduleVitals =
     ? window.requestIdleCallback
     : (cb) => setTimeout(cb, 200);
 
-scheduleVitals(() => {
-  reportWebVitals(sendWebVitalMetric);
-});
+// (skipped on the pre-launch coming-soon page, which talks to no API; see App.jsx)
+if (process.env.REACT_APP_COMING_SOON === "false") {
+  scheduleVitals(() => {
+    reportWebVitals(sendWebVitalMetric);
+  });
+}
