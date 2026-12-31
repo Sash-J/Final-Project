@@ -19,6 +19,7 @@ import Starfield from "./components/Starfield/Starfield";
 import DashboardSkeleton from "./components/Skeleton/DashboardSkeleton";
 import RouteError from "./components/RouteError/RouteError";
 import { useAuth } from "./features/auth/context/AuthContext";
+import ComingSoon from "./features/comingSoon/ComingSoon";
 
 // Trick #5: Route-level code splitting so landing/auth do not download heavy admin/PDF/chart chunks
 const AdminBudget = lazy(() => import("./features/budget/pages/AdminBudget"));
@@ -169,7 +170,12 @@ const router = createBrowserRouter([
   },
 ]);
 
+// Pre-launch: every URL shows only the coming-soon reel (no landing, links, login or dashboards).
+// Build with REACT_APP_COMING_SOON=false to bring the full site back.
+const COMING_SOON = process.env.REACT_APP_COMING_SOON !== "false";
+
 function App() {
+  if (COMING_SOON) return <ComingSoon />;
   return (
     <>
       <GlobalToaster />
